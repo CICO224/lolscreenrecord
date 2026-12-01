@@ -54,6 +54,19 @@ class LiveClient:
         name = self._get("activeplayername")
         return name if isinstance(name, str) else None
 
+    def players(self) -> list[dict]:
+        players = self._get("playerlist")
+        return players if isinstance(players, list) else []
+
+    def health_ratio(self) -> float | None:
+        """Your current HP as 0..1 (0 = dead), or None if unavailable."""
+        data = self._get("activeplayer")
+        try:
+            stats = data["championStats"]
+            return max(0.0, stats["currentHealth"] / stats["maxHealth"])
+        except (TypeError, KeyError, ZeroDivisionError):
+            return None
+
     def champions(self) -> dict[str, str]:
         """Map every known player name form (Riot ID, game name, summoner name)
         to their champion, so kill events can be shown with champions."""
@@ -105,6 +118,7 @@ def watch_events(client: LiveClient, poll_interval: float = 0.5,
                 "EventName": CONNECTED,
                 "ActivePlayer": client.active_player_name(),
                 "SkippedEvents": len(events),
+                "Backlog": events,
             }
         else:
             max_id = max((e.get("EventID", -1) for e in events), default=-1)

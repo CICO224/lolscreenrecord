@@ -116,8 +116,10 @@ class CaptureConfig:
         q = QUALITY.get(self.quality, 23)
         gop = str(self.fps * self.keyframe_seconds)
         if self.encoder == "h264_amf":
-            v = ["-c:v", "h264_amf", "-usage", "lowlatency", "-quality", "speed",
-                 "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q + 2)]
+            # "transcoding" usage + forced IDR: "lowlatency" ignores forced
+            # keyframes, which breaks 2 s segmenting (the replay buffer).
+            v = ["-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed",
+                 "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q + 2), "-forced_idr", "1"]
         elif self.encoder == "h264_nvenc":
             v = ["-c:v", "h264_nvenc", "-preset", "p3", "-rc", "constqp", "-qp", str(q)]
         elif self.encoder == "h264_qsv":
