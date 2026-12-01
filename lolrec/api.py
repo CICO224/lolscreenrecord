@@ -54,6 +54,14 @@ class LiveClient:
         name = self._get("activeplayername")
         return name if isinstance(name, str) else None
 
+    def game_time(self) -> float | None:
+        """Seconds on the in-game clock."""
+        stats = self._get("gamestats")
+        try:
+            return float(stats["gameTime"])
+        except (TypeError, KeyError, ValueError):
+            return None
+
     def players(self) -> list[dict]:
         players = self._get("playerlist")
         return players if isinstance(players, list) else []

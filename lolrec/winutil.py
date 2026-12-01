@@ -73,6 +73,77 @@ def reveal(folder: Path, file: Path | None = None) -> None:
     threading.Thread(target=raise_when_ready, daemon=True).start()
 
 
+def _guid(s: str):
+    import uuid
+    return (ctypes.c_byte * 16)(*uuid.UUID(s).bytes_le)
+
+
+def _vcall(obj, index, *argtypes):
+    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+    return lambda *a: ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtbl[index])(obj, *a)
+
+
+def pick_folder(initial: str, title: str, owner_title: str | None = None) -> str | None:
+    """The modern Windows folder picker, shown on top of the app window.
+    Returns the chosen folder or None if cancelled."""
+    result: list[str | None] = [None]
+
+    def run():
+        ole32 = ctypes.OleDLL("ole32")
+        ole32.CoInitializeEx(None, 2)  # STA, required by shell dialogs
+        dialog, folder, item = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+        try:
+            ole32.CoCreateInstance(_guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"), None, 1,
+                                   _guid("D57C7288-D4AD-4768-BE02-9D969532D960"), ctypes.byref(dialog))
+            opts = ctypes.c_uint()
+            _vcall(dialog, 10, ctypes.POINTER(ctypes.c_uint))(ctypes.byref(opts))
+            _vcall(dialog, 9, ctypes.c_uint)(opts.value | 0x20 | 0x40 | 0x800)  # PICKFOLDERS|FORCEFILESYSTEM|PATHMUSTEXIST
+            _vcall(dialog, 17, ctypes.c_wchar_p)(title)
+            _vcall(dialog, 18, ctypes.c_wchar_p)("Choose folder")
+            if initial and Path(initial).exists():
+                try:
+                    ctypes.OleDLL("shell32").SHCreateItemFromParsingName(
+                        ctypes.c_wchar_p(initial), None, _guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"),
+                        ctypes.byref(folder))
+                    _vcall(dialog, 12, ctypes.c_void_p)(folder)
+                except OSError:
+                    pass
+            owner = None
+            if owner_title:
+                owner = next((h for h, _, t in top_windows() if t == owner_title), None)
+
+            def raise_dialog():  # we're a background process: bring the dialog forward
+                for _ in range(50):
+                    hits = [h for h, cls, t in top_windows("#32770") if t == title]
+                    if hits:
+                        force_foreground(hits[0])
+                        return
+                    time.sleep(0.05)
+            threading.Thread(target=raise_dialog, daemon=True).start()
+            try:
+                _vcall(dialog, 3, ctypes.c_void_p)(owner)  # Show (modal)
+            except OSError:
+                return  # cancelled
+            _vcall(dialog, 20, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(item))  # GetResult
+            path = ctypes.c_wchar_p()
+            _vcall(item, 5, ctypes.c_uint, ctypes.POINTER(ctypes.c_wchar_p))(0x80058000, ctypes.byref(path))
+            result[0] = path.value
+            ctypes.windll.ole32.CoTaskMemFree(path)
+        except OSError:
+            pass
+        finally:
+            for obj in (item, folder, dialog):
+                if obj:
+                    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+                    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])(obj)
+            ole32.CoUninitialize()
+
+    t = threading.Thread(target=run, daemon=True, name="folder-picker")
+    t.start()
+    t.join()
+    return result[0]
+
+
 def copy_file_to_clipboard(path: Path) -> bool:
     """Put a file on the clipboard, so Ctrl+V pastes it into Discord/Explorer."""
     import os

@@ -14,26 +14,12 @@ from urllib.parse import unquote, urlparse
 
 from .engine import Engine
 from .ffmpeg import NO_WINDOW
-from .winutil import reveal
+from .settings import APP_NAME
+from .winutil import pick_folder, reveal
 
 log = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent / "ui"
 PORT = int(os.environ.get("LOLREC_PORT", "47321"))  # override only for testing
-
-
-def pick_folder(initial: str) -> str | None:
-    """Native folder picker (runs in a separate PowerShell so we stay dependency-free)."""
-    script = (
-        "Add-Type -AssemblyName System.Windows.Forms;"
-        "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
-        "$d.Description = 'Choose where LoL Recorder saves videos';"
-        "$d.UseDescriptionForTitle = $true;"
-        f"$d.SelectedPath = '{initial.replace(chr(39), chr(39) * 2)}';"
-        "$f = New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
-        "if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }")
-    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", script],
-                       capture_output=True, text=True, creationflags=NO_WINDOW)
-    return r.stdout.strip() or None
 
 
 def make_handler(engine: Engine, on_quit):
@@ -181,10 +167,12 @@ def make_handler(engine: Engine, on_quit):
                 reveal(engine.settings.output_dir, p)
                 return self._json({"ok": True})
             if path == "/api/pick-folder":
-                chosen = pick_folder(str(engine.settings.output_dir))
-                if chosen:
-                    engine.apply_settings({"output_dir": chosen})
-                return self._json({"settings": engine.settings.data})
+                chosen = pick_folder(str(engine.settings.output_dir),
+                                     "Choose where CLIPCO saves your clips", owner_title=APP_NAME)
+                return self._json({"chosen": chosen, "current": str(engine.settings.output_dir)})
+            if path == "/api/output-folder":
+                ok = engine.change_output(str(body.get("path", "")), bool(body.get("move")))
+                return self._json({"ok": ok, "settings": engine.settings.data})
             if path == "/api/quit":
                 self._json({"ok": True})
                 threading.Thread(target=on_quit, daemon=True).start()

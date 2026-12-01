@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LoL Recorder</title>
+<title>CLIPCO</title>
 <link rel="icon" href="/ui/icon.png" sizes="256x256" type="image/png">
 <style>
 :root {
@@ -81,8 +81,9 @@ aside {
   padding: 18px 10px 14px;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
-.brand img { width: 30px; height: 30px; }
-.brand b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.brand img { width: 32px; height: 32px; filter: drop-shadow(0 2px 6px rgba(139,92,246,.35)); }
+.brand b { font-size: 17px; font-weight: 800; letter-spacing: .12em; background: linear-gradient(100deg, #a78bfa, #ec4899 55%, #f59e0b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.clip small.when { margin-top: 1px; color: var(--text-3); }
 nav { display: flex; flex-direction: column; gap: 2px; }
 nav button {
   display: flex; align-items: center; gap: 10px;
@@ -232,6 +233,15 @@ select.pop option { background: var(--card); }
 .icon-btn.on svg { fill: currentColor; }
 .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
 
+/* sheet (macOS-style confirm) */
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.35); backdrop-filter: blur(10px); display: none; place-items: center; z-index: 25; padding: 24px; }
+.sheet.show { display: grid; animation: fade .15s ease-out; }
+.sheet .box { background: var(--card); border-radius: 14px; box-shadow: var(--shadow-lg); width: min(440px, 100%); padding: 22px 22px 18px; text-align: center; }
+.sheet .box b { display: block; font-size: 15px; margin-bottom: 6px; }
+.sheet .box p { color: var(--text-2); margin: 0 0 18px; word-break: break-all; }
+.sheet .box .btns { display: grid; gap: 8px; }
+.sheet .box .btn { justify-content: center; }
+
 /* trim bar */
 .trim { display: none; padding: 12px 18px 2px; }
 .trim.show { display: block; }
@@ -300,7 +310,7 @@ select.pop option { background: var(--card); }
 </svg>
 
 <aside>
-  <div class="brand"><img src="/ui/icon.svg" alt=""><b>LoL Recorder</b></div>
+  <div class="brand"><img src="/ui/icon.svg" alt=""><b>CLIPCO</b></div>
   <nav>
     <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
     <button data-page="library"><svg class="i"><use href="#i-film"/></svg><span>Library</span></button>
@@ -441,7 +451,7 @@ select.pop option { background: var(--card); }
       <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
       <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
       <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
-      <div class="item"><div class="label">Quit LoL Recorder<small>Closing this window keeps LoL Recorder running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
+      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
     </div>
     <p class="foot">Video and audio changes take effect from the next game.</p>
   </section>
@@ -474,6 +484,9 @@ select.pop option { background: var(--card); }
     </div>
   </div>
 </div>
+<div class="sheet" id="sheet"><div class="box">
+  <b id="sheet-title"></b><p id="sheet-text"></p>
+  <div class="btns" id="sheet-btns"></div></div></div>
 <div class="toast" id="toast"><i></i><span></span></div>
 
 <script>
@@ -485,6 +498,18 @@ const api = {
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const isToday = d => d.toDateString() === new Date().toDateString();
+const isYesterday = d => { const y = new Date(); y.setDate(y.getDate() - 1); return d.toDateString() === y.toDateString(); };
+const timeOf = d => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const when = t => { const d = new Date(t * 1000);
+  if (isToday(d)) return 'Today ' + timeOf(d);
+  if (isYesterday(d)) return 'Yesterday ' + timeOf(d);
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + timeOf(d); };
+const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
+// "Match Today 10:14 PM · Clipped 10:48 PM" (or just "Clipped …" for older clips)
+const dates = c => c.match_started
+  ? `Match ${when(c.match_started)} · Clipped ${sameDay(c.match_started, c.created) ? timeOf(new Date(c.created * 1000)) : when(c.created)}`
+  : `Clipped ${when(c.created)}`;
 const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
 const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip',
@@ -603,7 +628,8 @@ function card(c, i) {
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
-    <div><b>${esc(c.title)}</b><small>${[c.champion, ago(c.created), size(c.size)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
+    <div><b>${esc(c.title)}</b><small>${[c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
+      <small class="when">${esc(dates(c))}</small></div></div>`;
 }
 function renderGrid() {
   const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter));
@@ -627,7 +653,7 @@ function openViewer(i) {
   current = i;
   $('#player').src = '/media/' + encodeURIComponent(c.id);
   $('#v-name').value = c.title;
-  $('#v-meta').textContent = [c.champion, new Date(c.created * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), size(c.size)].filter(Boolean).join(' · ');
+  $('#v-meta').textContent = [c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', dates(c), size(c.size)].filter(Boolean).join(' · ');
   $('#v-delete').dataset.confirm = '';
   $('#v-delete').style.color = '';
   $('#v-fav').classList.toggle('on', !!c.fav);
@@ -757,8 +783,31 @@ $$('.stepper').forEach(st => {
   minus.onclick = () => step(-1); plus.onclick = () => step(1);
 });
 $$('select[data-k]').forEach(s => s.onchange = () => set(s.dataset.k, ['monitor', 'storage_limit_gb'].includes(s.dataset.k) ? +s.value : s.value));
-$('#pick-folder').onclick = async () => { const r = await api.post('/api/pick-folder'); S = r.settings; renderSettings(); loadClips(); };
-$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">LoL Recorder has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
+function sheet(title, text, buttons) {
+  return new Promise(resolve => {
+    $('#sheet-title').textContent = title; $('#sheet-text').textContent = text;
+    $('#sheet-btns').innerHTML = buttons.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('');
+    $$('#sheet-btns button').forEach(el => el.onclick = () => { $('#sheet').classList.remove('show'); resolve(buttons[+el.dataset.i].value); });
+    $('#sheet').classList.add('show');
+  });
+}
+$('#pick-folder').onclick = async () => {
+  const btn = $('#pick-folder'); btn.disabled = true; btn.textContent = 'Choosing…';
+  let r; try { r = await api.post('/api/pick-folder'); } finally { btn.disabled = false; btn.textContent = 'Change…'; }
+  if (!r.chosen || r.chosen === r.current) return;
+  const move = await sheet('Save clips to this folder?', r.chosen, [
+    { label: 'Move my existing clips there too', value: true, primary: true },
+    { label: 'Only save new clips there', value: false },
+    { label: 'Cancel', value: null },
+  ]);
+  if (move === null) return;
+  const res = await api.post('/api/output-folder', { path: r.chosen, move });
+  if (!res.ok) return toast('Can’t use that folder', true);
+  S = res.settings; renderSettings();
+  toast(move ? 'Moving your clips…' : 'New clips will be saved there');
+  loadClips();
+};
+$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">CLIPCO has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
 
 // Hotkey recorder: click, then press a combination (Esc cancels, Backspace clears).
 const hk = $('#hotkey');

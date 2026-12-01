@@ -1,4 +1,4 @@
-"""Create Start Menu and Desktop shortcuts for LoL Recorder.
+"""Create Start Menu and Desktop shortcuts for CLIPCO.
 
     python tools/install.py            # create shortcuts
     python tools/install.py --remove   # remove them (and the login entry)
@@ -31,7 +31,7 @@ def create(lnk: Path) -> None:
     script = (
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut(" + ps_quote(lnk) + ");"
         f"$s.TargetPath = {ps_quote(target)};"
-        f"$s.Arguments = {ps_quote(chr(34) + str(ROOT / 'LoL Recorder.pyw') + chr(34))};"
+        f"$s.Arguments = {ps_quote(chr(34) + str(ROOT / 'CLIPCO.pyw') + chr(34))};"
         f"$s.WorkingDirectory = {ps_quote(ROOT)};"
         f"$s.IconLocation = {ps_quote(str(ROOT / 'assets' / 'icon.ico') + ',0')};"
         "$s.Description = 'Records League of Legends highlights';"
