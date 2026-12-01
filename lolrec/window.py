@@ -78,14 +78,20 @@ class Api:
     def minimize(self):
         self._window.minimize()
 
+    def is_zoomed(self) -> bool:
+        hwnd = self._hwnd()
+        return bool(user32.IsZoomed(wintypes.HWND(hwnd))) if hwnd else self._zoomed
+
     def zoom(self):
-        # macOS green button: toggle between the normal and the maximized size
-        if self._zoomed:
-            self._window.restore()
-        else:
+        # toggle between the normal and the maximized size, from the window's real state
+        # (the maximized/restored events also flip it, so never toggle a cached flag)
+        target = not self.is_zoomed()
+        if target:
             self._window.maximize()
-        self._zoomed = not self._zoomed
-        return self._zoomed
+        else:
+            self._window.restore()
+        self._zoomed = target
+        return target
 
     def bounds(self):
         r = wintypes.RECT()
