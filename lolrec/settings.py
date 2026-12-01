@@ -31,7 +31,7 @@ def migrate_old_name() -> None:
 
 DEFAULTS = {
     "enabled": True,            # master switch: capture during games
-    "mode": "clips",            # clips | full | both
+    "mode": "editor",           # editor (full game + key moments) | clips (rolling buffer, clip files)
     "sensitivity": "balanced",  # best | balanced | everything
     "clip_kills": True,
     "clip_fights": True,        # teamfights, aces
@@ -58,17 +58,19 @@ DEFAULTS = {
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
     "appearance": "auto",       # auto | light | dark
+    "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
 
 CHOICES = {
-    "mode": {"clips", "full", "both"},
+    "mode": {"editor", "clips"},
     "sensitivity": {"best", "balanced", "everything"},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
     "appearance": {"auto", "light", "dark"},
+    "region": {"auto", "na", "euw", "eune", "kr", "jp", "br", "lan", "las", "oce", "tr", "ru", "ph", "sg", "th", "tw", "vn", "me"},
     "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
     "quality": {"low", "standard", "high"},
     "fps": {30, 60},
@@ -89,6 +91,8 @@ class Settings:
             self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         except (OSError, ValueError):
             pass
+        if self.data["mode"] in ("full", "both"):  # older modes are now the Editor
+            self.data["mode"] = "editor"
         old_videos = Path.home() / "Videos" / OLD_NAME
         if not self.data["output_dir"]:
             self.data["output_dir"] = str(old_videos) if old_videos.exists() else default_output()

@@ -16,6 +16,7 @@ from .engine import Engine
 from .ffmpeg import NO_WINDOW
 from . import __version__, updater
 import re
+from .riot import opgg_url
 from .settings import APP_NAME
 from .winutil import pick_folder, reveal
 
@@ -67,7 +68,11 @@ def make_handler(engine: Engine, on_quit):
             self._json({"error": "forbidden"}, 403)
 
         def _host_ok(self) -> bool:
-            return self.headers.get("Host") in allowed_hosts  # blocks DNS rebinding
+            if self.headers.get("Host") not in allowed_hosts:  # blocks DNS rebinding
+                return False
+            # Browsers label requests made by other websites; refuse them all, so no
+            # web page can read clips, embed them, or call the API.
+            return self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none")
 
         def _file(self, path: Path, cache: bool = False):
             try:
@@ -144,6 +149,13 @@ def make_handler(engine: Engine, on_quit):
             if path.startswith("/thumb/"):
                 p = engine.library.thumbs / Path(path[7:]).name
                 return self._file(p, cache=True)
+            if path.startswith("/frame/"):  # /frame/<game key>/<seconds>.jpg (editor stills)
+                parts = path.split("/")
+                try:
+                    p = engine.frame(parts[2], float(parts[3].removesuffix(".jpg"))) if len(parts) == 4 else None
+                except ValueError:
+                    p = None
+                return self._file(p, cache=True) if p else self._json({"error": "not found"}, 404)
             if path.startswith("/ddragon/"):  # /ddragon/champion/Ahri, /ddragon/item/3157
                 parts = path.split("/")
                 p = engine.ddragon.icon(parts[2], parts[3]) if len(parts) == 4 else None
@@ -155,10 +167,17 @@ def make_handler(engine: Engine, on_quit):
             # which we never approve, so other websites can't drive the app.
             if not self._host_ok() or self.headers.get("X-LolRec") != "1":
                 return self._deny()
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= 1_000_000:  # API bodies are tiny; refuse anything else
+                return self._json({"error": "bad request"}, 413)
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
+                body = {}
+            if not isinstance(body, dict):
                 body = {}
             path = urlparse(self.path).path
 
@@ -166,6 +185,20 @@ def make_handler(engine: Engine, on_quit):
                 applied = engine.apply_settings(body)
                 return self._json({"applied": applied, "settings": engine.settings.data,
                                    "options": engine.options()})
+            if path == "/api/moments":
+                moments = body.get("moments") if isinstance(body.get("moments"), list) else []
+                return self._json({"ok": engine.update_moments(str(body.get("game", "")), moments)})
+            if path == "/api/highlights":
+                ranges = body.get("ranges") if isinstance(body.get("ranges"), list) else []
+                return self._json({"ok": engine.export_highlights(str(body.get("game", "")), ranges,
+                                                                  bool(body.get("intro")))})
+            if path == "/api/open-profile":
+                # the URL is built here (op.gg only); the page can't open arbitrary links
+                url = opgg_url(str(body.get("region") or engine.region()), str(body.get("name", "")),
+                               str(body.get("tag", "")))
+                if url:
+                    os.startfile(url)  # noqa: S606 -- default browser
+                return self._json({"ok": bool(url)})
             if path == "/api/clip/favorite":
                 engine.set_favorite(str(body.get("id", "")), bool(body.get("fav")))
                 return self._json({"ok": True})

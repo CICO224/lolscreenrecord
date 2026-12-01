@@ -48,17 +48,38 @@ def check() -> dict | None:
                   if re.fullmatch(r"CLIPCO-Setup-[\d.]+\.exe", a.get("name", ""))), None)
     if not asset:
         return None
+    digest = str(asset.get("digest") or "")  # GitHub publishes "sha256:<hex>" for release assets
     return {"version": latest, "url": asset["browser_download_url"],
+            "sha256": digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else None,
             "notes": (rel.get("body") or "")[:600]}
+
+
+TRUSTED_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+
+
+def _trusted(url: str) -> bool:
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    return u.scheme == "https" and u.hostname in TRUSTED_HOSTS
 
 
 def download_and_launch(info: dict, folder: Path) -> None:
     """Download the installer and start it; the caller then quits the app."""
+    import hashlib
+    if not _trusted(info["url"]) and not os.environ.get("CLIPCO_UPDATE_URL"):
+        raise ValueError(f"refusing to download an update from {info['url']}")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"CLIPCO-Setup-{info['version']}.exe"
     req = urllib.request.Request(info["url"], headers={"User-Agent": "CLIPCO"})
+    h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=600) as r, open(target, "wb") as f:
+        if not _trusted(r.geturl()) and not os.environ.get("CLIPCO_UPDATE_URL"):  # after redirects
+            raise ValueError(f"update redirected to an untrusted host: {r.geturl()}")
         while chunk := r.read(1 << 20):
             f.write(chunk)
+            h.update(chunk)
+    if info.get("sha256") and h.hexdigest() != info["sha256"]:
+        target.unlink(missing_ok=True)
+        raise ValueError("the downloaded update doesn't match its published checksum")
     subprocess.Popen([str(target), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1"],
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))

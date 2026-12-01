@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Byte-compile everything
+        run: python -m compileall -q lolrec tools tests CLIPCO.pyw
+
+      - name: Unit and security tests
+        run: python -m unittest discover -s tests -v
+
+      - name: UI script parses
+        run: python tools/check_ui.py
+
+      - name: Installer script compiles
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          New-Item -ItemType Directory -Force "build/dist/CLIPCO" | Out-Null
+          Set-Content "build/dist/CLIPCO/CLIPCO.exe" "placeholder"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /O"build/iss-check" "installer/CLIPCO.iss"
