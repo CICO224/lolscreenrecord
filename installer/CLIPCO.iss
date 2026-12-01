@@ -4,6 +4,7 @@
   #define AppVersion "1.1.0"
 #endif
 #define AppExe "CLIPCO.exe"
+#define RepoURL "https://github.com/CICO224/lolscreenrecord"
 
 [Setup]
 AppId={{3F7B2C1D-8E4A-4C6B-9D2E-5A1F0C7B8E93}
@@ -11,6 +12,12 @@ AppName=CLIPCO
 AppVersion={#AppVersion}
 AppVerName=CLIPCO {#AppVersion}
 AppPublisher=CLIPCO
+AppPublisherURL={#RepoURL}
+AppSupportURL={#RepoURL}/issues
+AppUpdatesURL={#RepoURL}/releases
+AppCopyright=Copyright (c) 2026 Richson Limec. MIT License.
+VersionInfoVersion={#AppVersion}
+VersionInfoDescription=CLIPCO Setup
 DefaultDirName={localappdata}\Programs\CLIPCO
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -23,6 +30,11 @@ UninstallDisplayName=CLIPCO
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=wizard-large-164.bmp,wizard-large-328.bmp
+WizardSmallImageFile=wizard-small-55.bmp,wizard-small-110.bmp
+LicenseFile=..\LICENSE
+ShowLanguageDialog=no
+DisableWelcomePage=no
 ; Ask to close a running CLIPCO before installing/uninstalling.
 AppMutex=ClipcoSingleInstance
 CloseApplications=yes
@@ -36,10 +48,18 @@ SignedUninstaller=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "startup"; Description: "Start CLIPCO when I sign in (it waits in the tray until a game starts)"; GroupDescription: "Startup:"
+Name: "startup"; Description: "Start CLIPCO when I sign in (recommended: it waits in the tray until a game starts)"; GroupDescription: "Startup:"
 
 [Files]
 Source: "..\build\dist\CLIPCO\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"
+
+[Messages]
+WelcomeLabel1=Welcome to CLIPCO
+WelcomeLabel2=CLIPCO records your League of Legends games and finds the best moments for you: kills, teamfights, steals and outplays.%n%nIt waits quietly in the tray and only records while a match is live, using your graphics card so your game stays smooth.%n%nThis will install CLIPCO {#AppVersion} for your Windows account. No administrator rights are needed.
+FinishedHeadingLabel=CLIPCO is ready
+FinishedLabel=Play a match in Borderless or Windowed mode and CLIPCO takes care of the rest. Afterwards, open Matches to see the scoreboard and pick your highlights in the editor.
 
 [Icons]
 Name: "{userprograms}\CLIPCO"; Filename: "{app}\{#AppExe}"; AppUserModelID: "Clipco.App"

@@ -1,0 +1,64 @@
+name: Release
+
+# Push a tag like v1.5.0 (matching __version__ in lolrec/__init__.py) to build the
+# installer on Windows and publish it as a GitHub Release. Installed copies of
+# CLIPCO pick the release up automatically once UPDATE_REPO points at this repo.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Tag matches the app version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path lolrec/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match __version__ $v" }
+
+      - name: Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build tools
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller pywebview
+          choco install innosetup -y --no-progress | Out-Null
+
+      - name: FFmpeg (essentials build)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip"
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+          $bin = (Get-ChildItem ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          "FFMPEG_BIN=$bin" >> $env:GITHUB_ENV
+
+      - name: Build installer
+        run: python tools/build.py --ffmpeg-dir "${{ env.FFMPEG_BIN }}" --pyinstaller pyinstaller
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/CLIPCO-Setup-*.exe
+          generate_release_notes: true
+          body: |
+            ## Install
+            1. Download the **CLIPCO-Setup** installer (.exe) from the assets below.
+            2. Run it and follow the wizard. No admin rights needed.
+            3. If Windows shows "Windows protected your PC", choose **More info → Run anyway**
+               (the installer isn't code-signed yet).
+
+            Play League in **Borderless** or **Windowed** mode. CLIPCO records in the background
+            and waits in the tray until a game starts.

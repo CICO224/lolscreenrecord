@@ -5,14 +5,14 @@
 Automatically records your League of Legends highlights. It runs quietly in the tray
 and only captures while a match is live: just the League window and League's own sound.
 
-- **Smart highlights.** Every moment is scored and only the exciting ones are kept:
-  multikills, shutdowns, solo kills, low-HP outplays, whole teamfights (with aces), objective
-  steals, close escapes and the winning push. Clips get names like "Double kill · Teamfight won 3–1".
-  Pick **Best only**, **Balanced** or **Everything**.
-- **Highlight reels.** After each game the best plays are stitched together automatically. On the
-  Matches page, **Make highlight reel…** lets you pick the plays and their order and add a title card.
-- **Matches.** Every game gets a card with the result, champion, items, KDA, CS/min, level, vision,
-  a KDA trend chart, and all its clips.
+- **Full game + editor.** Every game is recorded in full and the key moments are marked on its
+  timeline: multikills, shutdowns, solo kills, low-HP outplays, whole teamfights (with aces),
+  objective steals, close escapes and the winning push. Open the editor, pick the moments you want,
+  nudge their start/end, and export one highlight video (with an optional title card). Pick
+  nothing and you simply keep the full game. Prefer small files? Switch to **Clips only** mode.
+- **Matches like op.gg.** A row per game with mode, result, duration, your champion, spells, runes,
+  items, KDA, kill participation and CS, plus all 10 players. Expand it for the full scoreboard
+  with MVP/ACE and team objectives. Click any player's name to open their op.gg profile.
 - **Instant replay.** Press <kbd>Alt+F10</kbd> in game to save the last 30 seconds. A chime confirms it.
 - **Edit & share.** Trim clips, copy them to paste into Discord, make a Discord-ready (<10 MB) copy,
   frame a vertical 9:16 video for TikTok/Shorts, or upload and copy a link.
@@ -23,7 +23,7 @@ and only captures while a match is live: just the League window and League's own
 
 ## Install
 
-Run `CLIPCO-Setup-<version>.exe`. It installs per user (no admin needed), adds Start Menu and
+Download `CLIPCO-Setup-<version>.exe` from [Releases](https://github.com/CICO224/lolscreenrecord/releases) and run it. It installs per user (no admin needed), adds Start Menu and
 desktop shortcuts, and can start CLIPCO at sign-in. Use **Borderless** or **Windowed** mode in
 League; exclusive fullscreen can't be captured.
 
@@ -37,9 +37,13 @@ python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # e.g. a Gyan "ess
 
 The version comes from `lolrec/__init__.py`.
 
-**Automatic updates.** Set `UPDATE_REPO = "owner/repo"` in `lolrec/__init__.py`, then publish each
-build as a GitHub Release tagged `v<version>` with `CLIPCO-Setup-<version>.exe` attached. Installed
-copies check every 6 hours, show "Update now", install silently and restart in the tray.
+**Releasing.** Bump `__version__` in `lolrec/__init__.py`, commit, then push a tag:
+`git tag v1.5.0 && git push origin v1.5.0`. The *Release* workflow tests, builds the installer on
+Windows and publishes it to GitHub Releases. Installed copies check `UPDATE_REPO` every 6 hours,
+show "Update now", verify the download's SHA-256 against the release, install silently and restart.
+
+**CI.** Every push runs the unit and security tests, a UI script check and an installer-script
+compile (`.github/workflows/ci.yml`).
 
 **Code signing.** Signing removes Windows' "unknown publisher" warning. You need a code-signing
 certificate (bought from a certificate authority) and `signtool.exe` from the Windows SDK. Set
@@ -71,3 +75,16 @@ Settings live in `%APPDATA%\CLIPCO`, logs in `%LOCALAPPDATA%\CLIPCO\app.log`, an
 `Videos\CLIPCO` by default.
 
 Tests: `python -m unittest discover tests`
+
+## Security
+
+CLIPCO's window talks to a small API on `127.0.0.1` only. It refuses requests from other
+websites (`Sec-Fetch-Site`), DNS-rebinding hosts and oversized bodies; every action needs a custom
+header that browsers won't send cross-site; file access is limited to your clips folder. Updates
+are only downloaded from GitHub over HTTPS and checked against the published SHA-256. Uploading a
+clip (catbox.moe) only happens after you confirm. See `tests/test_security.py`.
+
+## License
+
+MIT (see `LICENSE`). The installer bundles FFmpeg (GPL v3) and other components under their own
+licenses (see `THIRD_PARTY_NOTICES.md`). CLIPCO isn't endorsed by Riot Games.

@@ -61,6 +61,7 @@ class Engine:
         self.detector: Detector | None = None
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
+        self.moments: list[dict] = []
         self.game_key: str | None = None
         self._clock: tuple[float, float] | None = None  # (wall time, game seconds)
         self._game_id = 0
@@ -154,7 +155,7 @@ class Engine:
                             quality=s["quality"], monitor=s["monitor"],
                             cursor=s["show_cursor"], window=window)
         work = DATA_DIR / "buffer" / time.strftime("%Y%m%d_%H%M%S")
-        ring = None if s["mode"] in ("full", "both") else RING_SECONDS
+        ring = None if s["mode"] in ("editor", "full", "both") else RING_SECONDS
         self.session = CaptureSession(cfg, work, ring, game_audio=s["game_audio"],
                                       microphone=s["microphone"] or None,
                                       audio_pid=pid if s["audio_source"] == "game" else None)
@@ -163,7 +164,9 @@ class Engine:
         if ring is None:  # full game: leave a note so it can be recovered after a crash
             (work / "full.json").write_text(json.dumps({
                 "champion": self.champion, "game": self.game_key, "started": time.time()}))
-        self.collector = Collector(self._save_auto, s["pre_seconds"], s["post_seconds"],
+        # Editor mode marks key moments on the full recording; Clips mode saves each as a file.
+        save_fn = self._add_moment if ring is None else self._save_auto
+        self.collector = Collector(save_fn, s["pre_seconds"], s["post_seconds"],
                                    THRESHOLDS[s["sensitivity"]], RING_SECONDS - 10,
                                    fights=s["clip_fights"])
         self.error = self.session.audio_note
@@ -177,7 +180,7 @@ class Engine:
         if not session:
             return
         session.stop()
-        if assemble and session.mode in ("full", "both"):
+        if assemble and session.mode in ("editor", "full", "both"):
             job = lambda: self._assemble(session.work_dir, self.champion, self.game_key)  # noqa: E731
             if background:
                 threading.Thread(target=job, daemon=True).start()
@@ -196,7 +199,12 @@ class Engine:
                     f"{stamp} Game{' - ' + champ if champ else ''}.mp4")
                 out.parent.mkdir(parents=True, exist_ok=True)
                 session = CaptureSession(CaptureConfig(ffmpeg=self.ffmpeg), work_dir, None)
+                segs = session._segments()
+                # wall-clock time of the video's first frame: first segment's end minus its length
+                video_t0 = (segs[0][0] - probe_duration(self.ffmpeg, segs[0][1])) if segs else None
                 if session.save_full(out):
+                    if game_key:
+                        self.library.set_game(game_key, video=out.name, video_t0=video_t0)
                     dur = probe_duration(self.ffmpeg, out)
                     make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                                    min(60, dur / 2))
@@ -292,11 +300,12 @@ class Engine:
                     self._count_objective(old)
                 self.game_started = now
                 self.game_clips = []
+                self.moments = []
                 self._force_screen = False
                 self.game_key = time.strftime("%Y%m%d-%H%M%S")
                 self.library.set_game(self.game_key, started=now, champion=self.champion,
                                       player=(self.player or "").split("#")[0],
-                                      mode=self.client.game_mode())
+                                      mode=self.client.game_mode(), region=self.region())
                 self._clock = None
                 self._sync_clock()
                 self._snapshot_scores()
@@ -314,7 +323,7 @@ class Engine:
                 self.in_game = False
                 self._feed("Game ended", "info")
                 clips, champ = list(self.game_clips), self.champion
-                if self.settings["highlight_reel"] and len(clips) >= 2:
+                if self.settings["mode"] == "clips" and self.settings["highlight_reel"] and len(clips) >= 2:
                     threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
                                      daemon=True).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
@@ -521,6 +530,101 @@ class Engine:
         """Ask an open app window to switch page (it polls state)."""
         self.nav = {"id": time.time(), "page": page}
 
+    # -- key moments (Editor mode) ----------------------------------------------
+    def _add_moment(self, start: float, end: float, meta: dict) -> None:
+        """Mark a moment on the full recording instead of saving a separate clip."""
+        if not self.game_key:
+            return
+        import uuid
+        m = {"id": uuid.uuid4().hex[:10], "start": start, "end": end, "key": meta["key_at"],
+             "title": meta["title"], "kind": meta["kind"], "score": meta.get("score"),
+             "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"])}
+        with self._lock:
+            self.moments.append(m)
+            self.library.set_game(self.game_key, moments=list(self.moments))
+        self.game_clips.append({"title": m["title"], "kind": m["kind"],
+                                "score": m["score"] if m["score"] is not None else 5})
+        self._notify(f"Key moment: {m['title']}", toast=False)
+
+    def update_moments(self, game_key: str, moments: list) -> bool:
+        """Save edits from the editor (ranges, picks, added moments)."""
+        clean = []
+        for m in moments[:500]:
+            if not isinstance(m, dict):
+                continue
+            try:
+                start, end = float(m["start"]), float(m["end"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if end - start < 0.5:
+                continue
+            clean.append({"id": str(m.get("id", ""))[:16], "start": start, "end": end,
+                          "key": float(m.get("key", start)), "title": str(m.get("title", "Moment"))[:120],
+                          "kind": str(m.get("kind", "manual"))[:20], "score": m.get("score"),
+                          "tags": [str(t)[:60] for t in (m.get("tags") or [])][:10],
+                          "game_time": m.get("game_time"), "picked": bool(m.get("picked"))})
+        self.library.set_game(game_key, moments=clean)
+        return True
+
+    def export_highlights(self, game_key: str, ranges: list, intro: bool) -> bool:
+        """Cut the picked moments (seconds into the full-game video) into one video."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        video = self.library.path(game["video"]) if game and game.get("video") else None
+        if not video or not self.ffmpeg:
+            return False
+        parts = []
+        for r in ranges[:60]:
+            try:
+                a, b = max(0.0, float(r[0])), float(r[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if b - a >= 0.5:
+                parts.append((video, a, b - a))
+        if not parts:
+            return False
+
+        def work():
+            champ = game.get("champion")
+            card = None
+            if intro:
+                result = {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights")
+                bits = []
+                if game.get("kills") is not None:
+                    bits.append(f"{game['kills']} / {game['deaths']} / {game['assists']}")
+                if game.get("started"):
+                    bits.append(time.strftime("%a %d %b %Y", time.localtime(game["started"])))
+                card = (f"{champ} · {result}" if champ else result, "  ·  ".join(bits) or "CLIPCO")
+            stamp = time.strftime("%Y-%m-%d %H.%M.%S")
+            out = self.settings.output_dir / _safe(f"{stamp} Highlights{' - ' + champ if champ else ''}.mp4")
+            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card):
+                raise RuntimeError("export failed")
+            dur = probe_duration(self.ffmpeg, out)
+            make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
+                           min(dur / 2, (2.5 if intro else 0) + parts[0][2] / 2))
+            self.library.add(out, title=f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
+                             kind="reel", champion=champ, duration=dur, game=game_key)
+            self._notify("Your highlight video is ready", page="library")
+
+        self._job("Making your highlight video…", work)
+        return True
+
+    def frame(self, game_key: str, t: float) -> Path | None:
+        """A small still from the full-game video at t seconds (cached), for the editor."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        video = self.library.path(game["video"]) if game and game.get("video") else None
+        if not video or not self.ffmpeg:
+            return None
+        t = max(0, int(t))
+        out = DATA_DIR / "frames" / _safe(video.stem) / f"{t}.jpg"
+        if not out.exists():
+            out.parent.mkdir(parents=True, exist_ok=True)
+            run = edit.run_quiet([self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", str(t),
+                                  "-i", str(video), "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "6",
+                                  str(out)], timeout=20)
+            if run.returncode != 0 or not out.exists():
+                return None
+        return out
+
     # -- clips -----------------------------------------------------------------
     def _save_auto(self, start: float, end: float, meta: dict) -> None:
         self._save(start, end, meta["title"], meta["kind"], meta["key_at"],
@@ -533,6 +637,11 @@ class Engine:
         if self.settings["sound_on_save"]:
             play_sound(SOUND_SAVED)  # instant feedback while you're in game
         now = time.time()
+        if self.session.ring_seconds is None and self.game_key:  # Editor mode: mark it
+            secs = self.settings["manual_seconds"]
+            self._add_moment(now - secs, now, {"key_at": now - 2, "title": "Saved moment",
+                                               "kind": "manual", "score": None, "tags": []})
+            return True
         threading.Thread(target=self._save, daemon=True,
                          args=(now - self.settings["manual_seconds"], now, "Saved moment",
                                "manual", now - 2)).start()
@@ -696,10 +805,12 @@ class Engine:
         kda = (f" · {info['kills']}/{info['deaths']}/{info['assists']}"
                if info.get("kills") is not None else "")
         highlights = [c for c in clips if c.get("kind") != "manual"]
+        editor = self.settings["mode"] != "clips"
+        noun = "key moment" if editor else "highlight"
         if highlights:
             best = max(highlights, key=lambda c: c["score"])
-            text = (f"{result}{kda} · {len(highlights)} highlight{'s' if len(highlights) != 1 else ''}"
-                    f" · best: {best['title']}")
+            text = (f"{result}{kda} · {len(highlights)} {noun}{'s' if len(highlights) != 1 else ''}"
+                    f" · best: {best['title']}" + (" · open the editor to make your video" if editor else ""))
         else:
             text = f"{result}{kda} · no highlights this time"
         self._notify(text, page="matches")  # clicking it opens the scoreboard
@@ -849,8 +960,19 @@ class Engine:
                 self.collector.fights = applied["clip_fights"]
         return applied
 
+    def region(self) -> str:
+        """op.gg region: the user's choice, else detected from the League client config."""
+        if self.settings["region"] != "auto":
+            return self.settings["region"]
+        if not hasattr(self, "_detected_region"):
+            from .riot import detect_region
+            self._detected_region = detect_region() or "na"
+        return self._detected_region
+
     def options(self) -> dict:
+        from .riot import REGION_NAMES
         return {
+            "regions": REGION_NAMES, "detected_region": self.region() if self.settings["region"] == "auto" else None,
             "encoders": [{"id": e, "name": ENCODER_NAMES.get(e, e)} for e in self.encoders],
             "microphones": self.microphones,
             "monitors": monitor_count(),

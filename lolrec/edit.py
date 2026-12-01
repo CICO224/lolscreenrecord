@@ -99,14 +99,24 @@ FONT_BOLD = Path(r"C:\Windows\Fonts\segoeuib.ttf")
 FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")
 
 
-def build_reel(cfg: CaptureConfig, clips: list[Path], out: Path, work: Path,
+def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
                intro: tuple[str, str] | None = None) -> bool:
     """Join clips (in the given order) into one video, optionally starting with
-    a 2.5 s title card. Re-encoded so clips of different sizes join cleanly."""
+    a 2.5 s title card. Re-encoded so clips of different sizes join cleanly.
+    Each item is a Path, or (path, start, duration) to cut a range out of a long
+    video (fast-seeked, so ranges late in a full game cost nothing extra)."""
     if not clips:
         return False
     work.mkdir(parents=True, exist_ok=True)
-    first = probe(cfg.ffmpeg, clips[0])
+    clips = [c if isinstance(c, tuple) else (c, None, None) for c in clips]
+    probes: dict = {}
+
+    def info_of(path):
+        if path not in probes:
+            probes[path] = probe(cfg.ffmpeg, path)
+        return probes[path]
+
+    first = info_of(clips[0][0])
     w, h = first["w"] - first["w"] % 2, first["h"] - first["h"] % 2
     fps = cfg.fps
     args = [cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
@@ -131,16 +141,18 @@ def build_reel(cfg: CaptureConfig, clips: list[Path], out: Path, work: Path,
         n += 1
 
     base = 2 if intro else 0
-    for i, clip in enumerate(clips):
-        info = probe(cfg.ffmpeg, clip)
+    for i, (clip, start, length) in enumerate(clips):
+        info = info_of(clip)
         idx = base + i
+        if start is not None:
+            args += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
         args += ["-i", str(clip)]
         chains.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
                       f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{n}]")
         if info["audio"]:
             chains.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo[a{n}]")
         else:
-            chains.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{info['duration']:.3f}[a{n}]")
+            chains.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{(length or info['duration']):.3f}[a{n}]")
         labels.append(f"[v{n}][a{n}]")
         n += 1
 
