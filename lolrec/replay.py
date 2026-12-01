@@ -149,7 +149,10 @@ class CaptureSession:
         ok = bool(segs) and concat(self.cfg.ffmpeg, segs, out, self.work_dir)
         if ok:
             for p in segs:
-                p.unlink(missing_ok=True)
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError:
+                    pass  # still locked; the folder is cleaned up next start
         return ok
 
 
