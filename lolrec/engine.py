@@ -15,10 +15,14 @@ from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
+from . import edit
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
 from .replay import CaptureSession, Library, concat, make_thumbnail, probe_duration
 from .settings import DATA_DIR, Settings
+from .winutil import copy_file_to_clipboard, play_sound
+
+SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
 
 log = logging.getLogger(__name__)
 RING_SECONDS = 180  # replay buffer length; bounds the longest auto clip
@@ -51,11 +55,14 @@ class Engine:
         self.detector: Detector | None = None
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
+        self.game_key: str | None = None
         self._game_id = 0
         self._force_screen = False
         self.feed: collections.deque = collections.deque(maxlen=40)
         self.error: str | None = None
         self.notice: dict | None = None
+        self.nav: dict | None = None
+        self.notify_hook = None  # set by the app: notify_hook(title, text)
         self.busy: str | None = None  # e.g. "Saving full game…"
         self._lock = threading.RLock()
         self._restarts = 0
@@ -77,6 +84,7 @@ class Engine:
         if self.settings["hotkey"] and not self.hotkey.set(self.settings["hotkey"]):
             log.warning("hotkey %s unavailable", self.settings["hotkey"])
         self.ready = True
+        self._cleanup()
         for event in watch_events(self.client, poll_interval=0.5, idle_interval=3.0):
             try:
                 self._handle(event)
@@ -152,7 +160,7 @@ class Engine:
                 dur = probe_duration(self.ffmpeg, out)
                 make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg", min(60, dur / 2))
                 self.library.add(out, title="Full game", kind="game", champion=self.champion,
-                                 duration=dur)
+                                 duration=dur, game=self.game_key)
                 self._notify(f"Saved full game ({int(dur // 60)} min)")
                 self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
             else:
@@ -213,6 +221,10 @@ class Engine:
                 self.game_started = now
                 self.game_clips = []
                 self._force_screen = False
+                self.game_key = time.strftime("%Y%m%d-%H%M%S")
+                self.library.set_game(self.game_key, started=now, champion=self.champion,
+                                      player=(self.player or "").split("#")[0])
+                self._snapshot_scores()
                 self._game_id += 1
                 self.feed.clear()
                 self._feed("Game started", "info")
@@ -228,10 +240,15 @@ class Engine:
                 self._feed("Game ended", "info")
                 clips, champ = list(self.game_clips), self.champion
                 if self.settings["highlight_reel"] and len(clips) >= 2:
-                    threading.Thread(target=self._make_reel, args=(clips, champ),
+                    threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
                                      daemon=True).start()
+                threading.Thread(target=self._cleanup, daemon=True).start()
                 return
 
+            if name == "GameEnd" and self.game_key:
+                self.library.set_game(self.game_key, result=str(ev.get("Result", "")).lower(),
+                                      game_seconds=ev.get("EventTime"))
+                self._snapshot_scores()
             moment = self.detector.on_event(ev, now) if self.detector else None
             if moment and self.collector:
                 self.collector.add(moment)
@@ -275,9 +292,28 @@ class Engine:
             won = str(ev.get("Result")).lower() == "win"
             self._feed("Victory" if won else "Defeat", "info", t)
 
+    def _snapshot_scores(self) -> None:
+        """Remember your KDA/CS for the match page (the API vanishes after the game)."""
+        if not self.game_key:
+            return
+        for p in self.client.players():
+            if same_player(p.get("riotId") or p.get("summonerName"), self.player):
+                sc = p.get("scores") or {}
+                self.library.set_game(self.game_key, kills=sc.get("kills", 0),
+                                      deaths=sc.get("deaths", 0), assists=sc.get("assists", 0),
+                                      cs=sc.get("creepScore", 0), champion=p.get("championName"))
+                return
+
     def _poll_health(self, game_id: int) -> None:
         """Watch your HP (for outplays and close escapes) while capturing."""
+        last_scores = time.time()
         while self.in_game and self._game_id == game_id:
+            if time.time() - last_scores > 30:
+                last_scores = time.time()
+                try:
+                    self._snapshot_scores()
+                except Exception:  # noqa: BLE001
+                    log.exception("score snapshot failed")
             if self.collector and self.detector and (self.settings["clip_escapes"]
                                                      or self.settings["clip_kills"]):
                 ratio = self.client.health_ratio()
@@ -291,8 +327,17 @@ class Engine:
     def _feed(self, text: str, kind: str, game_time: float | None = None) -> None:
         self.feed.appendleft({"text": text, "kind": kind, "time": game_time, "at": time.time()})
 
-    def _notify(self, text: str, error: bool = False) -> None:
+    def _notify(self, text: str, error: bool = False, toast: bool = True) -> None:
         self.notice = {"id": time.time(), "text": text, "error": error}
+        if toast and self.notify_hook and self.settings["notifications"]:
+            try:
+                self.notify_hook("LoL Recorder", text)
+            except Exception:  # noqa: BLE001 -- notifications must never break recording
+                log.exception("notification failed")
+
+    def navigate(self, page: str) -> None:
+        """Ask an open app window to switch page (it polls state)."""
+        self.nav = {"id": time.time(), "page": page}
 
     # -- clips -----------------------------------------------------------------
     def _save_auto(self, start: float, end: float, meta: dict) -> None:
@@ -303,6 +348,8 @@ class Engine:
         if not self.session:
             self._notify("Not recording — clips are available during a game", error=True)
             return False
+        if self.settings["sound_on_save"]:
+            play_sound(SOUND_SAVED)  # instant feedback while you're in game
         now = time.time()
         threading.Thread(target=self._save, daemon=True,
                          args=(now - self.settings["manual_seconds"], now, "Saved moment",
@@ -326,13 +373,13 @@ class Engine:
         make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                        min(max(key_at - clip_start, 0.5), dur - 0.2))
         self.library.add(out, title=title, kind=kind, champion=champ, duration=dur,
-                         score=score, tags=tags or [])
+                         score=score, tags=tags or [], game=self.game_key)
         self.game_clips.append({"path": out, "score": score if score is not None else 5,
                                 "at": start})
         self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
         self._notify(f"Saved: {title}")
 
-    def _make_reel(self, clips: list[dict], champ: str | None) -> None:
+    def _make_reel(self, clips: list[dict], champ: str | None, game_key: str | None = None) -> None:
         """Stitch the game's best clips (in game order) into one video."""
         best = sorted(clips, key=lambda c: -c["score"])[:REEL_MAX_CLIPS]
         best = [c for c in sorted(best, key=lambda c: c["at"]) if c["path"].exists()]
@@ -352,11 +399,94 @@ class Engine:
             if thumb.exists():
                 shutil.copyfile(thumb, self.library.thumbs / f"{out.stem}.jpg")
             self.library.add(out, title=f"Highlight reel ({len(best)} plays)", kind="reel",
-                             champion=champ, duration=dur,
+                             champion=champ, duration=dur, game=game_key,
                              score=round(sum(c["score"] for c in best), 1))
             self._notify("Highlight reel ready")
         finally:
             self.busy = None
+
+    # -- editing & sharing ------------------------------------------------------
+    def _edit_cfg(self):
+        return CaptureConfig(ffmpeg=self.ffmpeg, encoder=self._encoder(), fps=self.settings["fps"],
+                             quality="high")
+
+    def _job(self, label: str, fn) -> None:
+        def run():
+            self.busy = label
+            try:
+                fn()
+            except Exception:  # noqa: BLE001
+                log.exception("%s failed", label)
+                self._notify(f"{label.rstrip('…')} failed", error=True)
+            finally:
+                self.busy = None
+        threading.Thread(target=run, daemon=True).start()
+
+    def trim_clip(self, name: str, start: float, end: float) -> bool:
+        src = self.library.path(name)
+        if not src or not self.ffmpeg or end - start < 0.5:
+            return False
+        meta = self.library.meta(name)
+
+        def work():
+            title = (meta.get("title") or src.stem) + " (trimmed)"
+            out = src.with_name(_safe(f"{src.stem} (trimmed).mp4"))
+            if not edit.trim(self._edit_cfg(), src, out, start, end):
+                raise RuntimeError("trim failed")
+            dur = probe_duration(self.ffmpeg, out)
+            make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg", dur / 2)
+            keep = {k: meta[k] for k in ("kind", "champion", "score", "tags", "game") if k in meta}
+            self.library.add(out, **keep, title=title, duration=dur)
+            self._notify(f"Saved trimmed copy: {title}")
+
+        self._job("Trimming…", work)
+        return True
+
+    def export_clip(self, name: str, preset: str) -> bool:
+        src = self.library.path(name)
+        if not src or not self.ffmpeg:
+            return False
+        if preset == "copy":
+            ok = copy_file_to_clipboard(src)
+            self._notify("Copied — paste it into Discord or a chat" if ok else "Couldn't copy",
+                         error=not ok, toast=False)
+            return ok
+        if preset not in ("discord", "vertical"):
+            return False
+        exports = self.settings.output_dir / "Exports"
+        exports.mkdir(parents=True, exist_ok=True)
+        suffix = " - Discord" if preset == "discord" else " - Vertical"
+        out = exports / _safe(f"{src.stem}{suffix}.mp4")
+
+        def work():
+            cfg = self._edit_cfg()
+            if preset == "discord":
+                dur = self.library.meta(name).get("duration") or probe_duration(self.ffmpeg, src)
+                ok = edit.export_discord(cfg, src, out, dur)
+            else:
+                ok = edit.export_vertical(cfg, src, out)
+            if not ok:
+                raise RuntimeError("export failed")
+            copied = copy_file_to_clipboard(out)
+            what = "Discord version" if preset == "discord" else "Vertical video"
+            size = out.stat().st_size / 1e6
+            self._notify(f"{what} ready ({size:.1f} MB)" + (" — copied, just paste it" if copied else ""))
+            self.last_export = str(out)
+
+        self._job("Exporting for Discord…" if preset == "discord" else "Making vertical video…", work)
+        return True
+
+    def set_favorite(self, name: str, fav: bool) -> None:
+        self.library.set_meta(name, fav=bool(fav))
+
+    def _cleanup(self) -> None:
+        try:
+            n = self.library.delete_older_than(int(self.settings["auto_delete_days"]))
+            if n:
+                log.info("auto-cleanup removed %d old clips", n)
+            self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+        except Exception:  # noqa: BLE001
+            log.exception("cleanup failed")
 
     # -- settings / state for the UI -------------------------------------------
     def apply_settings(self, changes: dict) -> dict:
@@ -417,4 +547,12 @@ class Engine:
             "hotkey": self.settings["hotkey"],
             "hotkey_ok": self.hotkey.ok,
             "library_version": self.library.version,
+            "nav": self.nav,
         }
+
+    def state_light(self) -> dict:
+        """Cheap status for the tray (no CPU sampling)."""
+        s = self.session
+        return {"enabled": self.settings["enabled"], "in_game": self.in_game,
+                "recording": bool(s and s.running), "champion": self.champion,
+                "hotkey": self.settings["hotkey"] if self.hotkey.ok else ""}

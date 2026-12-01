@@ -14,6 +14,7 @@ import glob
 import os
 import shutil
 import subprocess
+import sys
 import time
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -33,6 +34,10 @@ QUALITY = {"low": 28, "standard": 23, "high": 19}
 
 
 def find_ffmpeg() -> str | None:
+    if getattr(sys, "frozen", False):  # bundled with the installed app
+        bundled = Path(sys.executable).parent / "ffmpeg" / "ffmpeg.exe"
+        if bundled.exists():
+            return str(bundled)
     path = shutil.which("ffmpeg")
     if path:
         return path
