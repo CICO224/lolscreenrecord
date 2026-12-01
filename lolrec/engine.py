@@ -71,6 +71,7 @@ class Engine:
         self.notice: dict | None = None
         self.nav: dict | None = None
         self.notify_hook = None  # set by the app: notify_hook(title, text)
+        self.quit_hook = None    # set by the app: quits CLIPCO (used by automatic updates)
         self._tasks: dict[int, str] = {}  # running background jobs, e.g. "Saving full game…"
         self._tasks_lock = threading.Lock()
         self._lock = threading.RLock()
@@ -118,6 +119,7 @@ class Engine:
             log.warning("hotkey %s unavailable", self.settings["hotkey"])
         self.ready = True
         self._cleanup()
+        self._upgrade_library()
         for event in watch_events(self.client, poll_interval=0.5, idle_interval=3.0):
             try:
                 self._handle(event)
@@ -158,7 +160,8 @@ class Engine:
         ring = None if s["mode"] in ("editor", "full", "both") else RING_SECONDS
         self.session = CaptureSession(cfg, work, ring, game_audio=s["game_audio"],
                                       microphone=s["microphone"] or None,
-                                      audio_pid=pid if s["audio_source"] == "game" else None)
+                                      audio_pid=pid if s["audio_source"] == "game" else None,
+                                      game_volume=s["game_volume"])
         self.session.mode = s["mode"]
         self.session.start()
         if ring is None:  # full game: leave a note so it can be recovered after a crash
@@ -561,6 +564,17 @@ class Engine:
                                 "score": m["score"] if m["score"] is not None else 5})
         self._notify(f"Key moment: {m['title']}", toast=False)
 
+    def _upgrade_library(self) -> None:
+        try:
+            added = self.library.import_sidecars()
+            upgraded = self.library.upgrade_old_games()
+            if added or upgraded:
+                log.info("library: %d matches restored from JSON, %d older matches opened up to the editor",
+                         added, upgraded)
+                self.library.version += 1
+        except Exception:  # noqa: BLE001
+            log.exception("library upgrade failed")
+
     def keep_game(self, game_key: str, keep: bool) -> bool:
         """Ask mode: keep a game's recording, or discard its videos (stats stay)."""
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
@@ -597,6 +611,24 @@ class Engine:
         self.library.set_game(game_key, moments=clean)
         return True
 
+    def _title_card(self, game: dict) -> dict:
+        """Champion name + splash art, result, KDA and date for a reel's intro."""
+        champ = game.get("champion")
+        bits = []
+        if game.get("kills") is not None:
+            bits.append(f"{game['kills']} / {game['deaths']} / {game['assists']}")
+        if game.get("started"):
+            bits.append(time.strftime("%a %d %b %Y", time.localtime(game["started"])))
+        art = None
+        if champ:
+            try:
+                art = self.ddragon.splash(champ)
+            except Exception:  # the card still works without art
+                log.exception("splash art")
+        return {"name": champ or "Highlights",
+                "result": {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights" if champ else ""),
+                "sub": "  ·  ".join(bits) or "CLIPCO", "art": art}
+
     def export_highlights(self, game_key: str, ranges: list, intro: bool) -> bool:
         """Cut the picked moments (seconds into the full-game video) into one video."""
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
@@ -616,22 +648,14 @@ class Engine:
 
         def work():
             champ = game.get("champion")
-            card = None
-            if intro:
-                result = {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights")
-                bits = []
-                if game.get("kills") is not None:
-                    bits.append(f"{game['kills']} / {game['deaths']} / {game['assists']}")
-                if game.get("started"):
-                    bits.append(time.strftime("%a %d %b %Y", time.localtime(game["started"])))
-                card = (f"{champ} · {result}" if champ else result, "  ·  ".join(bits) or "CLIPCO")
+            card = self._title_card(game) if intro else None
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
             out = self.settings.output_dir / _safe(f"{stamp} Highlights{' - ' + champ if champ else ''}.mp4")
             if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card):
                 raise RuntimeError("export failed")
             dur = probe_duration(self.ffmpeg, out)
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
-                           min(dur / 2, (2.5 if intro else 0) + parts[0][2] / 2))
+                           min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
             self.library.add(out, title=f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
                              kind="reel", champion=champ, duration=dur, game=game_key)
             self._notify("Your highlight video is ready", page="library")
@@ -859,16 +883,7 @@ class Engine:
 
         def work():
             champ = game.get("champion")
-            card = None
-            if intro:
-                result = {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights")
-                title = f"{champ} · {result}" if champ else result
-                bits = []
-                if game.get("kills") is not None:
-                    bits.append(f"{game['kills']} / {game['deaths']} / {game['assists']}")
-                if game.get("started"):
-                    bits.append(time.strftime("%a %d %b %Y", time.localtime(game["started"])))
-                card = (title, "  ·  ".join(bits) or "CLIPCO")
+            card = self._title_card(game) if intro else None
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
             out = self.settings.output_dir / _safe(f"{stamp} Highlight reel{' - ' + champ if champ else ''}.mp4")
             if not edit.build_reel(self._edit_cfg(), paths, out, DATA_DIR / "reel", card):
@@ -952,13 +967,28 @@ class Engine:
             log.info("update check failed: %s", exc)
         return self.update
 
+    def _window_open(self) -> bool:
+        from .winutil import top_windows
+        return any(t == "CLIPCO" and (c.startswith("WindowsForms") or c == "Chrome_WidgetWin_1")
+                   for _, c, t in top_windows())
+
     def _update_loop(self) -> None:
+        """Check for updates every 6 hours. With automatic updates on, install one as
+        soon as CLIPCO is idle: no game, nothing saving, window closed."""
+        last_check = 0.0
         while True:
-            if updater.feed_url():
+            if updater.feed_url() and time.time() - last_check > 6 * 3600:
+                last_check = time.time()
                 was = self.update
-                if self.check_update() and not was:
+                if self.check_update() and not was and not self.settings["auto_update"]:
                     self._notify(f"CLIPCO {self.update['version']} is available — open CLIPCO to update")
-            time.sleep(6 * 3600)
+            if (self.update and self.settings["auto_update"] and self.quit_hook and not self.in_game
+                    and not self.busy and not self._window_open()):
+                log.info("installing update %s automatically", self.update["version"])
+                self._notify(f"Updating CLIPCO to {self.update['version']}…")
+                self.install_update(self.quit_hook)
+                return
+            time.sleep(600)
 
     def install_update(self, quit_fn) -> bool:
         info = self.update
@@ -979,6 +1009,7 @@ class Engine:
             self.hotkey.set(applied["hotkey"])
         if "output_dir" in applied:
             self.library = Library(self.settings.output_dir)
+            threading.Thread(target=self._upgrade_library, daemon=True).start()
         if "enabled" in applied and self.in_game:
             with self._lock:
                 if applied["enabled"]:
