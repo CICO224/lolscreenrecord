@@ -66,21 +66,47 @@ class DataDragon:
                     pass
         return self._names.get(name.casefold()) or re.sub(r"[^A-Za-z0-9]", "", name)
 
+    def _rune_paths(self, ver: str) -> dict[str, str]:
+        """Rune/tree id -> icon path, from runesReforged.json."""
+        if getattr(self, "_runes", None) is None:
+            path = self.cache / ver / "runesReforged.json"
+            raw = path.read_bytes() if path.exists() else self._fetch(f"{CDN}/cdn/{ver}/data/en_US/runesReforged.json")
+            self._runes = {}
+            if raw:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(raw)
+                try:
+                    for tree in json.loads(raw):
+                        self._runes[str(tree["id"])] = tree["icon"]
+                        for slot in tree["slots"]:
+                            for rune in slot["runes"]:
+                                self._runes[str(rune["id"])] = rune["icon"]
+                except (ValueError, KeyError):
+                    pass
+        return self._runes
+
     def icon(self, kind: str, key: str) -> Path | None:
-        """Local PNG for kind 'champion' (id or name) or 'item' (numeric id)."""
+        """Local PNG for kind 'champion' (id or name), 'item' (id), 'spell'
+        (e.g. SummonerFlash) or 'rune' (keystone or tree id)."""
         ver = self.version()
         if not ver:
             return None
         if kind == "champion":
             key = self.champion_id(key) or ""
-        elif kind != "item" or not key.isdigit():
+        elif kind in ("item", "rune") and not key.isdigit():
+            return None
+        elif kind not in ("item", "spell", "rune"):
             return None
         if not re.fullmatch(r"[A-Za-z0-9]+", key):
             return None
         path = self.cache / ver / kind / f"{key}.png"
         if path.exists():
             return path
-        data = self._fetch(f"{CDN}/cdn/{ver}/img/{kind}/{key}.png")
+        if kind == "rune":
+            rel = self._rune_paths(ver).get(key)
+            data = self._fetch(f"{CDN}/cdn/img/{rel}") if rel else None
+        else:
+            data = self._fetch(f"{CDN}/cdn/{ver}/img/{kind}/{key}.png")
         if not data:
             return None
         path.parent.mkdir(parents=True, exist_ok=True)

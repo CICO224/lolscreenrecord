@@ -45,9 +45,22 @@ def find_edge() -> str | None:
 
 
 def existing_window() -> int | None:
-    for hwnd, cls, title in top_windows("Chrome_WidgetWin_1"):
-        if title == APP_NAME:
+    for hwnd, cls, title in top_windows():
+        # CLIPCO's own window (WinForms) or the Edge fallback window
+        if title == APP_NAME and (cls.startswith("WindowsForms") or cls == "Chrome_WidgetWin_1"):
             return hwnd
+    return None
+
+
+def _window_command(page: str) -> list[str] | None:
+    """Command that opens CLIPCO's own frameless window, or None to use Edge."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--window", page]
+    from . import window
+    if window.available():
+        exe = Path(sys.executable)
+        pyw = exe.with_name("pythonw.exe")
+        return [str(pyw if pyw.exists() else exe), "-m", "lolrec", "--window", page]
     return None
 
 
@@ -64,8 +77,13 @@ def open_window(page: str = "") -> None:
                 pass
         force_foreground(hwnd)
         return
-    edge = find_edge()
     url = URL + (f"#{page}" if page else "")
+    cmd = _window_command(page)
+    if cmd:
+        subprocess.Popen(cmd, cwd=str(Path(__file__).resolve().parent.parent),
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return
+    edge = find_edge()
     if not edge:
         import webbrowser
         webbrowser.open(url)
@@ -101,9 +119,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--background", action="store_true",
                         help="start in the tray without opening the window (used at login)")
     parser.add_argument("--no-tray", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--window", nargs="?", const="", default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     set_app_id(APP_ID)
+    if args.window is not None:  # the UI process: just the window, talking to the main process
+        from . import window
+        try:
+            look = Settings()["appearance"]
+        except Exception:  # noqa: BLE001
+            look = "auto"
+        window.run(URL + (f"#{args.window}" if args.window else ""), DATA_DIR / "webview", look,
+                   **window.test_position())
+        return
     if already_running():
         if not args.background:
             open_window()
