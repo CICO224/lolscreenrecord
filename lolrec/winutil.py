@@ -83,9 +83,9 @@ def _vcall(obj, index, *argtypes):
     return lambda *a: ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtbl[index])(obj, *a)
 
 
-def pick_folder(initial: str, title: str, owner_title: str | None = None) -> str | None:
-    """The modern Windows folder picker, shown on top of the app window.
-    Returns the chosen folder or None if cancelled."""
+def _shell_pick(initial: str, title: str, owner_title: str | None, filters: list | None) -> str | None:
+    """The modern Windows open dialog (folders when `filters` is None), shown on top of
+    the app window. Returns the chosen path or None if cancelled."""
     result: list[str | None] = [None]
 
     def run():
@@ -97,9 +97,17 @@ def pick_folder(initial: str, title: str, owner_title: str | None = None) -> str
                                    _guid("D57C7288-D4AD-4768-BE02-9D969532D960"), ctypes.byref(dialog))
             opts = ctypes.c_uint()
             _vcall(dialog, 10, ctypes.POINTER(ctypes.c_uint))(ctypes.byref(opts))
-            _vcall(dialog, 9, ctypes.c_uint)(opts.value | 0x20 | 0x40 | 0x800)  # PICKFOLDERS|FORCEFILESYSTEM|PATHMUSTEXIST
+            if filters is None:
+                _vcall(dialog, 9, ctypes.c_uint)(opts.value | 0x20 | 0x40 | 0x800)  # PICKFOLDERS|FORCEFILESYSTEM|PATHMUSTEXIST
+            else:
+                _vcall(dialog, 9, ctypes.c_uint)(opts.value | 0x40 | 0x800 | 0x1000)  # +FILEMUSTEXIST
+
+                class Spec(ctypes.Structure):
+                    _fields_ = [("name", ctypes.c_wchar_p), ("spec", ctypes.c_wchar_p)]
+                specs = (Spec * len(filters))(*[Spec(n, f) for n, f in filters])
+                _vcall(dialog, 4, ctypes.c_uint, ctypes.POINTER(Spec))(len(filters), specs)  # SetFileTypes
             _vcall(dialog, 17, ctypes.c_wchar_p)(title)
-            _vcall(dialog, 18, ctypes.c_wchar_p)("Choose folder")
+            _vcall(dialog, 18, ctypes.c_wchar_p)("Choose folder" if filters is None else "Choose")
             if initial and Path(initial).exists():
                 try:
                     ctypes.OleDLL("shell32").SHCreateItemFromParsingName(
@@ -138,10 +146,21 @@ def pick_folder(initial: str, title: str, owner_title: str | None = None) -> str
                     ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[2])(obj)
             ole32.CoUninitialize()
 
-    t = threading.Thread(target=run, daemon=True, name="folder-picker")
+    t = threading.Thread(target=run, daemon=True, name="file-picker")
     t.start()
     t.join()
     return result[0]
+
+
+def pick_folder(initial: str, title: str, owner_title: str | None = None) -> str | None:
+    return _shell_pick(initial, title, owner_title, None)
+
+
+def pick_file(title: str, filters: list[tuple[str, str]], initial: str = "",
+              owner_title: str | None = None) -> str | None:
+    import os
+    music = os.path.join(os.path.expanduser("~"), "Music")
+    return _shell_pick(initial or music, title, owner_title, filters)
 
 
 def copy_file_to_clipboard(path: Path) -> bool:
