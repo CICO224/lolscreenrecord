@@ -25,8 +25,9 @@ log = logging.getLogger(__name__)
 class CaptureSession:
     def __init__(self, cfg: CaptureConfig, work_dir: Path, ring_seconds: int | None,
                  game_audio: bool = True, microphone: str | None = None,
-                 audio_pid: int | None = None):
+                 audio_pid: int | None = None, game_volume: int = 100):
         self.cfg = cfg
+        self.game_volume = max(10, min(400, int(game_volume)))  # % of the game's own level
         self.work_dir = work_dir
         self.ring_seconds = ring_seconds  # None = keep everything (full game)
         self.game_audio = game_audio
@@ -73,12 +74,17 @@ class CaptureSession:
             inputs += ["-f", "dshow", "-audio_buffer_size", "50", "-i", f"audio={self.microphone}"]
             audio_inputs += 1
 
+        # game audio volume (boost or cut), with a limiter so boosted sound never distorts
+        gain = self.game_volume / 100
+        game_chain = f"volume={gain:.2f}" + (",alimiter=limit=0.97:level=false" if gain > 1 else "")
         maps = ["-map", "0:v"]
-        if audio_inputs == 1:
+        if audio_inputs == 1 and self.audio_scope and gain != 1:
+            maps = ["-filter_complex", f"[1:a]{game_chain}[a]", "-map", "0:v", "-map", "[a]"]
+        elif audio_inputs == 1:
             maps += ["-map", "1:a"]
         elif audio_inputs == 2:
             maps = ["-filter_complex",
-                    "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
+                    f"[1:a]{game_chain}[g];[g][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
                     "-map", "0:v", "-map", "[a]"]
         audio_enc = ["-c:a", "aac", "-b:a", "160k"] if audio_inputs else []
 
@@ -238,11 +244,90 @@ class Library:
             self._save(data)
 
     # -- matches ----------------------------------------------------------------
+    SIDECAR = ".clipco.json"
+
     def set_game(self, key: str, **info) -> None:
         with self._lock:
             data = self._load()
-            data.setdefault("_games", {}).setdefault(key, {}).update(info)
+            game = data.setdefault("_games", {}).setdefault(key, {})
+            game.update(info)
             self._save(data)
+            self._write_sidecar(key, game)
+
+    def _write_sidecar(self, key: str, game: dict) -> None:
+        """Keep each match (stats, scoreboard, moments) in a JSON file next to its
+        full-game video, so it survives without the library index and moves with it."""
+        if not game.get("video"):
+            return
+        path = self.folder / (Path(game["video"]).stem + self.SIDECAR)
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"clipco": 1, "key": key, "game": game}, indent=1), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            log.warning("couldn't write %s", path.name)
+
+    def import_sidecars(self) -> int:
+        """Bring back matches whose JSON files exist but aren't in the index."""
+        added = 0
+        with self._lock:
+            data = self._load()
+            games = data.setdefault("_games", {})
+            for f in self.folder.glob("*" + self.SIDECAR):
+                try:
+                    side = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                key, game = side.get("key"), side.get("game")
+                if not key or not isinstance(game, dict) or key in games:
+                    continue
+                if game.get("video") and not (self.folder / game["video"]).exists():
+                    continue
+                games[key] = game
+                video = game.get("video")
+                if video and video not in data:
+                    data[video] = {"created": game.get("started", time.time()), "title": "Full game",
+                                   "kind": "game", "champion": game.get("champion"), "game": key}
+                added += 1
+            if added:
+                self._save(data)
+        return added
+
+    def upgrade_old_games(self) -> int:
+        """Matches recorded before the editor existed: link their full-game video and
+        turn their individual clips into moments on its timeline."""
+        changed = 0
+        with self._lock:
+            data = self._load()
+            games = data.get("_games", {})
+            for key, g in games.items():
+                if not isinstance(g, dict) or g.get("video") or g.get("discarded"):
+                    continue
+                full = next((n for n, m in data.items() if isinstance(m, dict) and m.get("game") == key
+                             and m.get("kind") == "game" and (self.folder / n).exists()), None)
+                if not full:
+                    continue
+                g["video"] = full
+                # the recording starts about when the game was detected
+                g.setdefault("video_t0", g.get("started") or data[full].get("created", 0) - data[full].get("duration", 0))
+                if not g.get("moments"):
+                    moments = []
+                    for n, m in data.items():
+                        if not isinstance(m, dict) or m.get("game") != key or m.get("kind") in ("game", "reel"):
+                            continue
+                        end = m.get("created", 0) - 2  # clips are saved a moment after they end
+                        start = end - (m.get("duration") or 20)
+                        moments.append({"id": n[:10], "start": start, "end": end, "key": end - 5,
+                                        "title": m.get("title", "Moment"), "kind": m.get("kind", "kill"),
+                                        "kinds": [m.get("kind", "kill")], "score": m.get("score"),
+                                        "tags": m.get("tags", []), "game_time": m.get("game_time"),
+                                        "picked": False, "imported": True})
+                    g["moments"] = sorted(moments, key=lambda x: x["start"])
+                self._write_sidecar(key, g)
+                changed += 1
+            if changed:
+                self._save(data)
+        return changed
 
     def add_game_point(self, key: str, point: dict) -> None:
         """Append a KDA/CS sample to a match's timeline (for the trend chart)."""
@@ -312,6 +397,7 @@ class Library:
             p = self.folder / Path(name).name
             p.unlink(missing_ok=True)
             (self.thumbs / f"{p.stem}.jpg").unlink(missing_ok=True)
+            (self.folder / (p.stem + self.SIDECAR)).unlink(missing_ok=True)
             data = self._load()
             data.pop(p.name, None)
             self._save(data)
@@ -336,7 +422,7 @@ class Library:
                 other = {}
             games = {**other.get("_games", {}), **data.get("_games", {})}
             merged = {**other, **data, "_games": games}
-            for p in list(self.folder.glob("*.mp4")):
+            for p in list(self.folder.glob("*.mp4")) + list(self.folder.glob("*" + self.SIDECAR)):
                 dest = target / p.name
                 if dest.exists():
                     continue

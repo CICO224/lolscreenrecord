@@ -99,8 +99,52 @@ FONT_BOLD = Path(r"C:\Windows\Fonts\segoeuib.ttf")
 FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")
 
 
+CARD_SECONDS = 3.0
+
+
+def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list, str]:
+    """Inputs and filter chain for the intro: the champion's splash art with a slow
+    push-in, darkened toward the bottom-left, with the result, the champion's name
+    in large type, an accent bar and the KDA / date line."""
+    d = CARD_SECONDS
+    texts = {"result": intro.get("result", "").upper(), "name": intro.get("name", ""), "sub": intro.get("sub", "")}
+    for k, v in texts.items():
+        (work / f"card_{k}.txt").write_text(v, encoding="utf-8")
+    tf = lambda k: _filter_path(work / f"card_{k}.txt")
+    art = intro.get("art")
+    if art and Path(art).exists():
+        inputs = ["-loop", "1", "-framerate", str(fps), "-t", f"{d}", "-i", str(art)]
+        frames = int(d * fps)
+        bg = (f"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
+              f"zoompan=z='1+0.07*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps={fps},"
+              f"eq=brightness=-0.06:saturation=1.12,vignette=angle=PI/3.6,format=rgba[bg];"
+              f"gradients=s={w}x{h}:r={fps}:d={d}:c0=0x00000000:c1=0x000000E6:nb_colors=2"
+              f":x0=0:y0={int(h * .30)}:x1=0:y1={h},format=rgba[shade];"
+              f"[bg][shade]overlay=format=auto")
+    else:
+        inputs = ["-f", "lavfi", "-i", f"color=c=0x0C0A15:s={w}x{h}:r={fps}:d={d}"]
+        bg = "[0:v]null"
+    color = {"VICTORY": "0x5BD67A", "DEFEAT": "0xFF6B6B"}.get(texts["result"], "0xC7C7CC")
+    x = w // 14
+    name_size, small = h // 7, h // 28
+    name_y = h - h // 4 - name_size
+    bar_y = name_y + int(name_size * 1.12)
+    chain = (
+        f"{bg},"
+        f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('result')}':fontcolor={color}"
+        f":fontsize={small}:x={x}:y={name_y - small - h // 40}:alpha='min(1,max(0,(t-0.15)/0.4))',"
+        f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('name')}':fontcolor=white"
+        f":fontsize={name_size}:x='{x}-(1-min(1,t/0.6))*{w // 40}':y={name_y}:alpha='min(1,t/0.5)'"
+        f":shadowcolor=black@0.5:shadowx=0:shadowy={max(2, h // 300)},"
+        f"drawbox=x={x}:y={bar_y}:w='{w // 6}*min(1,max(0,(t-0.3)/0.5))':h={max(4, h // 150)}:color=0xEC4899:t=fill,"
+        f"drawtext=fontfile='{_filter_path(FONT)}':textfile='{tf('sub')}':fontcolor=0xE5E5EA"
+        f":fontsize={small}:x={x}:y={bar_y + h // 30}:alpha='min(1,max(0,(t-0.5)/0.4))',"
+        f"fade=t=in:st=0:d=0.35,fade=t=out:st={d - 0.5}:d=0.5,format=yuv420p,setsar=1")
+    return inputs, chain
+
+
 def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
-               intro: tuple[str, str] | None = None) -> bool:
+               intro: dict | tuple | None = None) -> bool:
     """Join clips (in the given order) into one video, optionally starting with
     a 2.5 s title card. Re-encoded so clips of different sizes join cleanly.
     Each item is a Path, or (path, start, duration) to cut a range out of a long
@@ -123,19 +167,11 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
     chains, labels, n = [], [], 0
 
     if intro:
-        title, sub = intro
-        (work / "title.txt").write_text(title, encoding="utf-8")
-        (work / "sub.txt").write_text(sub, encoding="utf-8")
-        args += ["-f", "lavfi", "-i", f"color=c=0x0C0A15:s={w}x{h}:r={fps}:d=2.5",
-                 "-f", "lavfi", "-t", "2.5", "-i", "anullsrc=r=48000:cl=stereo"]
-        bar_w, bar_y = w // 5, h // 2 + h // 12
-        chains.append(
-            f"[0:v]drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{_filter_path(work / 'title.txt')}'"
-            f":fontcolor=white:fontsize={h // 11}:x=(w-tw)/2:y=(h/2)-th-{h // 40},"
-            f"drawbox=x={(w - bar_w) // 2}:y={bar_y - h // 30}:w={bar_w}:h={max(4, h // 180)}:color=0xEC4899:t=fill,"
-            f"drawtext=fontfile='{_filter_path(FONT)}':textfile='{_filter_path(work / 'sub.txt')}'"
-            f":fontcolor=0xC7C7CC:fontsize={h // 26}:x=(w-tw)/2:y={bar_y},"
-            f"fade=t=in:st=0:d=0.4,fade=t=out:st=2.0:d=0.5,format=yuv420p,setsar=1[v{n}]")
+        if isinstance(intro, tuple):
+            intro = {"name": intro[0], "sub": intro[1]}
+        inputs, chain = _title_card(intro, w, h, fps, work)
+        args += [*inputs, "-f", "lavfi", "-t", f"{CARD_SECONDS}", "-i", "anullsrc=r=48000:cl=stereo"]
+        chains.append(f"{chain}[v{n}]")
         chains.append(f"[1:a]anull[a{n}]")
         labels.append(f"[v{n}][a{n}]")
         n += 1

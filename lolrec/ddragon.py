@@ -85,6 +85,23 @@ class DataDragon:
                     pass
         return self._runes
 
+    def splash(self, champion: str) -> Path | None:
+        """Local JPG of a champion's default splash art (for title cards)."""
+        if not self.version():
+            return None
+        cid = self.champion_id(champion or "")
+        if not cid or not re.fullmatch(r"[A-Za-z0-9]+", cid):
+            return None
+        path = self.cache / "splash" / f"{cid}_0.jpg"
+        if path.exists():
+            return path
+        data = self._fetch(f"{CDN}/cdn/img/champion/splash/{cid}_0.jpg", timeout=15)
+        if not data or not data.startswith(b"\xff\xd8"):
+            return None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
     def icon(self, kind: str, key: str) -> Path | None:
         """Local PNG for kind 'champion' (id or name), 'item' (id), 'spell'
         (e.g. SummonerFlash) or 'rune' (keystone or tree id)."""

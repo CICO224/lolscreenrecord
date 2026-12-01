@@ -174,6 +174,7 @@ def main(argv: list[str] | None = None) -> None:
         "quit": quit_app,
     })
     engine.notify_hook = tray.notify
+    engine.quit_hook = quit_app
     try:
         tray.run()  # message loop on the main thread
     except KeyboardInterrupt:

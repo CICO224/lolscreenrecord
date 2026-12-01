@@ -51,6 +51,7 @@ DEFAULTS = {
     "show_cursor": True,
     "capture_target": "game",   # game (League window only) | screen
     "game_audio": True,
+    "game_volume": 100,         # % of the game's level in recordings (louder: 150, 200...)
     "audio_source": "game",     # game (League only) | system (everything you hear)
     "microphone": "",
     "hotkey": "Alt+F10",
@@ -62,6 +63,7 @@ DEFAULTS = {
     "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
     "window_controls": "mac",   # mac (traffic lights, left) | windows (min/max/close, right)
+    "auto_update": True,        # install updates by itself when CLIPCO is idle
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
@@ -80,7 +82,8 @@ CHOICES = {
     "fps": {30, 60},
 }
 RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
-          "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365)}
+          "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365),
+          "game_volume": (25, 400)}
 
 
 class Settings:
