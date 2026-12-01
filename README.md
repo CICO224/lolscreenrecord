@@ -38,16 +38,20 @@
 2. In League, set **Video → Window Mode** to **Borderless** or **Windowed**.
 3. Play. CLIPCO waits in the tray, starts recording when your match loads, and stops when it ends.
 
-That's it. After the game you'll get a notification with your result and best play.
+That's it. After the game you'll get a notification with your result and best play. Prefer to
+decide game by game? Set **Settings → After each game → Ask me** and CLIPCO asks whether to keep
+each recording.
 
 ## Features
 
 ### 🎬 Full game + highlight editor
-Every game is recorded in full and the exciting moments are marked on its timeline: multikills,
+Every game is recorded in full and its moments are laid out as blocks on a timeline: multikills,
 shutdowns, solo kills, low-HP outplays, whole teamfights (with aces), objective steals, close
-escapes and the winning push. Open the editor, tick the moments you want, nudge where they start
-and end, and export one highlight video, with an optional title card. **Pick nothing and you
-still have the full game.**
+escapes, the winning push, and your assists and deaths too. Filter to **only kills**, **only
+deaths**, **only teamfights**…, tick the moments you want, drag their edges to trim, zoom in, and
+export one highlight video with an optional title card. The best moments come pre-picked.
+**Pick nothing and you still have the full game.** Open the editor any time from the sidebar;
+your recent games are right there.
 
 <img src="docs/screenshots/editor.png" alt="Highlight editor" width="860">
 
@@ -103,7 +107,8 @@ League's video settings.
 <summary><b>How much disk space does it use?</b></summary>
 
 A full game takes about 2 GB per 30 minutes on *Standard* quality, and about twice that on *High*.
-Set a **storage limit** and **auto-delete** in Settings → Storage; favorites are never deleted.
+Set a **storage limit** (any size you like, or no limit) and **auto-delete** in Settings → Storage;
+favorites are never deleted.
 Prefer tiny files? Choose **Clips only** mode, which only keeps short clips of your highlights.
 </details>
 

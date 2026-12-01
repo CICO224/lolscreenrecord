@@ -31,6 +31,7 @@ def migrate_old_name() -> None:
 
 DEFAULTS = {
     "enabled": True,            # master switch: capture during games
+    "keep_games": "auto",       # auto (keep every recording) | ask (ask after each game)
     "mode": "editor",           # editor (full game + key moments) | clips (rolling buffer, clip files)
     "sensitivity": "balanced",  # best | balanced | everything
     "clip_kills": True,
@@ -67,6 +68,7 @@ DEFAULTS = {
 
 CHOICES = {
     "mode": {"editor", "clips"},
+    "keep_games": {"auto", "ask"},
     "sensitivity": {"best", "balanced", "everything"},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},

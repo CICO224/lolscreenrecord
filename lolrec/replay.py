@@ -254,6 +254,12 @@ class Library:
                 tl.append(point)
             self._save(data)
 
+    def games_all(self) -> list[dict]:
+        """Every match record, including ones without clips (e.g. discarded)."""
+        with self._lock:
+            games = self._load().get("_games", {})
+        return [{"key": k, **v} for k, v in games.items() if isinstance(v, dict)]
+
     def games(self) -> list[dict]:
         """Matches (newest first) with the ids of their clips."""
         clips = self.items()
@@ -263,7 +269,7 @@ class Library:
         out = []
         for key, info in games.items():
             ids = [c["id"] for c in clips if c.get("game") == key]
-            if ids:
+            if ids or info.get("board") or info.get("kills") is not None:  # stats stay after discarding
                 out.append({"key": key, **info, "clips": ids})
         out.sort(key=lambda g: g.get("started", 0), reverse=True)
         return out

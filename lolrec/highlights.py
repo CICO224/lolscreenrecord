@@ -280,7 +280,8 @@ class Collector:
         if extra:
             title += " · " + extra
         best = max(ms, key=lambda m: m.score)
-        return {"title": title, "kind": kind, "score": round(score, 1),
+        kinds = sorted({t[2] for t in tags} | {m.tags[0][2] for m in ms if m.tags})
+        return {"title": title, "kind": kind, "kinds": kinds, "score": round(score, 1),
                 "tags": list(dict.fromkeys(t[1] for t in tags)),
                 "force": any(m.force for m in ms), "key_at": best.at}
 
