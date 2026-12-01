@@ -299,6 +299,78 @@ select.pop option { background: var(--card); color: var(--text); }
 .icon-btn.on svg { fill: currentColor; }
 .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
 
+/* native frameless window (CLIPCO.exe): macOS traffic lights + resize edges */
+.traffic { display: none; gap: 8px; align-items: center; height: 28px; padding: 0 8px; margin: -6px 0 8px; }
+html.native .traffic { display: flex; }
+html.native aside { padding-top: 14px; }
+.tl { width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; position: relative; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18); display: grid; place-items: center; }
+.tl.close { background: #ff5f57; } .tl.min { background: #febc2e; } .tl.zoom { background: #28c840; }
+.tl svg { width: 8px; height: 8px; opacity: 0; stroke: rgba(0,0,0,.55); stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.traffic:hover .tl svg { opacity: 1; }
+html.inactive .tl { background: var(--fill-2); box-shadow: none; }
+html.inactive .traffic:hover .tl.close { background: #ff5f57; } html.inactive .traffic:hover .tl.min { background: #febc2e; } html.inactive .traffic:hover .tl.zoom { background: #28c840; }
+.rz { position: fixed; z-index: 60; display: none; }
+html.native:not(.zoomed) .rz { display: block; }
+.rz.n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; } .rz.s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.rz.e { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; } .rz.w { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.rz.ne, .rz.nw, .rz.se, .rz.sw { width: 10px; height: 10px; }
+.rz.ne { top: 0; right: 0; cursor: nesw-resize; } .rz.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.rz.nw { top: 0; left: 0; cursor: nwse-resize; } .rz.se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* scoreboard (op.gg style) */
+.disclose { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); font-weight: 600; font-size: 12px; padding: 4px 0; margin: 2px 0 8px; }
+.disclose::before { content: ""; width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+.disclose.open::before { transform: rotate(90deg); }
+.boards { display: grid; gap: 12px; margin-bottom: 16px; }
+.team { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 .5px var(--hairline); }
+.team-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; background: color-mix(in srgb, var(--tc) 13%, transparent); flex-wrap: wrap; }
+.team-head b { font-size: 13px; color: var(--tc); }
+.team-head .obj { display: flex; gap: 12px; color: var(--text-2); margin-left: auto; flex-wrap: wrap; }
+.team-head .obj span b { color: var(--text); font-size: 12px; }
+.team.win { --tc: var(--blue); } .team.lose { --tc: var(--red); }
+table.board { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.board th { text-align: left; font-weight: 500; color: var(--text-3); font-size: 11px; padding: 6px 8px 4px; }
+table.board td { padding: 5px 8px; border-top: .5px solid var(--hairline); vertical-align: middle; white-space: nowrap; }
+table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.bc { display: flex; align-items: center; gap: 3px; }
+.bc .ch { width: 34px; height: 34px; border-radius: 8px; background: var(--fill) center/cover; position: relative; flex: none; }
+.bc .ch span { position: absolute; right: -3px; bottom: -3px; font-size: 9.5px; font-weight: 700; background: var(--card-2); color: var(--text); border-radius: 6px; padding: 0 3px; box-shadow: 0 0 0 .5px var(--hairline); }
+.bc .two { display: grid; gap: 2px; }
+.bc .two i { width: 16px; height: 16px; border-radius: 4px; background: var(--fill) center/cover; display: block; }
+.bc .two i.rune { border-radius: 50%; background-color: #111; }
+.who-cell b { display: block; font-weight: 600; font-size: 12.5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.who-cell small { color: var(--text-3); font-size: 11px; }
+.badge-mvp { font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 980px; margin-left: 6px; color: #fff; background: linear-gradient(135deg, #ffb340, #ff8a00); vertical-align: 1px; }
+.badge-mvp.ace { background: linear-gradient(135deg, #9b6bff, #6a4cff); }
+.kda-cell b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.kda-cell small, .cs-cell small { display: block; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.kda-cell small.great { color: var(--orange); font-weight: 600; } .kda-cell small.good { color: var(--blue); font-weight: 600; }
+.it { display: flex; gap: 2px; }
+.it i { width: 22px; height: 22px; border-radius: 5px; background: var(--fill) center/cover; display: block; }
+.it i.trinket { border-radius: 50%; margin-left: 3px; }
+.last { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-top: 12px; }
+.last .champ { width: 40px; height: 40px; }
+.last .txt { flex: 1; min-width: 0; }
+.last .txt small { display: block; color: var(--text-2); font-size: 12px; }
+
+/* context menu (macOS) */
+.ctx { position: fixed; z-index: 40; min-width: 220px; padding: 5px; border-radius: 8px;
+  background: var(--material); backdrop-filter: saturate(180%) blur(30px); box-shadow: var(--shadow-lg);
+  font-size: 13px; display: none; }
+.ctx.show { display: block; animation: ctxin .09s ease-out; }
+@keyframes ctxin { from { opacity: 0; transform: scale(.98); } }
+.ctx button, .ctx .mi { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left;
+  padding: 3px 9px; height: 24px; border-radius: 5px; color: var(--text); position: relative; white-space: nowrap; }
+.ctx button svg, .ctx .mi svg { width: 15px; height: 15px; color: var(--text-2); }
+.ctx button:hover, .ctx .mi.open { background: var(--accent); color: var(--on-accent); }
+.ctx button:hover svg, .ctx .mi.open svg { color: var(--on-accent); }
+.ctx button.danger { color: var(--red); }
+.ctx button.danger:hover { background: var(--red); color: #fff; }
+.ctx .mi .chev { margin-left: auto; color: var(--text-3); }
+.ctx hr { border: 0; border-top: .5px solid var(--hairline); margin: 5px 9px; }
+.ctx .ctx-title { padding: 3px 9px 5px; font-size: 11px; font-weight: 600; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ctx .sub { position: absolute; top: -5px; left: calc(100% + 2px); }
+
 /* sheet (macOS-style confirm) */
 .sheet { position: fixed; inset: 0; background: var(--scrim); backdrop-filter: blur(10px); display: none; place-items: center; z-index: 25; padding: 24px; }
 .sheet.show { display: grid; animation: fade .15s ease-out; }
@@ -415,6 +487,7 @@ select.pop option { background: var(--card); color: var(--text); }
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 18M8.2 15.6L20 6"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
@@ -423,6 +496,11 @@ select.pop option { background: var(--card); color: var(--text); }
 </svg>
 
 <aside>
+  <div class="traffic drag">
+    <button class="tl close" title="Close" data-win="close"><svg viewBox="0 0 8 8"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5"/></svg></button>
+    <button class="tl min" title="Minimize" data-win="minimize"><svg viewBox="0 0 8 8"><path d="M1.2 4h5.6"/></svg></button>
+    <button class="tl zoom" title="Zoom" data-win="zoom"><svg viewBox="0 0 8 8"><path d="M4 1.2v5.6M1.2 4h5.6"/></svg></button>
+  </div>
   <div class="brand"><img src="/ui/icon.svg" alt=""><b>CLIPCO</b></div>
   <nav>
     <span class="nav-h">Recorder</span>
@@ -459,6 +537,7 @@ select.pop option { background: var(--card); color: var(--text); }
       <div class="card tile"><small>Replay buffer</small><b id="t-buf">—</b></div>
       <div class="card tile"><small>Encoder</small><b id="t-enc" style="font-size:16px">—</b></div>
     </div>
+    <div class="card last" id="last-match" style="display:none"></div>
     <div class="cols">
       <div>
         <h2>Live feed</h2>
@@ -643,6 +722,9 @@ select.pop option { background: var(--card); color: var(--text); }
 <div class="sheet" id="sheet"><div class="box">
   <b id="sheet-title"></b><p id="sheet-text"></p>
   <div class="btns" id="sheet-btns"></div></div></div>
+<div class="ctx" id="ctx"></div>
+<div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
+<div class="rz ne" data-rz="ne"></div><div class="rz nw" data-rz="nw"></div><div class="rz se" data-rz="se"></div><div class="rz sw" data-rz="sw"></div>
 <div class="toast" id="toast"><i></i><span></span></div>
 
 <script>
@@ -767,11 +849,78 @@ let clips = [], filter = 'all', current = -1;
 async function loadClips() {
   clips = await api.get('/api/clips');
   renderGrid(); renderRecent();
+  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g); });
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
 /* ---------- matches ---------- */
 let gamesCache = [];
+const POS = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support', '': '' };
+const POS_ORDER = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+const dd = (kind, key) => `/ddragon/${kind}/${encodeURIComponent(key).replace(/'/g, '%27')}`;
+const bg = url => url ? `style="background-image:url('${url}')"` : '';
+function scoreboard(g) {
+  const b = g.board; if (!b || !b.players || !b.players.length) return '';
+  const mins = Math.max(1, (g.game_seconds || 1200) / 60);
+  const myTeam = (b.players.find(p => p.me) || {}).team || 'ORDER';
+  const won = g.result === 'win';
+  const teams = [myTeam, myTeam === 'ORDER' ? 'CHAOS' : 'ORDER'];
+  const rate = p => (p.k + p.a) / Math.max(1, p.d);
+  const perf = p => rate(p) * 2 + p.cs / mins * 0.3 + p.wards * 0.03 + p.k * 0.4;
+  return teams.map((t, idx) => {
+    const ps = b.players.filter(p => p.team === t)
+      .sort((x, y) => (POS_ORDER.indexOf(x.position) + 9) % 9 - (POS_ORDER.indexOf(y.position) + 9) % 9);
+    if (!ps.length) return '';
+    const teamWon = idx === 0 ? won : (g.result ? !won : null);
+    const tk = ps.reduce((a, p) => a + p.k, 0); // the scoreboard's own totals (exact)
+    const best = ps.reduce((m, p) => perf(p) > perf(m) ? p : m, ps[0]);
+    const o = b.teams[t] || {};
+    const obj = [['Kills', tk], ['Towers', o.towers], ['Inhibs', o.inhibitors], ['Dragons', o.dragons], ['Barons', o.barons],
+      ['Heralds', o.heralds], ['Grubs', o.grubs], ['Atakhan', o.atakhan]]
+      .filter(([k, v]) => v != null && (v > 0 || ['Kills', 'Towers', 'Dragons', 'Barons'].includes(k)))
+      .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join('');
+    const rows = ps.map(p => {
+      const r = rate(p), kp = tk ? Math.round((p.k + p.a) / tk * 100) : 0;
+      const cls = r >= 5 ? 'great' : r >= 3 ? 'good' : '';
+      const slots = p.items.length === 7 ? p.items : [...p.items.slice(0, 6), null]; // [0-5 items, 6 trinket]
+      const items = slots.slice(0, 6), trinket = slots[6];
+      const badge = p === best && teamWon != null ? `<span class="badge-mvp ${teamWon ? '' : 'ace'}">${teamWon ? 'MVP' : 'ACE'}</span>` : '';
+      return `<tr class="${p.me ? 'me' : ''}">
+        <td><div class="bc"><div class="ch" ${bg(dd('champion', p.champion_id || p.champion))} title="${esc(p.champion)}"><span>${p.level ?? ''}</span></div>
+          <div class="two"><i ${p.spells[0] ? bg(dd('spell', p.spells[0])) : ''}></i><i ${p.spells[1] ? bg(dd('spell', p.spells[1])) : ''}></i></div>
+          <div class="two"><i class="rune" ${p.keystone ? bg(dd('rune', p.keystone)) : ''}></i><i class="rune" ${p.secondary ? bg(dd('rune', p.secondary)) : ''}></i></div></div></td>
+        <td class="who-cell"><b>${esc(p.name || p.champion)}${p.bot ? ' (bot)' : ''}${badge}</b><small>${esc(p.champion)}${POS[p.position] ? ' · ' + POS[p.position] : ''}</small></td>
+        <td class="kda-cell"><b>${p.k} / ${p.d} / ${p.a}</b><small class="${cls}">${p.d ? r.toFixed(2) + ':1' : 'Perfect'} KDA</small></td>
+        <td>${kp}%</td>
+        <td class="cs-cell">${p.cs}<small>${(p.cs / mins).toFixed(1)}/min</small></td>
+        <td>${p.wards}</td>
+        <td><div class="it">${items.map(i => `<i ${i ? bg(dd('item', i)) : ''}></i>`).join('')}<i class="trinket" ${trinket ? bg(dd('item', trinket)) : ''}></i></div></td>
+      </tr>`;
+    }).join('');
+    const label = teamWon == null ? '' : teamWon ? 'Victory' : 'Defeat';
+    return `<div class="team ${teamWon === false ? 'lose' : 'win'}"><div class="team-head"><b>${label}</b>${t === 'ORDER' ? 'Blue side' : 'Red side'}<div class="obj">${obj}</div></div>
+      <table class="board"><thead><tr><th>Champion</th><th>Player</th><th>KDA</th><th>KP</th><th>CS</th><th>Vision</th><th>Items</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join('');
+}
+const openBoards = new Set();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-board]'); if (!b) return;
+  const key = b.dataset.board, box = b.nextElementSibling;
+  const open = !b.classList.contains('open');
+  b.classList.toggle('open', open); box.style.display = open ? '' : 'none';
+  if (open) openBoards.add(key); else openBoards.delete(key);
+});
+function renderLastMatch(games) {
+  const g = games[0], el = $('#last-match');
+  if (!g || !g.started || Date.now() / 1000 - g.started > 12 * 3600) { el.style.display = 'none'; return; }
+  const res = g.result === 'win' ? '<span class="pill win">Victory</span>' : g.result === 'lose' ? '<span class="pill lose">Defeat</span>' : '';
+  el.style.display = '';
+  el.innerHTML = `<div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
+    <div class="txt"><div style="display:flex;gap:8px;align-items:center"><b>Last match</b>${res}</div>
+      <small>${esc(g.champion || '')}${g.kills != null ? ` · ${g.kills} / ${g.deaths} / ${g.assists}` : ''} · ${g.clips.length} clip${g.clips.length === 1 ? '' : 's'} · ${esc(when(g.started))}</small></div>
+    ${g.board ? '<button class="btn" id="see-board">View scoreboard</button>' : ''}`;
+  const btn = $('#see-board'); if (btn) btn.onclick = () => { openBoards.add(g.key); go('matches'); };
+}
 // Kill participation (green) and deaths (red) over the game, from 30 s snapshots.
 function sparkline(tl) {
   if (!tl || tl.length < 2) return '';
@@ -785,6 +934,8 @@ function sparkline(tl) {
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
   const games = gamesCache = await api.get('/api/games');
+  renderLastMatch(games);
+  if (games[0] && !openBoards.size) openBoards.add(games[0].key); // newest match: scoreboard open
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
   $('#match-list').innerHTML = games.length ? games.map(g => {
     const res = g.result === 'win' ? '<span class="pill win">Victory</span>' : g.result === 'lose' ? '<span class="pill lose">Defeat</span>' : '<span class="pill">Played</span>';
@@ -807,6 +958,8 @@ async function loadMatches(refreshClips = true) {
       ${stats || g.timeline ? `<div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
         ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>`
         : (reelable.length >= 2 ? `<div class="stats"><span class="spacer"></span><button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button></div>` : '')}
+      ${g.board ? `<button class="disclose ${openBoards.has(g.key) ? 'open' : ''}" data-board="${esc(g.key)}">Scoreboard</button>
+        <div class="boards" style="${openBoards.has(g.key) ? '' : 'display:none'}">${scoreboard(g)}</div>` : ''}
       <div class="strip">${strip}</div></div>`;
   }).join('') : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
@@ -989,6 +1142,134 @@ $('#v-delete').onclick = async e => {
   const id = clips[current].id; closeViewer();
   await api.post('/api/clip/delete', { id }); toast('Deleted'); loadClips();
 };
+
+/* ---------- native window chrome (only inside CLIPCO.exe's own window) ---------- */
+function setupNativeWindow() {
+  const win = window.pywebview && window.pywebview.api;
+  if (!win || document.documentElement.classList.contains('native')) return;
+  const root = document.documentElement;
+  root.classList.add('native');
+  // drag the window by the sidebar header and the page titles
+  $$('.traffic, .brand, .brand b, .brand img, .nav-h, .title-row, .title-row h1, aside').forEach(el => el.classList.add('drag'));
+  $$('[data-win]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = await win[b.dataset.win]();
+    if (b.dataset.win === 'zoom') root.classList.toggle('zoomed', !!r);
+  });
+  document.addEventListener('dblclick', async e => {
+    if (!e.target.classList.contains('drag') || e.target.closest('button')) return;
+    root.classList.toggle('zoomed', !!(await win.zoom()));
+  });
+  window.addEventListener('blur', () => root.classList.add('inactive'));
+  window.addEventListener('focus', () => root.classList.remove('inactive'));
+  // resize from the edges and corners (frameless windows have no native border)
+  $$('[data-rz]').forEach(h => h.addEventListener('pointerdown', async e => {
+    e.preventDefault();
+    const edge = h.dataset.rz, dpr = window.devicePixelRatio || 1;
+    const [x0, y0, w0, h0] = await win.bounds();
+    const sx = e.screenX, sy = e.screenY;
+    let pending = null, busy = false;
+    h.setPointerCapture(e.pointerId);
+    const apply = async () => {
+      if (busy || !pending) return;
+      busy = true; const b = pending; pending = null;
+      await win.set_bounds(...b); busy = false; apply();
+    };
+    h.onpointermove = ev => {
+      const dx = (ev.screenX - sx) * dpr, dy = (ev.screenY - sy) * dpr;
+      let x = x0, y = y0, w = w0, hh = h0;
+      if (edge.includes('e')) w = w0 + dx;
+      if (edge.includes('s')) hh = h0 + dy;
+      if (edge.includes('w')) { w = Math.max(860, w0 - dx); x = x0 + w0 - w; }
+      if (edge.includes('n')) { hh = Math.max(560, h0 - dy); y = y0 + h0 - hh; }
+      pending = [x, y, w, hh]; apply();
+    };
+    h.onpointerup = () => { h.onpointermove = null; };
+  }));
+}
+window.addEventListener('pywebviewready', setupNativeWindow);
+setupNativeWindow();
+
+/* ---------- context menu ---------- */
+const ctx = $('#ctx');
+function hideCtx() { ctx.classList.remove('show'); }
+function whenLoaded(fn) { const p = $('#player'); if (p.readyState >= 1) fn(); else p.addEventListener('loadedmetadata', fn, { once: true }); }
+async function clipAction(c, act) {
+  const i = clips.indexOf(c);
+  switch (act) {
+    case 'play': return openViewer(i);
+    case 'fav':
+      c.fav = !c.fav; await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
+      toast(c.fav ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
+    case 'rename': openViewer(i); const n = $('#v-name'); n.focus(); n.select(); return;
+    case 'trim': openViewer(i); return whenLoaded(() => $('#v-trim').click());
+    case 'vertical': openViewer(i); return whenLoaded(startFraming);
+    case 'copy': case 'discord': {
+      const r = await api.post('/api/clip/export', { id: c.id, preset: act });
+      if (act === 'discord') toast(r.ok ? 'Making a Discord-ready copy…' : 'Couldn’t start the export', !r.ok);
+      return;
+    }
+    case 'upload': {
+      if (c.size > 200e6) return toast('Over 200 MB — make a Discord-ready copy and upload that', true);
+      const ok = await sheet('Upload this clip?', 'It goes to catbox.moe, a free file host. Anyone with the link can watch it, and the link doesn’t expire.', [
+        { label: 'Upload and copy link', value: true, primary: true }, { label: 'Cancel', value: false }]);
+      if (!ok) return;
+      const r = await api.post('/api/clip/upload', { id: c.id });
+      return toast(r.ok ? 'Uploading — the link will be copied when it’s done' : 'Couldn’t start the upload', !r.ok);
+    }
+    case 'reveal': return api.post('/api/reveal', { id: c.id });
+    case 'delete': {
+      const ok = await sheet(`Delete “${c.title}”?`, 'The video is deleted from your PC. This can’t be undone.', [
+        { label: 'Delete', value: true, primary: true }, { label: 'Cancel', value: false }]);
+      if (!ok) return;
+      await api.post('/api/clip/delete', { id: c.id }); toast('Deleted'); return loadClips();
+    }
+  }
+}
+const I = id => `<svg class="i"><use href="#${id}"/></svg>`;
+function showCtx(c, x, y) {
+  ctx.innerHTML = `
+    <div class="ctx-title">${esc(c.title)}</div>
+    <button data-a="play">${I('i-play')}Play</button>
+    <button data-a="fav">${I('i-star')}${c.fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>
+    <hr>
+    <button data-a="rename">${I('i-edit')}Rename…</button>
+    <button data-a="trim">${I('i-cut')}Trim…</button>
+    <div data-a="share" class="mi has-sub" role="menuitem">${I('i-share')}Share<span class="chev">›</span>
+      <div class="ctx sub">
+        <button data-a="copy">${I('i-share')}Copy Clip</button>
+        <button data-a="discord">${I('i-save')}Discord-Ready Copy</button>
+        <button data-a="vertical">${I('i-film')}Vertical for TikTok…</button>
+        <button data-a="upload">${I('i-link')}Upload &amp; Copy Link…</button>
+      </div></div>
+    <hr>
+    <button data-a="reveal">${I('i-folder')}Show in Explorer</button>
+    <hr>
+    <button data-a="delete" class="danger">${I('i-trash')}Delete…</button>`;
+  ctx.classList.add('show');
+  const w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.min(x, innerWidth - w - 8) + 'px';
+  ctx.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  const share = $('[data-a="share"]', ctx), sub = $('.sub', share);
+  const flip = x + w * 2 + 10 > innerWidth;
+  share.onmouseenter = () => { share.classList.add('open'); sub.classList.add('show'); sub.style.left = flip ? 'auto' : ''; sub.style.right = flip ? 'calc(100% + 2px)' : ''; };
+  share.onmouseleave = () => { share.classList.remove('open'); sub.classList.remove('show'); };
+  share.onclick = e => { e.stopPropagation(); share.onmouseenter(); };
+  $$('button[data-a]', ctx).forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    hideCtx(); clipAction(c, b.dataset.a);
+  });
+}
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest('input, textarea')) return; // keep copy/paste in text fields
+  e.preventDefault();
+  const el = e.target.closest('.clip');
+  if (el && clips[+el.dataset.i]) showCtx(clips[+el.dataset.i], e.clientX, e.clientY); else hideCtx();
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('#ctx')) hideCtx(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtx(); });
+window.addEventListener('blur', hideCtx);
+$('main').addEventListener('scroll', hideCtx, { passive: true });
 
 /* ---------- reel editor ---------- */
 document.addEventListener('click', async e => {

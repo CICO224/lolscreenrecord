@@ -87,6 +87,9 @@ def main() -> None:
         "--icon", str(ROOT / "assets/icon.ico"),
         "--version-file", str(BUILD / "version_info.txt"),
         "--add-data", f"{ROOT / 'lolrec/ui'}{os.pathsep}lolrec/ui",
+        # CLIPCO's own window (pywebview + WebView2 via pythonnet) is imported lazily
+        "--hidden-import", "lolrec.window", "--hidden-import", "clr",
+        "--collect-all", "webview", "--collect-all", "clr_loader", "--collect-all", "pythonnet",
         "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work"),
         "--specpath", str(BUILD),
         str(ROOT / "CLIPCO.pyw"),

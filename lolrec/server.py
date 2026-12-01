@@ -14,7 +14,8 @@ from urllib.parse import unquote, urlparse
 
 from .engine import Engine
 from .ffmpeg import NO_WINDOW
-from . import updater
+from . import __version__, updater
+import re
 from .settings import APP_NAME
 from .winutil import pick_folder, reveal
 
@@ -51,7 +52,10 @@ def make_handler(engine: Engine, on_quit):
                 attrs += f' data-theme="{look["appearance"]}"'
             if look["accent"] != "blue":
                 attrs += f' data-accent="{look["accent"]}"'
-            body = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1).encode()
+            html = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1)
+            # version every /ui/ asset URL so windows never show a stale icon after updates
+            html = re.sub(r"""(["'(])/ui/([\w.-]+)""", lambda m: f"{m[1]}/ui/{m[2]}?v={__version__}", html)
+            body = html.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -121,7 +125,7 @@ def make_handler(engine: Engine, on_quit):
                 return self._page()
             if path.startswith("/ui/"):
                 p = (UI_DIR / Path(path[4:]).name)
-                return self._file(p, cache=True)
+                return self._file(p)  # no-cache: always revalidate (assets are tiny)
             if path == "/api/ping":
                 return self._json({"app": "lolrec"})
             if path == "/api/state":

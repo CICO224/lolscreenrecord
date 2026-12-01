@@ -28,6 +28,7 @@ from .winutil import copy_file_to_clipboard, copy_text_to_clipboard, play_sound
 SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
 
 log = logging.getLogger(__name__)
+OBJ_KEYS = ("kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors")
 RING_SECONDS = 180  # replay buffer length; bounds the longest auto clip
 REEL_MAX_CLIPS = 8
 
@@ -281,6 +282,14 @@ class Engine:
                             self.champions[p[key].split("#")[0].casefold()] = p["championName"]
                 self.detector = Detector(self.player, players, self.settings.data)
                 self.detector.prime(ev.get("Backlog") or [])
+                self._teams = {}
+                for p in players:
+                    for key in ("riotId", "riotIdGameName", "summonerName"):
+                        if p.get(key):
+                            self._teams[p[key].split("#")[0].casefold()] = p.get("team")
+                self.objectives = {t: dict.fromkeys(OBJ_KEYS, 0) for t in ("ORDER", "CHAOS")}
+                for old in ev.get("Backlog") or []:
+                    self._count_objective(old)
                 self.game_started = now
                 self.game_clips = []
                 self._force_screen = False
@@ -315,6 +324,7 @@ class Engine:
                 self.library.set_game(self.game_key, result=str(ev.get("Result", "")).lower(),
                                       game_seconds=ev.get("EventTime"))
                 self._snapshot_scores()
+            self._count_objective(ev)
             moment = self.detector.on_event(ev, now) if self.detector else None
             if moment and self.collector:
                 self.collector.add(moment)
@@ -370,12 +380,83 @@ class Engine:
             return None
         return max(0.0, self._clock[1] + (wall - self._clock[0]))
 
+    def _team_of(self, name: str | None) -> str | None:
+        return getattr(self, "_teams", {}).get((name or "").split("#")[0].casefold())
+
+    def _count_objective(self, ev: dict) -> None:
+        """Team totals for the scoreboard: kills, dragons, barons, towers..."""
+        obj = getattr(self, "objectives", None)
+        if not obj:
+            return
+        name = ev.get("EventName")
+        other = {"ORDER": "CHAOS", "CHAOS": "ORDER"}
+        team = None
+        key = {"ChampionKill": "kills", "DragonKill": "dragons", "BaronKill": "barons",
+               "HeraldKill": "heralds", "HordeKill": "grubs", "AtakhanKill": "atakhan",
+               "TurretKilled": "towers", "InhibKilled": "inhibitors"}.get(name)
+        if not key:
+            return
+        if name in ("TurretKilled", "InhibKilled"):
+            # "Turret_T1_L_03_A" / "Barracks_T1_L1": T1 = blue (ORDER) structure -> red scored
+            tag = str(ev.get("TurretKilled") or ev.get("InhibKilled") or "")
+            owner = "ORDER" if "_T1_" in tag else "CHAOS" if "_T2_" in tag else None
+            team = other.get(owner)
+        elif name == "ChampionKill":
+            team = self._team_of(ev.get("KillerName")) or other.get(self._team_of(ev.get("VictimName")))
+        else:
+            team = self._team_of(ev.get("KillerName"))
+        if team in obj:
+            obj[team][key] += 1
+
+    @staticmethod
+    def _spell_key(spell: dict | None) -> str | None:
+        raw = str((spell or {}).get("rawDisplayName") or "")
+        m = re.search(r"_(Summoner[A-Za-z]+)_DisplayName", raw)
+        return m[1] if m else None
+
+    def _board(self, players: list[dict]) -> dict:
+        rows = []
+        for p in players:
+            sc = p.get("scores") or {}
+            raw = str(p.get("rawChampionName") or "")
+            runes = p.get("runes") or {}
+            spells = p.get("summonerSpells") or {}
+            rows.append({
+                "name": (p.get("riotIdGameName") or p.get("summonerName") or "").split("#")[0],
+                "tag": (p.get("riotIdTagLine") or ""),
+                "champion": p.get("championName"),
+                "champion_id": raw.rsplit("_", 1)[-1] if raw.startswith("game_character") else None,
+                "team": p.get("team"), "position": p.get("position") or "",
+                "level": p.get("level"), "bot": bool(p.get("isBot")),
+                "k": sc.get("kills", 0), "d": sc.get("deaths", 0), "a": sc.get("assists", 0),
+                "cs": sc.get("creepScore", 0), "wards": round(sc.get("wardScore", 0) or 0),
+                # by inventory slot: 0-5 items, 6 trinket (None = empty)
+                "items": [next((it.get("itemID") for it in p.get("items") or [] if it.get("slot") == s), None)
+                          for s in range(7)],
+                "spells": [self._spell_key(spells.get("summonerSpellOne")),
+                           self._spell_key(spells.get("summonerSpellTwo"))],
+                "keystone": (runes.get("keystone") or {}).get("id"),
+                "secondary": (runes.get("secondaryRuneTree") or {}).get("id"),
+                "me": same_player(p.get("riotId") or p.get("summonerName"), self.player),
+            })
+        return {"players": rows, "teams": getattr(self, "objectives", {}) or {}}
+
     def _snapshot_scores(self) -> None:
-        """Remember your KDA/CS for the match page (the API vanishes after the game)."""
+        """Remember your KDA/CS and the whole scoreboard (the API vanishes after the game)."""
         if not self.game_key:
             return
         self._sync_clock()
-        for p in self.client.players():
+        players = self.client.players()
+        if players:
+            board = self._board(players)
+            self.library.set_game(self.game_key, board=board)
+            keys = {("champion", r["champion"] or "") for r in board["players"]}
+            keys |= {("item", str(i)) for r in board["players"] for i in r["items"] if i}
+            keys |= {("spell", sp) for r in board["players"] for sp in r["spells"] if sp}
+            keys |= {("rune", str(r[k])) for r in board["players"] for k in ("keystone", "secondary") if r[k]}
+            threading.Thread(target=lambda: [self.ddragon.icon(k, v) for k, v in keys],
+                             daemon=True).start()
+        for p in players:
             if same_player(p.get("riotId") or p.get("summonerName"), self.player):
                 sc = p.get("scores") or {}
                 raw = str(p.get("rawChampionName") or "")
@@ -422,11 +503,11 @@ class Engine:
     def _feed(self, text: str, kind: str, game_time: float | None = None) -> None:
         self.feed.appendleft({"text": text, "kind": kind, "time": game_time, "at": time.time()})
 
-    def _notify(self, text: str, error: bool = False, toast: bool = True) -> None:
+    def _notify(self, text: str, error: bool = False, toast: bool = True, page: str = "library") -> None:
         self.notice = {"id": time.time(), "text": text, "error": error}
         if toast and self.notify_hook and self.settings["notifications"]:
             try:
-                self.notify_hook("CLIPCO", text)
+                self.notify_hook("CLIPCO", text, page)
             except Exception:  # noqa: BLE001 -- notifications must never break recording
                 log.exception("notification failed")
 
@@ -615,7 +696,7 @@ class Engine:
                     f" · best: {best['title']}")
         else:
             text = f"{result}{kda} · no highlights this time"
-        self._notify(text)
+        self._notify(text, page="matches")  # clicking it opens the scoreboard
 
     # -- reels, uploads, storage, updates ---------------------------------------
     def custom_reel(self, game_key: str, ids: list[str], intro: bool) -> bool:

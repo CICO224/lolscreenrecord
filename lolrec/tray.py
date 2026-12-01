@@ -95,9 +95,10 @@ class Tray:
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
 
     # -- public, thread-safe ---------------------------------------------------
-    def notify(self, title: str, text: str) -> None:
+    def notify(self, title: str, text: str, page: str = "library") -> None:
         with self._lock:
             self._pending.append((title, text))
+            self._click_page = page
         if self.hwnd:
             user32.PostMessageW(self.hwnd, WM_NOTIFY_PENDING, 0, 0)
 
@@ -224,7 +225,8 @@ class Tray:
                 elif event == WM_RBUTTONUP:
                     self._menu()
                 elif event == NIN_BALLOONUSERCLICK:
-                    self._command(CMD_LIBRARY)
+                    page = getattr(self, "_click_page", "library")
+                    threading.Thread(target=self.actions["open"], args=(page,), daemon=True).start()
                 return 0
             if msg == WM_TIMER:
                 self._refresh()

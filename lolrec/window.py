@@ -1,0 +1,133 @@
+"""CLIPCO's own app window: frameless, macOS-style traffic lights, rounded corners.
+
+Runs as a separate process (`CLIPCO.exe --window [page]`) so the recorder in
+the tray stays tiny: opening the window starts this process, closing it ends
+it and frees all UI memory. The page itself is served by the main process.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import json
+import sys
+import winreg
+from ctypes import wintypes
+from pathlib import Path
+
+user32 = ctypes.windll.user32
+DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND = 20, 33, 2
+SWP_NOZORDER, SWP_NOACTIVATE = 0x4, 0x10
+
+
+def available() -> bool:
+    try:
+        import webview  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001 -- missing pywebview/pythonnet/.NET -> fall back to Edge
+        return False
+
+
+def _windows_dark() -> bool:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
+def _dwm(hwnd: int, attr: int, value: int) -> None:
+    v = ctypes.c_int(value)
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), 4)
+
+
+def _own_window(title: str = "CLIPCO") -> int | None:
+    """This process's top-level window, found with plain Win32 (no .NET calls)."""
+    import os
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            t = ctypes.create_unicode_buffer(64)
+            user32.GetWindowTextW(h, t, 64)
+            if t.value == title:
+                found.append(h)
+        return True
+
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+
+class Api:
+    """Called from the page (window.pywebview.api.*) for the custom title bar.
+    Attributes start with "_" so pywebview doesn't expose (and crawl) them."""
+
+    def __init__(self):
+        self._window = None
+        self._zoomed = False
+
+    def _hwnd(self) -> int:
+        return int(_own_window() or 0)
+
+    def close(self):
+        self._window.destroy()
+
+    def minimize(self):
+        self._window.minimize()
+
+    def zoom(self):
+        # macOS green button: toggle between the normal and the maximized size
+        if self._zoomed:
+            self._window.restore()
+        else:
+            self._window.maximize()
+        self._zoomed = not self._zoomed
+        return self._zoomed
+
+    def bounds(self):
+        r = wintypes.RECT()
+        user32.GetWindowRect(wintypes.HWND(self._hwnd()), ctypes.byref(r))
+        return [r.left, r.top, r.right - r.left, r.bottom - r.top]
+
+    def set_bounds(self, x, y, w, h):
+        user32.SetWindowPos(wintypes.HWND(self._hwnd()), None, int(x), int(y),
+                            max(860, int(w)), max(560, int(h)), SWP_NOZORDER | SWP_NOACTIVATE)
+
+
+def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
+        y: int | None = None, focus: bool = True) -> None:
+    import webview
+
+    dark = appearance == "dark" or (appearance == "auto" and _windows_dark())
+    webview.settings["DRAG_REGION_SELECTOR"] = ".drag"
+    webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True  # buttons in the title bar stay clickable
+    api = Api()
+    win = webview.create_window(
+        "CLIPCO", url, js_api=api, width=1120, height=760, min_size=(860, 560), x=x, y=y, focus=focus,
+        frameless=True, easy_drag=False, shadow=True,
+        background_color="#1e1e1e" if dark else "#f5f5f7")
+    api._window = win
+
+    def shown():
+        hwnd = api._hwnd()
+        _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)  # Windows 11 rounded corners
+        _dwm(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, int(dark))
+
+    win.events.shown += shown
+    win.events.maximized += lambda: setattr(api, "_zoomed", True)
+    win.events.restored += lambda: setattr(api, "_zoomed", False)
+    storage.mkdir(parents=True, exist_ok=True)
+    webview.start(gui="edgechromium", storage_path=str(storage), private_mode=False, debug=False)
+
+
+def test_position() -> dict:
+    """CLIPCO_WINDOW_OFFSCREEN=1 opens the window off-screen without focus (automated tests)."""
+    import os
+    return {"x": -20000, "y": -20000, "focus": False} if os.environ.get("CLIPCO_WINDOW_OFFSCREEN") else {}
+
+
+if __name__ == "__main__":  # manual test: python -m lolrec.window http://127.0.0.1:47321/
+    run(sys.argv[1], Path.home() / "AppData/Local/CLIPCO/webview", json.loads(sys.argv[2]) if len(sys.argv) > 2 else "auto")
