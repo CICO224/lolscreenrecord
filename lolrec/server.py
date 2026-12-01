@@ -42,6 +42,23 @@ def make_handler(engine: Engine, on_quit):
             self.end_headers()
             self.wfile.write(body)
 
+        def _page(self):
+            """index.html with the chosen theme/accent applied up front (no flash)."""
+            html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+            look = engine.settings
+            attrs = ""
+            if look["appearance"] in ("light", "dark"):
+                attrs += f' data-theme="{look["appearance"]}"'
+            if look["accent"] != "blue":
+                attrs += f' data-accent="{look["accent"]}"'
+            body = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+
         def _deny(self):
             self._json({"error": "forbidden"}, 403)
 
@@ -101,7 +118,7 @@ def make_handler(engine: Engine, on_quit):
                 return self._deny()
             path = unquote(urlparse(self.path).path)
             if path in ("/", "/index.html"):
-                return self._file(UI_DIR / "index.html")
+                return self._page()
             if path.startswith("/ui/"):
                 p = (UI_DIR / Path(path[4:]).name)
                 return self._file(p, cache=True)
