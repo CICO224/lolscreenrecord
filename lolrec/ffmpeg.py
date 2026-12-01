@@ -206,6 +206,40 @@ class ProcessStats:
         self._last.pop(handle, None)
 
 
+class _BasicLimits(ctypes.Structure):
+    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD)]
+
+
+class _ExtendedLimits(ctypes.Structure):
+    _fields_ = [("Basic", _BasicLimits), ("IoInfo", ctypes.c_uint64 * 6),
+                ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+_job = None
+
+
+def _kill_with_app(proc: subprocess.Popen) -> None:
+    """Put a child process in a job that Windows kills when this app exits for
+    any reason (crash, Task Manager, forced quit), so FFmpeg is never orphaned
+    and left recording the screen."""
+    global _job
+    k32 = ctypes.windll.kernel32
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    if _job is None:
+        job = k32.CreateJobObjectW(None, None)
+        info = _ExtendedLimits()
+        info.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not job or not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            return
+        _job = job
+    k32.AssignProcessToJobObject(wintypes.HANDLE(_job), wintypes.HANDLE(int(proc._handle)))  # noqa: SLF001
+
+
 class FFmpegProcess:
     """A long-running ffmpeg process that can be stopped cleanly."""
 
@@ -223,6 +257,7 @@ class FFmpegProcess:
             self.args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
             stderr=self._log or subprocess.DEVNULL,
             creationflags=NO_WINDOW | BELOW_NORMAL)
+        _kill_with_app(self.proc)
 
     @property
     def running(self) -> bool:

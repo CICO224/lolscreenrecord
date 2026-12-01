@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import ctypes
+import json
 import logging
 import re
 import shutil
@@ -63,9 +65,33 @@ class Engine:
         self.notice: dict | None = None
         self.nav: dict | None = None
         self.notify_hook = None  # set by the app: notify_hook(title, text)
-        self.busy: str | None = None  # e.g. "Saving full game…"
+        self._tasks: dict[int, str] = {}  # running background jobs, e.g. "Saving full game…"
+        self._tasks_lock = threading.Lock()
         self._lock = threading.RLock()
         self._restarts = 0
+
+    # -- background tasks --------------------------------------------------------
+    @property
+    def busy(self) -> str | None:
+        with self._tasks_lock:
+            return next(reversed(self._tasks.values()), None)
+
+    @contextlib.contextmanager
+    def _task(self, label: str):
+        """Mark work in progress so the UI, quitting and installers wait for it."""
+        key = id(object())
+        with self._tasks_lock:
+            self._tasks[key] = label
+        try:
+            yield
+        finally:
+            with self._tasks_lock:
+                self._tasks.pop(key, None)
+
+    def wait_for_tasks(self, timeout: float = 600) -> None:
+        deadline = time.time() + timeout
+        while self.busy and time.time() < deadline:
+            time.sleep(0.2)
 
     # -- lifecycle -------------------------------------------------------------
     def start(self) -> None:
@@ -73,8 +99,8 @@ class Engine:
         threading.Thread(target=self._watchdog, daemon=True, name="watchdog").start()
 
     def _prepare_and_run(self) -> None:
-        shutil.rmtree(DATA_DIR / "buffer", ignore_errors=True)
         self.ffmpeg = find_ffmpeg()
+        self._recover_buffers()
         if not self.ffmpeg:
             self.error = "FFmpeg not found. Install it with: winget install Gyan.FFmpeg"
         else:
@@ -97,6 +123,7 @@ class Engine:
             if self.collector:
                 self.collector.flush()
             self._stop_capture(assemble=True, background=False)
+        self.wait_for_tasks()  # never cut off a full game or reel that's still saving
 
     # -- capture control -------------------------------------------------------
     def _encoder(self) -> str:
@@ -127,6 +154,9 @@ class Engine:
                                       audio_pid=pid if s["audio_source"] == "game" else None)
         self.session.mode = s["mode"]
         self.session.start()
+        if ring is None:  # full game: leave a note so it can be recovered after a crash
+            (work / "full.json").write_text(json.dumps({
+                "champion": self.champion, "game": self.game_key, "started": time.time()}))
         self.collector = Collector(self._save_auto, s["pre_seconds"], s["post_seconds"],
                                    THRESHOLDS[s["sensitivity"]], RING_SECONDS - 10,
                                    fights=s["clip_fights"])
@@ -142,7 +172,7 @@ class Engine:
             return
         session.stop()
         if assemble and session.mode in ("full", "both"):
-            job = lambda: self._assemble(session)  # noqa: E731
+            job = lambda: self._assemble(session.work_dir, self.champion, self.game_key)  # noqa: E731
             if background:
                 threading.Thread(target=job, daemon=True).start()
             else:
@@ -150,24 +180,51 @@ class Engine:
         else:
             shutil.rmtree(session.work_dir, ignore_errors=True)
 
-    def _assemble(self, session: CaptureSession) -> None:
-        self.busy = "Saving full game…"
-        try:
-            champ = f" - {self.champion}" if self.champion else ""
-            out = self.settings.output_dir / _safe(f"{time.strftime('%Y-%m-%d %H.%M')} Game{champ}.mp4")
-            out.parent.mkdir(parents=True, exist_ok=True)
-            if session.save_full(out):
-                dur = probe_duration(self.ffmpeg, out)
-                make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg", min(60, dur / 2))
-                self.library.add(out, title="Full game", kind="game", champion=self.champion,
-                                 duration=dur, game=self.game_key)
-                self._notify(f"Saved full game ({int(dur // 60)} min)")
-                self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+    def _assemble(self, work_dir: Path, champ: str | None, game_key: str | None,
+                  title: str = "Full game", started: float | None = None) -> None:
+        with self._task("Saving full game…"):
+            try:
+                stamp = time.strftime("%Y-%m-%d %H.%M", time.localtime(started)) if started \
+                    else time.strftime("%Y-%m-%d %H.%M")
+                out = self.settings.output_dir / _safe(
+                    f"{stamp} Game{' - ' + champ if champ else ''}.mp4")
+                out.parent.mkdir(parents=True, exist_ok=True)
+                session = CaptureSession(CaptureConfig(ffmpeg=self.ffmpeg), work_dir, None)
+                if session.save_full(out):
+                    dur = probe_duration(self.ffmpeg, out)
+                    make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
+                                   min(60, dur / 2))
+                    self.library.add(out, title=title, kind="game", champion=champ,
+                                     duration=dur, game=game_key)
+                    self._notify(f"Saved {title.lower()} ({int(dur // 60)} min)")
+                    self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+                else:
+                    self._notify("Couldn't save the full game", error=True)
+            finally:
+                shutil.rmtree(work_dir, ignore_errors=True)
+
+    def _recover_buffers(self) -> None:
+        """Startup: turn full-game recordings left by a crash or forced quit into
+        videos; delete plain replay-buffer leftovers."""
+        root = DATA_DIR / "buffer"
+        if not root.exists():
+            return
+        for d in sorted(p for p in root.iterdir() if p.is_dir()):
+            marker = d / "full.json"
+            segs = list(d.glob("seg*.ts"))
+            if segs and time.time() - max(p.stat().st_mtime for p in segs) < 15:
+                continue  # something is still writing here; leave it alone
+            if self.ffmpeg and marker.exists() and segs:
+                try:
+                    info = json.loads(marker.read_text())
+                except (OSError, ValueError):
+                    info = {}
+                log.info("recovering unfinished full game in %s", d)
+                threading.Thread(target=self._assemble, daemon=True, args=(
+                    d, info.get("champion"), info.get("game"), "Recovered game",
+                    info.get("started"))).start()
             else:
-                self._notify("Couldn't save the full game", error=True)
-        finally:
-            shutil.rmtree(session.work_dir, ignore_errors=True)
-            self.busy = None
+                shutil.rmtree(d, ignore_errors=True)
 
     def _watchdog(self) -> None:
         while True:
@@ -385,8 +442,7 @@ class Engine:
         best = [c for c in sorted(best, key=lambda c: c["at"]) if c["path"].exists()]
         if len(best) < 2:
             return
-        self.busy = "Making highlight reel…"
-        try:
+        with self._task("Making highlight reel…"):
             stamp = time.strftime("%Y-%m-%d %H.%M")
             name = f"{stamp} Highlight reel{' - ' + champ if champ else ''}.mp4"
             out = self.settings.output_dir / _safe(name)
@@ -402,8 +458,6 @@ class Engine:
                              champion=champ, duration=dur, game=game_key,
                              score=round(sum(c["score"] for c in best), 1))
             self._notify("Highlight reel ready")
-        finally:
-            self.busy = None
 
     # -- editing & sharing ------------------------------------------------------
     def _edit_cfg(self):
@@ -412,14 +466,12 @@ class Engine:
 
     def _job(self, label: str, fn) -> None:
         def run():
-            self.busy = label
-            try:
-                fn()
-            except Exception:  # noqa: BLE001
-                log.exception("%s failed", label)
-                self._notify(f"{label.rstrip('…')} failed", error=True)
-            finally:
-                self.busy = None
+            with self._task(label):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    log.exception("%s failed", label)
+                    self._notify(f"{label.rstrip('…')} failed", error=True)
         threading.Thread(target=run, daemon=True).start()
 
     def trim_clip(self, name: str, start: float, end: float) -> bool:
