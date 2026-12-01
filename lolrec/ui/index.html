@@ -407,6 +407,14 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 
 /* editor */
 .ed-wrap { display: grid; gap: 12px; }
+.ed-fs { display: grid; gap: 12px; }
+/* fullscreen: video takes what's left above the timeline and the moment inspector */
+body:has(.ed-fs.full) .caption, body:has(.ed-fs.full) .rz { display: none !important; } /* sheets, toasts and menus stay above */
+.ed-fs.full { position: fixed; inset: 0; z-index: 24; padding: 12px; background: var(--bg, #000);
+  grid-template-rows: minmax(0, 1fr) auto; }
+.ed-fs.full .ed-stage { display: flex; flex-direction: column; min-height: 0; }
+.ed-fs.full .ed-stage video { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; height: auto; }
+#ed-full.active svg path { d: path("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"); }
 .ed-stage { padding: 0; overflow: hidden; }
 .ed-stage video { display: block; width: 100%; max-height: calc(100vh - 470px); min-height: 220px; aspect-ratio: 16/9; background: #000; }
 .ed-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: .5px solid var(--hairline); flex-wrap: wrap; }
@@ -480,6 +488,7 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .fld input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .mix { display: inline-flex; align-items: center; gap: 12px; }
 input.range.sm { width: 90px; }
+input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--accent) var(--p, 100%), var(--fill-2) var(--p, 100%)); }
 .ed-foot .sum { flex: 1; color: var(--text-2); font-size: 12px; }
 .ed-foot .sum b { color: var(--text); }
 .ed-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
@@ -809,10 +818,12 @@ M  start / stop a new moment
 P  add to / remove from video
 Delete  remove the selected moment
 N / B  next / previous moment
+F  fullscreen
 Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
     </div>
     <div id="ed-pick"></div>
     <div class="ed-wrap" id="ed-main" style="display:none">
+      <div class="ed-fs" id="ed-fs">
       <div class="card ed-stage">
         <video id="ed-video" preload="metadata"></video>
         <div class="ed-bar">
@@ -825,8 +836,10 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
           <span class="spacer"></span>
           <select class="pop mini" id="ed-speed" title="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
           <button class="icon-btn" id="ed-mute" title="Mute"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6"/></svg></button>
+          <input type="range" class="range sm ed-vol" id="ed-vol" min="0" max="100" step="1" title="Volume (scroll to adjust)">
           <span class="ed-sep"></span>
           <button class="icon-btn" id="ed-undo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+          <button class="icon-btn" id="ed-full" title="Fullscreen (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
         </div>
         <div class="ed-tl">
           <div class="ed-tools"><div class="chips" id="ed-filters"></div>
@@ -840,6 +853,7 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         </div>
       </div>
       <div class="card ed-insp" id="ed-insp"></div>
+      </div>
       <div class="card ed-foot">
         <div class="sum" id="ed-sum"></div>
         <button class="btn" id="ed-add" title="Mark where your moment starts, then press again where it ends (M)">● Start moment</button>
@@ -1071,7 +1085,7 @@ function go(page, keepEditor) {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
   $('main').scrollTop = 0; $('main').classList.remove('scrolled');
-  if (page !== 'editor' && $('#ed-video')) $('#ed-video').pause();
+  if (page !== 'editor' && $('#ed-video')) { $('#ed-video').pause(); if (edIsFull()) edFull(false); }
   if (page === 'library') loadClips();
   if (page === 'matches') loadMatches();
   if (page === 'editor' && !keepEditor && !ED) showEditorHome();
@@ -1635,7 +1649,7 @@ function setupNativeWindow() {
   const root = document.documentElement;
   root.classList.add('native');
   // drag the window by the sidebar header and the page titles
-  $$('.traffic, .brand, .brand b, .brand .logo, .nav-h, .title-row, .title-row h1, aside').forEach(el => el.classList.add('drag'));
+  $$('.traffic, .brand, .brand b, .brand .logo, .nav-h, .title-row, .title-row h1, .title-row .spacer, aside').forEach(el => el.classList.add('drag'));
   $$('[data-win]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     const r = await win[b.dataset.win]();
@@ -1700,6 +1714,7 @@ async function showEditorHome() {
   ED = null; edV().pause(); edV().removeAttribute('src'); edV().removeAttribute('poster');
   $('#ed-add').classList.remove('recording'); $('#ed-add').textContent = '● Start moment';
   edV().playbackRate = 1; $('#ed-speed').value = '1';
+  if (edIsFull()) edFull(false);
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
   $('#ed-title').textContent = 'Editor';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
@@ -1882,12 +1897,43 @@ edV().addEventListener('click', () => edV().paused ? edV().play() : edV().pause(
 $('#ed-play').onclick = () => edV().paused ? edV().play() : edV().pause();
 const edSeek = d => { const v = edV(); v.currentTime = Math.max(0, Math.min(edDur(), v.currentTime + d)); edTick(); };
 const FRAME = 1 / 60;
-$('#ed-fb').onclick = () => { edV().pause(); edSeek(-FRAME); };
-$('#ed-ff').onclick = () => { edV().pause(); edSeek(FRAME); };
-$('#ed-back5').onclick = () => edSeek(-5);
-$('#ed-fwd5').onclick = () => edSeek(5);
+/* step buttons: click for one step, hold to keep stepping (faster the longer you hold) */
+function holdStep(btn, step, first = 350, every = 60) {
+  let t = null;
+  const stop = () => { clearTimeout(t); t = null; };
+  btn.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    btn.setPointerCapture(e.pointerId);
+    step();
+    let gap = every, n = 0;
+    const again = () => { step(); n++; if (n % 10 === 0) gap = Math.max(every / 3, gap * 0.75); t = setTimeout(again, gap); };
+    t = setTimeout(again, first);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('click', e => { if (e.detail === 0) step(); }); // Enter/Space on the focused button
+}
+holdStep($('#ed-fb'), () => { edV().pause(); edSeek(-FRAME); });
+holdStep($('#ed-ff'), () => { edV().pause(); edSeek(FRAME); });
+holdStep($('#ed-back5'), () => edSeek(-5), 400, 220);
+holdStep($('#ed-fwd5'), () => edSeek(5), 400, 220);
 $('#ed-speed').onchange = e => { edV().playbackRate = +e.target.value; };
-$('#ed-mute').onclick = () => { const v = edV(); v.muted = !v.muted; $('#ed-mute').classList.toggle('active', v.muted); $('#ed-mute').title = v.muted ? 'Unmute' : 'Mute'; };
+/* preview volume: slider next to the speaker, remembered on this PC (doesn't change the export) */
+function edVolUI() {
+  const v = edV(), off = v.muted || v.volume === 0;
+  $('#ed-mute').classList.toggle('active', off);
+  $('#ed-mute').title = off ? 'Unmute' : 'Mute';
+  $('#ed-mute').innerHTML = `<svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z${off ? 'M17 9l5 6M22 9l-5 6' : v.volume < 0.5 ? 'M17 9a4 4 0 0 1 0 6' : 'M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11'}"/></svg>`;
+  $('#ed-vol').value = off ? 0 : Math.round(v.volume * 100);
+  $('#ed-vol').style.setProperty('--p', $('#ed-vol').value + '%');
+  try { localStorage.setItem('edVol', JSON.stringify({ v: v.volume, m: v.muted })); } catch (_) { }
+}
+try { const s = JSON.parse(localStorage.getItem('edVol') || 'null'); if (s) { edV().volume = Math.min(1, Math.max(0, +s.v || 0)); edV().muted = !!s.m; } } catch (_) { }
+$('#ed-mute').onclick = () => { const v = edV(); if (v.volume === 0) { v.volume = 0.5; v.muted = false; } else v.muted = !v.muted; edVolUI(); };
+$('#ed-vol').oninput = e => { const v = edV(); v.volume = +e.target.value / 100; v.muted = v.volume === 0; edVolUI(); };
+$('#ed-vol').addEventListener('wheel', e => { e.preventDefault(); const v = edV(); v.volume = Math.min(1, Math.max(0, v.volume + (e.deltaY < 0 ? 0.05 : -0.05))); v.muted = v.volume === 0; edVolUI(); }, { passive: false });
+$('#ed-vol').onchange = e => e.target.blur(); // keep Space/arrows for the editor
+edV().addEventListener('volumechange', edVolUI);
+edVolUI();
 $('#ed-undo').onclick = edUndo;
 $('#ed-zin').onclick = () => { ED.zoom = Math.min(16, ED.zoom * 2); drawEditor(); followHead(); };
 $('#ed-zout').onclick = () => { ED.zoom = Math.max(1, ED.zoom / 2); drawEditor(); };
@@ -2008,8 +2054,27 @@ document.addEventListener('keydown', e => {
   else if (k === 's') edAction('split');
   else if (k === 'l') edAction('loop');
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); edAction('del'); }
+  else if (k === 'f') edFull();
+  else if (e.key === 'Escape' && edIsFull()) edFull(false);
   else if (e.key === 'Escape' && ED.sel != null) { ED.sel = null; ED.loop = false; drawEditor(); }
 });
+
+/* fullscreen editor: the app window fills the screen and the stage fills the window */
+function edIsFull() { return $('#ed-fs').classList.contains('full'); }
+function edFull(on = !edIsFull()) {
+  if (on === edIsFull()) return;
+  $('#ed-fs').classList.toggle('full', on);
+  const b = $('#ed-full');
+  b.classList.toggle('active', on);
+  b.title = on ? 'Exit fullscreen (F / Esc)' : 'Fullscreen (F)';
+  const pw = window.pywebview && window.pywebview.api;
+  if (pw && pw.fullscreen) pw.fullscreen(on).catch(() => {});
+  else if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (ED && ED.zoom > 1) followHead();
+}
+$('#ed-full').onclick = () => edFull();
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && edIsFull() && !window.pywebview) edFull(false); });
 /* music under the highlight video */
 let MUSIC = [], musicPrev = null;
 const MSET = (() => { try { return JSON.parse(localStorage.getItem('clipco.music') || '{}'); } catch (_) { return {}; } })();

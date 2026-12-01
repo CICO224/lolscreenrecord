@@ -82,6 +82,18 @@ class HighlightTests(unittest.TestCase):
         self.assertIn("Ace", clips[0]["tags"])
         self.assertGreaterEqual(clips[0]["score"], 15)
 
+    def test_kill_then_later_death_are_separate_clips(self):
+        s = Scenario("everything", clip_deaths=True)
+        s.col.merge_gap = 30  # the window would still be open when you die
+        s.ev(kill("Me", "Zed"))
+        s.ev({"EventName": "Ace", "Acer": "Me", "AcingTeam": "ORDER"}, dt=0)
+        s.ev(kill("Bob", "Me"), dt=10)
+        s.col.flush()
+        time.sleep(0.3)
+        clips = sorted(s.saved, key=lambda c: c[0])
+        self.assertEqual([c[2]["kinds"] for c in clips], [["fight", "kill"], ["death"]])
+        self.assertLess(clips[0][0], clips[1][0])
+
     def test_shutdown_uses_backlog_streak(self):
         s = Scenario("best")
         s.det.prime([kill("Zed", "Ally"), kill("Zed", "Ally2"), kill("Zed", "Ally")])
