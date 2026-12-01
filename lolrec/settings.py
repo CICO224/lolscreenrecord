@@ -20,9 +20,14 @@ def default_output() -> str:
 DEFAULTS = {
     "enabled": True,            # master switch: capture during games
     "mode": "clips",            # clips | full | both
+    "sensitivity": "balanced",  # best | balanced | everything
     "clip_kills": True,
-    "clip_assists": False,
-    "clip_deaths": False,
+    "clip_fights": True,        # teamfights, aces
+    "clip_objectives": True,    # dragon/baron/herald, steals, towers, victory
+    "clip_escapes": True,       # survived a burst at low HP
+    "clip_assists": False,      # always clip assists
+    "clip_deaths": False,       # always clip deaths
+    "highlight_reel": True,     # stitch the game's best clips into one video
     "pre_seconds": 15,
     "post_seconds": 5,
     "manual_seconds": 30,
@@ -41,6 +46,7 @@ DEFAULTS = {
 
 CHOICES = {
     "mode": {"clips", "full", "both"},
+    "sensitivity": {"best", "balanced", "everything"},
     "quality": {"low", "standard", "high"},
     "fps": {30, 60},
 }

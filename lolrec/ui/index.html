@@ -21,6 +21,8 @@
   --green: #34c759;
   --orange: #ff9500;
   --purple: #af52de;
+  --teal: #30b0c7;
+  --yellow: #d4a200;
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
   --shadow-lg: 0 24px 80px rgba(0,0,0,.28);
   --thumb: #e3e3e8;
@@ -45,6 +47,8 @@
     --green: #30d158;
     --orange: #ff9f0a;
     --purple: #bf5af2;
+    --teal: #40c8e0;
+    --yellow: #ffd60a;
     --shadow: 0 1px 2px rgba(0,0,0,.3);
     --thumb: #3a3a3c;
     --seg: rgba(118,118,128,.24);
@@ -156,6 +160,8 @@ kbd { font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; p
 .feed .death .dot { background: var(--red); }
 .feed .assist .dot { background: var(--accent); }
 .feed .info .dot { background: var(--purple); }
+.feed .objective .dot { background: var(--teal); }
+.feed .escape .dot { background: var(--yellow); }
 .feed .t { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 12px; }
 .feed .kill .label, .feed .death .label, .feed .assist .label { font-weight: 500; }
 
@@ -193,7 +199,12 @@ select.pop option { background: var(--card); }
 .clip .thumb .kind { position: absolute; left: 7px; top: 7px; font-size: 10.5px; font-weight: 600; color: #fff; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; letter-spacing: .03em; }
 .kind.kill { background: rgba(52,199,89,.92); } .kind.death { background: rgba(255,59,48,.92); }
 .kind.assist { background: rgba(10,132,255,.92); } .kind.manual { background: rgba(175,82,222,.92); }
-.kind.game { background: rgba(255,149,0,.92); } .kind.clip { background: rgba(142,142,147,.9); }
+.kind.game { background: rgba(142,142,147,.92); } .kind.clip { background: rgba(142,142,147,.9); }
+.kind.fight { background: rgba(255,149,0,.94); } .kind.objective { background: rgba(48,176,199,.94); }
+.kind.escape { background: rgba(212,162,0,.94); }
+.kind.reel { background: linear-gradient(135deg, #5e5ce6, #bf5af2); }
+.clip .thumb .score { position: absolute; right: 7px; top: 7px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.clip .thumb .score.hot { background: linear-gradient(135deg, #ff9f0a, #ff375f); }
 .clip .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .2s; background: rgba(0,0,0,.15); }
 .clip:hover .thumb .play { opacity: 1; }
 .play span { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.85); backdrop-filter: blur(10px); display: grid; place-items: center; }
@@ -301,10 +312,12 @@ select.pop option { background: var(--card); }
       <div class="spacer"></div>
       <div class="seg" id="filter">
         <button data-f="all" class="on">All</button>
+        <button data-f="best">Best</button>
+        <button data-f="reel">Reels</button>
         <button data-f="kill">Kills</button>
-        <button data-f="assist">Assists</button>
-        <button data-f="death">Deaths</button>
-        <button data-f="manual">Saved</button>
+        <button data-f="fight">Fights</button>
+        <button data-f="objective">Objectives</button>
+        <button data-f="other">More</button>
         <button data-f="game">Games</button>
       </div>
       <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
@@ -324,15 +337,25 @@ select.pop option { background: var(--card); }
     </div>
     <p class="foot" id="mode-foot"></p>
 
-    <h2>Automatic clips</h2>
+    <h2>Smart highlights</h2>
     <div class="list">
-      <div class="item"><div class="label">My kills</div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
-      <div class="item"><div class="label">My assists</div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
-      <div class="item"><div class="label">My deaths</div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
+      <div class="item"><div class="label">What to keep</div>
+        <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
+      <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
+      <div class="item"><div class="label">Teamfights<small>The whole fight in one clip, including aces</small></div><label class="switch"><input type="checkbox" data-k="clip_fights"><i></i></label></div>
+      <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="clip_objectives"><i></i></label></div>
+      <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="clip_escapes"><i></i></label></div>
+      <div class="item"><div class="label">Highlight reel<small>After each game, the best plays stitched into one video</small></div><label class="switch"><input type="checkbox" data-k="highlight_reel"><i></i></label></div>
+    </div>
+    <p class="foot" id="sens-foot"></p>
+
+    <h2>Clip length &amp; extras</h2>
+    <div class="list">
       <div class="item"><div class="label">Before the play</div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">After the play</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
+      <div class="item"><div class="label">Always clip my assists</div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
+      <div class="item"><div class="label">Always clip my deaths</div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
     </div>
-    <p class="foot">Kills in quick succession are merged into one clip, so a multikill is saved as one clip.</p>
 
     <h2>Instant replay</h2>
     <div class="list">
@@ -397,7 +420,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const mmss = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
-const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip' };
+const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip',
+  fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel' };
+const HOT = 9; // score that earns the orange "hot" badge
+const matches = (c, f) => f === 'all' || c.kind === f
+  || (f === 'best' && (c.score || 0) >= HOT && c.kind !== 'reel')
+  || (f === 'other' && ['assist', 'death', 'escape', 'manual'].includes(c.kind));
 
 /* ---------- navigation ---------- */
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));
@@ -484,11 +512,13 @@ function card(c, i) {
   return `<div class="clip" data-i="${i}">
     <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KIND[c.kind] || 'Clip'}</span>
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
+      ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
     <div><b>${esc(c.title)}</b><small>${[c.champion, ago(c.created), size(c.size)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
 }
 function renderGrid() {
-  const list = clips.map((c, i) => [c, i]).filter(([c]) => filter === 'all' || c.kind === filter);
+  const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter));
+  if (filter === 'best') list.sort((a, b) => (b[0].score || 0) - (a[0].score || 0));
   $('#grid').innerHTML = list.length ? list.map(([c, i]) => card(c, i)).join('')
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
 }
@@ -552,6 +582,11 @@ function renderSettings() {
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
   $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
+  $('#sens-foot').textContent = {
+    best: 'Only standout plays: multikills, shutdowns, outplays, steals and won teamfights.',
+    balanced: 'Every kill plus anything exciting. Quiet moments are skipped.',
+    everything: 'Anything you were part of, including assists in fights and your team’s objectives.',
+  }[S.sensitivity];
   $('#mode-foot').textContent = {
     clips: 'Keeps the last couple of minutes in a small rolling buffer and saves only your highlights. Uses the least disk space.',
     full: 'Records the whole match into one video. The shortcut still saves instant replays.',

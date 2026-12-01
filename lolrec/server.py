@@ -17,7 +17,7 @@ from .ffmpeg import NO_WINDOW
 
 log = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent / "ui"
-PORT = 47321
+PORT = int(os.environ.get("LOLREC_PORT", "47321"))  # override only for testing
 
 
 def pick_folder(initial: str) -> str | None:
