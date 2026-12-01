@@ -101,7 +101,7 @@ main { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
 section { display: none; padding: 30px 36px 48px; max-width: 1120px; margin: 0 auto; }
 section.on { display: block; animation: fade .18s ease-out; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } }
-.title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
 h1 { font-size: 26px; font-weight: 700; letter-spacing: -.022em; margin: 0; }
 h2 { font-size: 13px; font-weight: 600; margin: 26px 0 8px 4px; color: var(--text); }
 .spacer { flex: 1; }
@@ -228,6 +228,40 @@ select.pop option { background: var(--card); }
 .panel .meta { color: var(--text-2); font-size: 12px; white-space: nowrap; }
 .icon-btn { border: 0; background: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); }
 .icon-btn:hover { background: var(--seg); color: var(--text); }
+.icon-btn.on { color: var(--yellow); }
+.icon-btn.on svg { fill: currentColor; }
+.icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+
+/* trim bar */
+.trim { display: none; padding: 12px 18px 2px; }
+.trim.show { display: block; }
+.track { position: relative; height: 34px; border-radius: 8px; background: var(--seg); touch-action: none; }
+.track .sel { position: absolute; top: 0; bottom: 0; border: 3px solid #ffcc00; border-radius: 8px; background: rgba(255,204,0,.13); }
+.track .h { position: absolute; top: -3px; bottom: -3px; width: 14px; background: #ffcc00; cursor: ew-resize; display: grid; place-items: center; }
+.track .h::after { content: ""; width: 2px; height: 12px; border-radius: 1px; background: rgba(0,0,0,.45); }
+.track .h.a { left: -10px; border-radius: 7px 0 0 7px; } .track .h.b { right: -10px; border-radius: 0 7px 7px 0; }
+.track .ph { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); border-radius: 1px; pointer-events: none; }
+.trim .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* share menu */
+.menu-wrap { position: relative; }
+.menu { position: absolute; right: 0; bottom: 38px; min-width: 250px; background: var(--card); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.3), 0 0 0 .5px var(--hairline); padding: 5px; display: none; z-index: 5; }
+.menu.show { display: block; animation: fade .12s ease-out; }
+.menu button { display: flex; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; gap: 10px; align-items: center; }
+.menu button:hover { background: var(--accent); color: #fff; }
+.menu button small { display: block; color: var(--text-2); font-size: 11px; }
+.menu button:hover small { color: rgba(255,255,255,.8); }
+
+/* matches */
+.match { padding: 16px 18px 18px; margin-bottom: 16px; }
+.match-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.pill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 980px; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: var(--text-3); }
+.pill.win { background: var(--green); } .pill.lose { background: var(--red); }
+.match-head b { font-size: 16px; font-weight: 600; }
+.match-head .kda { font-variant-numeric: tabular-nums; font-weight: 600; }
+.match-head .meta { color: var(--text-2); font-size: 12px; }
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: 200px; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+.clip .thumb .fav { position: absolute; left: 7px; bottom: 7px; font-size: 13px; color: #ffd60a; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 30;
@@ -259,6 +293,10 @@ select.pop option { background: var(--card); }
   <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 18M8.2 15.6L20 6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5"/></symbol>
 </svg>
 
 <aside>
@@ -266,6 +304,7 @@ select.pop option { background: var(--card); }
   <nav>
     <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
     <button data-page="library"><svg class="i"><use href="#i-film"/></svg><span>Library</span></button>
+    <button data-page="matches"><svg class="i"><use href="#i-trophy"/></svg><span>Matches</span></button>
     <button data-page="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
   </nav>
   <div class="side-status">
@@ -312,6 +351,7 @@ select.pop option { background: var(--card); }
       <div class="spacer"></div>
       <div class="seg" id="filter">
         <button data-f="all" class="on">All</button>
+        <button data-f="fav">★ Favorites</button>
         <button data-f="best">Best</button>
         <button data-f="reel">Reels</button>
         <button data-f="kill">Kills</button>
@@ -323,6 +363,12 @@ select.pop option { background: var(--card); }
       <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
     </div>
     <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- MATCHES -->
+  <section id="matches">
+    <div class="title-row"><h1>Matches</h1></div>
+    <div id="match-list"></div>
   </section>
 
   <!-- SETTINGS -->
@@ -386,12 +432,16 @@ select.pop option { background: var(--card); }
       <div class="item"><div class="label">Save location</div><span class="value" id="out-dir"></span><button class="btn" id="pick-folder">Change…</button></div>
       <div class="item"><div class="label">Storage limit<small>Oldest videos are removed when full</small></div>
         <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="0">No limit</option></select></div>
+      <div class="item"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
+        <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
     </div>
 
     <h2>General</h2>
     <div class="list">
-      <div class="item"><div class="label">Open at login<small>Runs quietly in the background until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
-      <div class="item"><div class="label">Quit LoL Recorder<small>Closing this window keeps recording in the background</small></div><button class="btn danger" id="quit">Quit</button></div>
+      <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
+      <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
+      <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
+      <div class="item"><div class="label">Quit LoL Recorder<small>Closing this window keeps LoL Recorder running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
     </div>
     <p class="foot">Video and audio changes take effect from the next game.</p>
   </section>
@@ -400,9 +450,24 @@ select.pop option { background: var(--card); }
 <div class="viewer" id="viewer">
   <div class="panel">
     <video id="player" controls autoplay playsinline></video>
+    <div class="trim" id="trim">
+      <div class="track" id="track"><div class="sel" id="sel"><div class="h a" data-h="a"></div><div class="h b" data-h="b"></div></div><div class="ph" id="ph"></div></div>
+      <div class="row"><span id="trim-info"></span><span class="spacer"></span>
+        <button class="btn" id="trim-cancel">Cancel</button><button class="btn primary" id="trim-save">Save trimmed copy</button></div>
+    </div>
     <div class="bar">
       <input class="name" id="v-name" spellcheck="false">
       <span class="meta" id="v-meta"></span>
+      <button class="icon-btn" id="v-fav" title="Favorite (never auto-deleted)"><svg class="i"><use href="#i-star"/></svg></button>
+      <button class="icon-btn" id="v-trim" title="Trim"><svg class="i"><use href="#i-cut"/></svg></button>
+      <div class="menu-wrap">
+        <button class="icon-btn" id="v-share" title="Share"><svg class="i"><use href="#i-share"/></svg></button>
+        <div class="menu" id="share-menu">
+          <button data-preset="copy"><svg class="i"><use href="#i-share"/></svg><span>Copy clip<small>Paste it straight into Discord or a chat</small></span></button>
+          <button data-preset="discord"><svg class="i"><use href="#i-save"/></svg><span>Discord-ready (under 10 MB)<small>Shrinks the clip so it uploads without Nitro</small></span></button>
+          <button data-preset="vertical"><svg class="i"><use href="#i-film"/></svg><span>Vertical for TikTok / Shorts<small>1080×1920, cropped to the center</small></span></button>
+        </div>
+      </div>
       <button class="icon-btn" id="v-reveal" title="Show in Explorer"><svg class="i"><use href="#i-folder"/></svg></button>
       <button class="icon-btn" id="v-delete" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button>
       <button class="icon-btn" id="v-close" title="Close (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
@@ -426,6 +491,7 @@ const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', 
   fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel' };
 const HOT = 9; // score that earns the orange "hot" badge
 const matches = (c, f) => f === 'all' || c.kind === f
+  || (f === 'fav' && c.fav)
   || (f === 'best' && (c.score || 0) >= HOT && c.kind !== 'reel')
   || (f === 'other' && ['assist', 'death', 'escape', 'manual'].includes(c.kind));
 
@@ -435,6 +501,7 @@ function go(page) {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
   if (page === 'library') loadClips();
+  if (page === 'matches') loadMatches();
   if (page === 'settings') loadSettings();
 }
 
@@ -446,7 +513,7 @@ function toast(text, err) {
 }
 
 /* ---------- state polling (only while the window is visible) ---------- */
-let lastNotice = null, libVersion = -1, feedKey = '', firstState = true;
+let lastNotice = null, libVersion = -1, feedKey = '', firstState = true, lastNav = null;
 async function tick() {
   if (document.hidden) return;
   let s; try { s = await api.get('/api/state'); } catch { return; }
@@ -495,10 +562,12 @@ function render(s) {
     lastNotice = s.notice.id;
   } else if (!s.notice) lastNotice = 0;
   if (s.library_version !== libVersion) { libVersion = s.library_version; loadClips(); }
+  if (s.nav && s.nav.id !== lastNav) { if (lastNav !== null) go(s.nav.page || 'home'); lastNav = s.nav.id; }
+  else if (!s.nav) lastNav = 0;
   firstState = false;
 }
 setInterval(tick, 1000);
-if (['library', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
+if (['library', 'matches', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
 document.addEventListener('visibilitychange', tick);
 tick();
 
@@ -509,6 +578,22 @@ let clips = [], filter = 'all', current = -1;
 async function loadClips() {
   clips = await api.get('/api/clips');
   renderGrid(); renderRecent();
+  if ($('#matches').classList.contains('on')) loadMatches(false);
+}
+
+/* ---------- matches ---------- */
+async function loadMatches(refreshClips = true) {
+  if (refreshClips) clips = await api.get('/api/clips');
+  const games = await api.get('/api/games');
+  const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
+  $('#match-list').innerHTML = games.length ? games.map(g => {
+    const res = g.result === 'win' ? '<span class="pill win">Victory</span>' : g.result === 'lose' ? '<span class="pill lose">Defeat</span>' : '<span class="pill">Played</span>';
+    const kda = g.kills != null ? `<span class="kda">${g.kills} / ${g.deaths} / ${g.assists}</span>` : '';
+    const when = new Date(g.started * 1000).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const meta = [when, g.game_seconds ? mmss(g.game_seconds) + ' game' : '', g.cs != null ? g.cs + ' CS' : '', `${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    const strip = g.clips.filter(id => id in index).map(id => card(clips[index[id]], index[id])).join('');
+    return `<div class="card match"><div class="match-head">${res}<b>${esc(g.champion || 'Unknown')}</b>${kda}<span class="spacer"></span><span class="meta">${esc(meta)}</span></div><div class="strip">${strip}</div></div>`;
+  }).join('') : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
 const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
 function card(c, i) {
@@ -516,6 +601,7 @@ function card(c, i) {
     <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KIND[c.kind] || 'Clip'}</span>
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
+      ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
     <div><b>${esc(c.title)}</b><small>${[c.champion, ago(c.created), size(c.size)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
 }
@@ -544,14 +630,81 @@ function openViewer(i) {
   $('#v-meta').textContent = [c.champion, new Date(c.created * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), size(c.size)].filter(Boolean).join(' · ');
   $('#v-delete').dataset.confirm = '';
   $('#v-delete').style.color = '';
+  $('#v-fav').classList.toggle('on', !!c.fav);
+  endTrim(); $('#share-menu').classList.remove('show');
   $('#viewer').classList.add('show');
 }
-function closeViewer() { $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+function closeViewer() { endTrim(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+
+/* favorite */
+$('#v-fav').onclick = async () => {
+  const c = clips[current]; if (!c) return;
+  c.fav = !c.fav; $('#v-fav').classList.toggle('on', c.fav);
+  await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
+  toast(c.fav ? 'Added to favorites' : 'Removed from favorites');
+};
+
+/* trim: drag the yellow handles, playback loops inside the selection */
+const player = $('#player');
+let trim = null; // {a, b} in seconds while trimming
+function endTrim() { trim = null; $('#trim').classList.remove('show'); $('#v-trim').classList.remove('active'); }
+function drawTrim() {
+  if (!trim || !player.duration) return;
+  const d = player.duration, sel = $('#sel');
+  sel.style.left = (trim.a / d * 100) + '%'; sel.style.right = (100 - trim.b / d * 100) + '%';
+  $('#ph').style.left = (player.currentTime / d * 100) + '%';
+  $('#trim-info').textContent = `${mmss(trim.a)} – ${mmss(trim.b)}  ·  ${(trim.b - trim.a).toFixed(1)} s`;
+}
+$('#v-trim').onclick = () => {
+  if (trim) return endTrim();
+  if (!player.duration) return;
+  trim = { a: 0, b: player.duration };
+  $('#trim').classList.add('show'); $('#v-trim').classList.add('active'); drawTrim();
+};
+$('#trim-cancel').onclick = endTrim;
+$('#trim-save').onclick = async () => {
+  const c = clips[current]; if (!c || !trim) return;
+  const r = await api.post('/api/clip/trim', { id: c.id, start: trim.a, end: trim.b });
+  toast(r.ok ? 'Saving trimmed copy…' : 'Pick at least half a second', !r.ok);
+  if (r.ok) endTrim();
+};
+player.addEventListener('timeupdate', () => {
+  if (!trim) return;
+  if (player.currentTime > trim.b || player.currentTime < trim.a - 0.25) player.currentTime = trim.a;
+  drawTrim();
+});
+$('#track').addEventListener('pointerdown', e => {
+  if (!trim) return;
+  const rect = $('#track').getBoundingClientRect(), d = player.duration;
+  const at = x => Math.min(d, Math.max(0, (x - rect.left) / rect.width * d));
+  const t0 = at(e.clientX);
+  const which = e.target.dataset.h || (Math.abs(t0 - trim.a) < Math.abs(t0 - trim.b) ? 'a' : 'b');
+  const move = ev => {
+    const t = at(ev.clientX);
+    if (which === 'a') trim.a = Math.min(t, trim.b - 0.5); else trim.b = Math.max(t, trim.a + 0.5);
+    player.currentTime = which === 'a' ? trim.a : Math.max(trim.a, trim.b - 1.5);
+    drawTrim();
+  };
+  move(e);
+  $('#track').setPointerCapture(e.pointerId);
+  $('#track').onpointermove = move;
+  $('#track').onpointerup = () => { $('#track').onpointermove = null; };
+});
+
+/* share */
+$('#v-share').onclick = e => { e.stopPropagation(); $('#share-menu').classList.toggle('show'); };
+document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) $('#share-menu').classList.remove('show'); });
+$$('#share-menu button').forEach(b => b.onclick = async () => {
+  $('#share-menu').classList.remove('show');
+  const c = clips[current]; if (!c) return;
+  const r = await api.post('/api/clip/export', { id: c.id, preset: b.dataset.preset });
+  if (b.dataset.preset !== 'copy') toast(r.ok ? 'Working on it — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
+});
 $('#v-close').onclick = closeViewer;
 $('#viewer').onclick = e => { if (e.target.id === 'viewer') closeViewer(); };
 document.addEventListener('keydown', e => {
-  if (current < 0 || document.activeElement === $('#v-name')) return;
-  if (e.key === 'Escape') closeViewer();
+  if (current < 0 || document.activeElement === $('#v-name') || hk.classList.contains('listening')) return;
+  if (e.key === 'Escape') { if (trim) endTrim(); else closeViewer(); }
   if (e.key === 'ArrowRight' && e.altKey) openViewer(Math.min(clips.length - 1, current + 1));
   if (e.key === 'ArrowLeft' && e.altKey) openViewer(Math.max(0, current - 1));
 });

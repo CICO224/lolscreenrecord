@@ -43,7 +43,10 @@ DEFAULTS = {
     "hotkey": "Alt+F10",
     "output_dir": "",
     "storage_limit_gb": 20,
+    "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
+    "notifications": True,      # Windows notification when a clip is saved
+    "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
 
 CHOICES = {
@@ -55,7 +58,7 @@ CHOICES = {
     "fps": {30, 60},
 }
 RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
-          "storage_limit_gb": (0, 2000), "monitor": (0, 16)}
+          "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365)}
 
 
 class Settings:
@@ -70,6 +73,8 @@ class Settings:
             pass
         if not self.data["output_dir"]:
             self.data["output_dir"] = default_output()
+        # The installer may have set "start at sign-in"; reflect the real state.
+        self.data["launch_at_login"] = get_launch_at_login()
 
     def __getitem__(self, key):
         return self.data[key]
@@ -116,11 +121,26 @@ class Settings:
 
 
 def launcher_command(background: bool) -> str:
+    if getattr(sys, "frozen", False):  # installed LoL Recorder.exe
+        return f'"{sys.executable}"' + (" --background" if background else "")
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
     script = Path(__file__).resolve().parent.parent / "LoL Recorder.pyw"
     cmd = f'"{pyw if pyw.exists() else exe}" "{script}"'
     return cmd + (" --background" if background else "")
+
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def get_launch_at_login() -> bool:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, APP_NAME)
+            return True
+    except OSError:
+        return False
 
 
 def set_launch_at_login(enabled: bool) -> None:

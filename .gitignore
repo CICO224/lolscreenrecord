@@ -1,2 +1,6 @@
 recordings/
 __pycache__/
+.venv-build/
+build/
+dist/
+*.spec

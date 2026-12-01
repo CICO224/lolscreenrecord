@@ -1,9 +1,9 @@
 """Desktop app entry point.
 
-The recorder runs as one lightweight background process (~20 MB). The UI is
-a chromeless Microsoft Edge app window pointed at the local server; closing
-the window frees all UI memory while recording continues. Launching the app
-again just reopens the window.
+One lightweight background process (~20 MB) with a tray icon. The UI is a
+chromeless Microsoft Edge app window pointed at the local server; closing it
+frees all UI memory while the app keeps running in the tray. Launching the
+app again just brings the window back.
 """
 
 from __future__ import annotations
@@ -15,14 +15,24 @@ import logging.handlers
 import os
 import subprocess
 import sys
+import threading
 import urllib.request
 from pathlib import Path
 
 from .engine import Engine
 from .settings import APP_NAME, DATA_DIR, Settings
-from .server import PORT, serve
+from .server import PORT, UI_DIR, serve
+from .winutil import force_foreground, reveal, set_app_id, single_instance_mutex, top_windows
 
 URL = f"http://127.0.0.1:{PORT}/"
+APP_ID = "LoLRecorder.App"
+MUTEX = "LoLRecorderSingleInstance"  # also used by the installer (AppMutex)
+
+
+def app_icon() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).with_name("icon.ico")
+    return Path(__file__).resolve().parent.parent / "assets" / "icon.ico"
 
 
 def find_edge() -> str | None:
@@ -34,15 +44,35 @@ def find_edge() -> str | None:
     return next((str(p) for p in candidates if p.exists()), None)
 
 
-def open_window() -> None:
+def existing_window() -> int | None:
+    for hwnd, cls, title in top_windows("Chrome_WidgetWin_1"):
+        if title == APP_NAME:
+            return hwnd
+    return None
+
+
+def open_window(page: str = "") -> None:
+    """Focus the app window if it's open, otherwise open it."""
+    hwnd = existing_window()
+    if hwnd:
+        if page:
+            try:
+                req = urllib.request.Request(URL + "api/navigate", data=json.dumps({"page": page}).encode(),
+                                             headers={"X-LolRec": "1", "Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=2).close()
+            except OSError:
+                pass
+        force_foreground(hwnd)
+        return
     edge = find_edge()
+    url = URL + (f"#{page}" if page else "")
     if not edge:
         import webbrowser
-        webbrowser.open(URL)
+        webbrowser.open(url)
         return
     profile = DATA_DIR / "window"
     subprocess.Popen([
-        edge, f"--app={URL}", f"--user-data-dir={profile}", "--window-size=1120,760",
+        edge, f"--app={url}", f"--user-data-dir={profile}", "--window-size=1120,760",
         "--no-first-run", "--no-default-browser-check", "--disable-extensions",
         "--disable-sync", "--disable-background-networking", "--disable-component-update",
         "--disable-default-apps", "--disable-features=Translate,msEdgeSidebarV2,msUndersideButton,"
@@ -69,33 +99,54 @@ def setup_logging() -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog=APP_NAME)
     parser.add_argument("--background", action="store_true",
-                        help="start without opening the window (used at login)")
+                        help="start in the tray without opening the window (used at login)")
+    parser.add_argument("--no-tray", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
+    set_app_id(APP_ID)
     if already_running():
         if not args.background:
             open_window()
         return
 
+    _mutex = single_instance_mutex(MUTEX)  # noqa: F841 -- held for the process lifetime
     setup_logging()
     logging.info("starting %s", APP_NAME)
     engine = Engine(Settings())
+    tray = None
 
     def quit_app():
         logging.info("quitting")
         try:
             engine.shutdown()
+            if tray:
+                tray.stop()
         finally:
             os._exit(0)
 
     server = serve(engine, quit_app)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 1.0},
+                     daemon=True, name="http").start()
     engine.start()
     if not args.background:
         open_window()
+
+    if args.no_tray:
+        threading.Event().wait()
+        return
+    from .tray import Tray
+    tray = Tray(UI_DIR, app_icon(), engine, {
+        "open": open_window,
+        "folder": lambda: (engine.settings.output_dir.mkdir(parents=True, exist_ok=True),
+                           reveal(engine.settings.output_dir)),
+        "quit": quit_app,
+    })
+    engine.notify_hook = tray.notify
     try:
-        server.serve_forever(poll_interval=1.0)
+        tray.run()  # message loop on the main thread
     except KeyboardInterrupt:
-        quit_app()
+        pass
+    quit_app()
 
 
 if __name__ == "__main__":

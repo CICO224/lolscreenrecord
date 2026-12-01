@@ -224,6 +224,36 @@ class Library:
             data[file.name] = {"created": time.time(), **meta}
             self._save(data)
 
+    def meta(self, name: str) -> dict:
+        with self._lock:
+            return dict(self._load().get(Path(name).name, {}))
+
+    def set_meta(self, name: str, **changes) -> None:
+        with self._lock:
+            data = self._load()
+            data.setdefault(Path(name).name, {}).update(changes)
+            self._save(data)
+
+    # -- matches ----------------------------------------------------------------
+    def set_game(self, key: str, **info) -> None:
+        with self._lock:
+            data = self._load()
+            data.setdefault("_games", {}).setdefault(key, {}).update(info)
+            self._save(data)
+
+    def games(self) -> list[dict]:
+        """Matches (newest first) with the ids of their clips."""
+        clips = self.items()
+        with self._lock:
+            games = self._load().get("_games", {})
+        out = []
+        for key, info in games.items():
+            ids = [c["id"] for c in clips if c.get("game") == key]
+            if ids:
+                out.append({"key": key, **info, "clips": ids})
+        out.sort(key=lambda g: g.get("started", 0), reverse=True)
+        return out
+
     def items(self) -> list[dict]:
         with self._lock:
             data = self._load()
@@ -244,6 +274,8 @@ class Library:
                     "created": m.get("created", st.st_mtime),
                     "size": st.st_size,
                     "thumb": (self.thumbs / f"{p.stem}.jpg").exists(),
+                    "fav": bool(m.get("fav")),
+                    "game": m.get("game"),
                 })
             out.sort(key=lambda x: x["created"], reverse=True)
             return out
@@ -267,14 +299,36 @@ class Library:
             data.setdefault(Path(name).name, {})["title"] = title.strip()[:120]
             self._save(data)
 
+    def _favorites(self) -> set[str]:
+        with self._lock:
+            return {k for k, v in self._load().items() if isinstance(v, dict) and v.get("fav")}
+
+    def _videos(self) -> list[Path]:
+        return sorted((p for p in self.folder.glob("*.mp4") if not p.name.endswith(".part.mp4")),
+                      key=lambda p: p.stat().st_mtime)
+
     def enforce_limit(self, max_bytes: int) -> None:
-        """Delete the oldest videos until the folder fits in max_bytes."""
+        """Delete the oldest non-favorite videos until the folder fits in max_bytes."""
         if max_bytes <= 0:
             return
-        files = sorted(self.folder.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+        favs = self._favorites()
+        files = self._videos()
         total = sum(p.stat().st_size for p in files)
-        while files and total > max_bytes:
-            victim = files.pop(0)
+        for victim in [p for p in files if p.name not in favs]:
+            if total <= max_bytes:
+                break
             total -= victim.stat().st_size
             log.info("storage limit: deleting %s", victim.name)
             self.delete(victim.name)
+
+    def delete_older_than(self, days: int) -> int:
+        """Delete non-favorite videos older than `days`. Returns how many."""
+        if days <= 0:
+            return 0
+        cutoff = time.time() - days * 86400
+        favs = self._favorites()
+        old = [p for p in self._videos() if p.stat().st_mtime < cutoff and p.name not in favs]
+        for p in old:
+            log.info("auto-cleanup: deleting %s", p.name)
+            self.delete(p.name)
+        return len(old)
