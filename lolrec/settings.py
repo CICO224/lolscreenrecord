@@ -60,6 +60,7 @@ DEFAULTS = {
     "appearance": "auto",       # auto | light | dark
     "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
+    "window_controls": "mac",   # mac (traffic lights, left) | windows (min/max/close, right)
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
@@ -70,6 +71,7 @@ CHOICES = {
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
     "appearance": {"auto", "light", "dark"},
+    "window_controls": {"mac", "windows"},
     "region": {"auto", "na", "euw", "eune", "kr", "jp", "br", "lan", "las", "oce", "tr", "ru", "ph", "sg", "th", "tw", "vn", "me"},
     "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
     "quality": {"low", "standard", "high"},

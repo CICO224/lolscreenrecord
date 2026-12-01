@@ -53,6 +53,8 @@ def make_handler(engine: Engine, on_quit):
                 attrs += f' data-theme="{look["appearance"]}"'
             if look["accent"] != "blue":
                 attrs += f' data-accent="{look["accent"]}"'
+            if look["window_controls"] == "windows":
+                attrs += ' class="winctl"'
             html = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1)
             # version every /ui/ asset URL so windows never show a stale icon after updates
             html = re.sub(r"""(["'(])/ui/([\w.-]+)""", lambda m: f"{m[1]}/ui/{m[2]}?v={__version__}", html)
