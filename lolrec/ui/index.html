@@ -301,8 +301,22 @@ select.pop option { background: var(--card); color: var(--text); }
 
 /* native frameless window (CLIPCO.exe): macOS traffic lights + resize edges */
 .traffic { display: none; gap: 8px; align-items: center; height: 28px; padding: 0 8px; margin: -6px 0 8px; }
-html.native .traffic { display: flex; }
-html.native aside { padding-top: 14px; }
+html.native:not(.winctl) .traffic { display: flex; }
+html.native:not(.winctl) aside { padding-top: 14px; }
+/* Windows-style caption buttons (Settings → Window buttons → Windows) */
+.caption { display: none; position: fixed; top: 0; right: 0; z-index: 70; }
+html.native.winctl .caption { display: flex; }
+.caption button { width: 46px; height: 32px; border: 0; background: transparent; color: var(--text); display: grid; place-items: center; }
+.caption button svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; shape-rendering: crispEdges; }
+.caption button:hover { background: var(--fill); }
+.caption button:active { background: var(--fill-2); }
+.caption button.close:hover { background: #c42b1c; color: #fff; }
+.caption button.close:active { background: #c42b1ccc; color: #fff; }
+html.inactive .caption button { color: var(--text-3); }
+.caption .restore-ico { display: none; } html.zoomed .caption .restore-ico { display: block; } html.zoomed .caption .max-ico { display: none; }
+html.native.winctl aside { padding-top: 18px; }
+html.native.winctl .title-row { padding-top: 38px; padding-right: 160px; }
+@media (max-width: 860px) { html.native.winctl .title-row { padding-right: 150px; } }
 .tl { width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; position: relative; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18); display: grid; place-items: center; }
 .tl.close { background: #ff5f57; } .tl.min { background: #febc2e; } .tl.zoom { background: #28c840; }
 .tl svg { width: 8px; height: 8px; opacity: 0; stroke: rgba(0,0,0,.55); stroke-width: 1.6; fill: none; stroke-linecap: round; }
@@ -563,6 +577,11 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5"/></symbol>
 </svg>
 
+<div class="caption">
+  <button data-win="minimize" title="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5.5h10"/></svg></button>
+  <button data-win="zoom" title="Maximize"><svg class="max-ico" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg><svg class="restore-ico" viewBox="0 0 10 10"><rect x=".5" y="2.5" width="7" height="7"/><path d="M2.5 2.5V.5h7v7h-2"/></svg></button>
+  <button data-win="close" class="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+</div>
 <aside>
   <div class="traffic drag">
     <button class="tl close" title="Close" data-win="close"><svg viewBox="0 0 8 8"><path d="M1.5 1.5l5 5M6.5 1.5l-5 5"/></svg></button>
@@ -682,6 +701,8 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
     <div class="list">
       <div class="item"><div class="label">Appearance</div>
         <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+      <div class="item"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
+        <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
       <div class="item"><div class="label">Accent color</div>
         <div class="swatches" id="accents">
           <button data-accent="blue" style="--c:#007aff" title="Blue"></button>
@@ -711,7 +732,7 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
       <div class="item"><div class="label">Teamfights<small>The whole fight in one clip, including aces</small></div><label class="switch"><input type="checkbox" data-k="clip_fights"><i></i></label></div>
       <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="clip_objectives"><i></i></label></div>
       <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="clip_escapes"><i></i></label></div>
-      <div class="item"><div class="label">Highlight reel<small>After each game, the best plays stitched into one video</small></div><label class="switch"><input type="checkbox" data-k="highlight_reel"><i></i></label></div>
+      <div class="item" id="row-reel"><div class="label">Highlight reel<small>After each game, the best clips stitched into one video</small></div><label class="switch"><input type="checkbox" data-k="highlight_reel"><i></i></label></div>
     </div>
     <p class="foot" id="sens-foot"></p>
 
@@ -852,7 +873,7 @@ const dates = c => c.match_started
   ? `Match ${when(c.match_started)} · Clipped ${sameDay(c.match_started, c.created) ? timeOf(new Date(c.created * 1000)) : when(c.created)}`
   : `Clipped ${when(c.created)}`;
 const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
-const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip',
   fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel' };
 const HOT = 9; // score that earns the orange "hot" badge
@@ -940,7 +961,8 @@ function render(s) {
 setInterval(tick, 1000);
 $('main').addEventListener('scroll', e => e.target.classList.toggle('scrolled', e.target.scrollTop > 4), { passive: true });
 { const q = new URLSearchParams(location.search);
-  if (q.get('theme') || q.get('accent')) { previewLook = { theme: q.get('theme'), accent: q.get('accent') }; applyLook(); } }
+  if (q.get('theme') || q.get('accent')) { previewLook = { theme: q.get('theme'), accent: q.get('accent') }; applyLook(); }
+  if (q.get('chrome')) { document.documentElement.classList.add('native'); applyControls(q.get('chrome')); } } // screenshots
 if (['library', 'matches', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
 if (location.hash.startsWith('#editor/')) {  // deep link: #editor/<match key>
   const key = decodeURIComponent(location.hash.slice(8));
@@ -1605,6 +1627,9 @@ async function loadSettings() { const r = await api.get('/api/settings'); S = r.
 async function set(k, v) {
   const r = await api.post('/api/settings', { [k]: v }); S = r.settings; O = r.options; renderSettings();
 }
+function applyControls(style) {
+  document.documentElement.classList.toggle('winctl', style === 'windows');
+}
 function applyLook(appearance, accent) {
   if (previewLook) ({ theme: appearance, accent } = { theme: previewLook.theme || appearance, accent: previewLook.accent || accent });
   const el = document.documentElement;
@@ -1614,6 +1639,8 @@ function applyLook(appearance, accent) {
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
+  $('#row-reel').style.display = S.mode === 'clips' ? '' : 'none'; // the editor makes reels by hand
+  if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
   $$('input[type=checkbox][data-k]').forEach(i => i.checked = !!S[i.dataset.k]);
   $$('.seg[data-k]').forEach(g => $$('button', g).forEach(b => b.classList.toggle('on', String(S[g.dataset.k]) === b.dataset.v)));

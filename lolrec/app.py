@@ -146,6 +146,10 @@ def main(argv: list[str] | None = None) -> None:
     def quit_app():
         logging.info("quitting")
         try:
+            hwnd = existing_window()  # the window runs in its own process: close it too
+            if hwnd:
+                import ctypes
+                ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
             engine.shutdown()
             if tray:
                 tray.stop()
