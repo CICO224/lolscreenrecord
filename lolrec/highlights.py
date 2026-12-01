@@ -238,6 +238,12 @@ class Collector:
             self._recent.append(m)
             while self._recent and m.at - self._recent[0].at > 15:
                 self._recent.popleft()
+            if self._win and self._separate(m):
+                w, self._win = self._win, None  # a new, unrelated play: its own clip
+                if self._timer:
+                    self._timer.cancel()
+                    self._timer = None
+                threading.Thread(target=self._finish, args=(w,), daemon=True).start()
             if not self._win:
                 if not m.involved:
                     return
@@ -247,6 +253,20 @@ class Collector:
                         self._absorb(c)
             self._absorb(m)
             self._arm()
+
+    SAME_PLAY = 4.0  # seconds: closer than this is always one play
+
+    def _separate(self, m: Moment) -> bool:
+        """True if `m` is a different play from the open window, e.g. you get a
+        kill and die 10 s later. Context (aces, other kills) and anything inside
+        an ongoing teamfight still joins the window."""
+        w = self._win
+        if not m.involved or not m.tags or m.at - w["last"] <= self.SAME_PLAY:
+            return False
+        if self.fights and sum(1 for x in w["moments"] if x.champ_kill) >= 3:
+            return False
+        kinds = {t[2] for x in w["moments"] if x.involved for t in x.tags}
+        return bool(kinds) and m.tags[0][2] not in kinds
 
     def _absorb(self, m: Moment) -> None:
         w = self._win

@@ -85,22 +85,53 @@ class DataDragon:
                     pass
         return self._runes
 
-    def splash(self, champion: str) -> Path | None:
-        """Local JPG of a champion's default splash art (for title cards)."""
-        if not self.version():
+    def _skins(self, ver: str, cid: str) -> dict[int, str]:
+        """Skin number -> name, chromas included ("K/DA Ahri (Ruby)")."""
+        path = self.cache / ver / "champion" / f"{cid}.json"
+        raw = path.read_bytes() if path.exists() else self._fetch(f"{CDN}/cdn/{ver}/data/en_US/champion/{cid}.json")
+        if not raw:
+            return {}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        try:
+            return {int(s["num"]): str(s["name"]) for s in json.loads(raw)["data"][cid]["skins"]}
+        except (ValueError, KeyError, TypeError):
+            return {}
+
+    def _base_skin(self, ver: str, cid: str, skin: int) -> int:
+        """A chroma has no splash art of its own: map it to the skin it recolors."""
+        skins = self._skins(ver, cid)
+        m = re.fullmatch(r"(.+) \([^)]*\)", skins.get(skin, ""))
+        if m:
+            base = next((n for n, name in skins.items() if name == m[1]), None)
+            if base is not None:
+                return base
+        return skin
+
+    def splash(self, champion: str, skin: int | None = 0) -> Path | None:
+        """Local JPG of a champion's splash art for a skin (for title cards).
+        Chromas and unknown skins fall back to their base skin, then the default."""
+        ver = self.version()
+        if not ver:
             return None
         cid = self.champion_id(champion or "")
         if not cid or not re.fullmatch(r"[A-Za-z0-9]+", cid):
             return None
-        path = self.cache / "splash" / f"{cid}_0.jpg"
-        if path.exists():
-            return path
-        data = self._fetch(f"{CDN}/cdn/img/champion/splash/{cid}_0.jpg", timeout=15)
-        if not data or not data.startswith(b"\xff\xd8"):
-            return None
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        return path
+        try:
+            skin = max(0, int(skin or 0))
+        except (TypeError, ValueError):
+            skin = 0
+        tries = [self._base_skin(ver, cid, skin), 0] if skin else [0]
+        for num in dict.fromkeys(tries):
+            path = self.cache / "splash" / f"{cid}_{num}.jpg"
+            if path.exists():
+                return path
+            data = self._fetch(f"{CDN}/cdn/img/champion/splash/{cid}_{num}.jpg", timeout=15)
+            if data and data.startswith(b"\xff\xd8"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                return path
+        return None
 
     def icon(self, kind: str, key: str) -> Path | None:
         """Local PNG for kind 'champion' (id or name), 'item' (id), 'spell'

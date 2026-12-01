@@ -498,7 +498,7 @@ class Engine:
                     self.game_key, kills=sc.get("kills", 0), deaths=sc.get("deaths", 0),
                     assists=sc.get("assists", 0), cs=sc.get("creepScore", 0),
                     wards=round(sc.get("wardScore", 0) or 0), level=p.get("level"),
-                    champion=p.get("championName"), items=items,
+                    champion=p.get("championName"), items=items, skin_id=p.get("skinID"),
                     champion_id=raw.rsplit("_", 1)[-1] if raw.startswith("game_character") else None)
                 # warm the icon cache so the Matches page shows them instantly (and offline)
                 keys = [("champion", p.get("championName") or "")] + [("item", str(i["id"])) for i in items]
@@ -605,7 +605,7 @@ class Engine:
         meta = self.library.meta(path.name)
         match = next((g for g in self.library.games_all() if g.get("key") == meta.get("game")), {})
         dur = meta.get("duration") or probe_duration(self.ffmpeg, path) or 30
-        info = {k: match[k] for k in ("champion", "champion_id", "result", "kills", "deaths", "assists",
+        info = {k: match[k] for k in ("champion", "champion_id", "skin_id", "result", "kills", "deaths", "assists",
                                       "started", "mode") if k in match}
         info.setdefault("champion", meta.get("champion"))
         info.setdefault("started", meta.get("created", time.time()))
@@ -649,7 +649,7 @@ class Engine:
         art = None
         if champ:
             try:
-                art = self.ddragon.splash(champ)
+                art = self.ddragon.splash(champ, game.get("skin_id"))
             except Exception:  # the card still works without art
                 log.exception("splash art")
         return {"name": champ or "Highlights",
