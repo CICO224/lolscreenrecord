@@ -57,6 +57,8 @@ DEFAULTS = {
     "storage_limit_gb": 20,
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
+    "appearance": "auto",       # auto | light | dark
+    "accent": "blue",
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
@@ -66,6 +68,8 @@ CHOICES = {
     "sensitivity": {"best", "balanced", "everything"},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
+    "appearance": {"auto", "light", "dark"},
+    "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
     "quality": {"low", "standard", "high"},
     "fps": {30, 60},
 }
