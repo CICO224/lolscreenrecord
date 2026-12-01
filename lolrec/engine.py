@@ -28,6 +28,8 @@ from .winutil import copy_file_to_clipboard, copy_text_to_clipboard, play_sound
 SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
 
 log = logging.getLogger(__name__)
+MUSIC_DIR = Path(__file__).resolve().parent / "music"  # CLIPCO's own tracks
+MUSIC_TYPES = {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac"}
 OBJ_KEYS = ("kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors")
 RING_SECONDS = 180  # replay buffer length; bounds the longest auto clip
 REEL_MAX_CLIPS = 8
@@ -654,7 +656,66 @@ class Engine:
                 "result": {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights" if champ else ""),
                 "sub": "  ·  ".join(bits) or "CLIPCO", "art": art}
 
-    def export_highlights(self, game_key: str, ranges: list, intro: bool) -> bool:
+    # -- music for highlight videos ----------------------------------------------
+    BUILTIN_MUSIC = {"rise": "Rise · upbeat", "glide": "Glide · chill", "clutch": "Clutch · heavy"}
+
+    @staticmethod
+    def _music_dir() -> Path:
+        return DATA_DIR / "music"
+
+    def music(self) -> list[dict]:
+        """Tracks to put under highlight videos: CLIPCO's own, then the user's."""
+        out = [{"id": k, "name": v, "builtin": True} for k, v in self.BUILTIN_MUSIC.items()
+               if (MUSIC_DIR / f"{k}.m4a").exists()]
+        folder = self._music_dir()
+        if folder.exists():
+            for p in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
+                if p.suffix.lower() in MUSIC_TYPES:
+                    out.append({"id": "user:" + p.name, "name": p.stem, "builtin": False})
+        return out
+
+    def music_path(self, music_id: str) -> Path | None:
+        if music_id in self.BUILTIN_MUSIC:
+            p = MUSIC_DIR / f"{music_id}.m4a"
+        elif music_id.startswith("user:"):
+            p = self._music_dir() / Path(music_id[5:]).name
+        else:
+            return None
+        return p if p.exists() else None
+
+    def add_music(self, src: str) -> str | None:
+        """Copy a song the user picked into CLIPCO's music folder."""
+        p = Path(src)
+        if not p.is_file() or p.suffix.lower() not in MUSIC_TYPES or p.stat().st_size > 200_000_000:
+            return None
+        folder = self._music_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = folder / _safe(p.name)
+        if p.resolve() != dest.resolve():
+            shutil.copy2(p, dest)
+        return "user:" + dest.name
+
+    def remove_music(self, music_id: str) -> bool:
+        if not music_id.startswith("user:"):
+            return False
+        p = self.music_path(music_id)
+        if p:
+            p.unlink(missing_ok=True)
+        return bool(p)
+
+    def _music_opts(self, music: dict | None) -> dict | None:
+        if not isinstance(music, dict):
+            return None
+        path = self.music_path(str(music.get("id", "")))
+        if not path:
+            return None
+        try:
+            return {"path": path, "volume": float(music.get("volume", 0.6)), "game": float(music.get("game", 1.0))}
+        except (TypeError, ValueError):
+            return None
+
+    def export_highlights(self, game_key: str, ranges: list, intro: bool, title: str = "",
+                          music: dict | None = None) -> bool:
         """Cut the picked moments (seconds into the full-game video) into one video."""
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
         video = self.library.path(game["video"]) if game and game.get("video") else None
@@ -675,13 +736,14 @@ class Engine:
             champ = game.get("champion")
             card = self._title_card(game) if intro else None
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
-            out = self.settings.output_dir / _safe(f"{stamp} Highlights{' - ' + champ if champ else ''}.mp4")
-            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card):
+            name = title.strip()[:100]
+            out = self.settings.output_dir / _safe(f"{stamp} {name or 'Highlights'}{' - ' + champ if champ else ''}.mp4")
+            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card, self._music_opts(music)):
                 raise RuntimeError("export failed")
             dur = probe_duration(self.ffmpeg, out)
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                            min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
-            self.library.add(out, title=f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
+            self.library.add(out, title=name or f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
                              kind="reel", champion=champ, duration=dur, game=game_key)
             self._notify("Your highlight video is ready", page="library")
 
@@ -1020,11 +1082,22 @@ class Engine:
         if not info or self.in_game:
             return False
 
-        def work():
-            updater.download_and_launch(info, DATA_DIR / "update")
-            quit_fn()  # the installer waits for CLIPCO to close, then restarts it
+        label = f"Downloading CLIPCO {info['version']}…"
 
-        self._job(f"Downloading CLIPCO {info['version']}…", work)
+        def run():
+            try:
+                with self._task(label):
+                    updater.download_and_launch(info, DATA_DIR / "update")
+            except Exception:  # noqa: BLE001
+                log.exception("update failed")
+                self._notify("The update couldn't be downloaded. Try again, or get it from GitHub.", error=True)
+                return
+            # Quit only after this task has ended: quitting waits for running tasks,
+            # so quitting from inside it would wait on itself. The installer waits for
+            # CLIPCO to close, then installs and starts it again.
+            quit_fn()
+
+        threading.Thread(target=run, daemon=True, name="update").start()
         return True
 
     # -- settings / state for the UI -------------------------------------------

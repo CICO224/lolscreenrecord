@@ -18,7 +18,7 @@ from . import __version__, updater
 import re
 from .riot import opgg_url
 from .settings import APP_NAME
-from .winutil import pick_folder, reveal
+from .winutil import pick_file, pick_folder, reveal
 
 log = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -145,6 +145,8 @@ def make_handler(engine: Engine, on_quit):
                 return self._json(engine.state())
             if path == "/api/folders":
                 return self._json(engine.library.folders())
+            if path == "/api/music":
+                return self._json(engine.music())
             if path == "/api/clips":
                 return self._json(engine.library.items())
             if path == "/api/games":
@@ -155,6 +157,9 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"settings": engine.settings.data, "options": engine.options()})
             if path.startswith("/media/"):
                 p = engine.library.path(path[7:])
+                return self._file(p) if p else self._json({"error": "not found"}, 404)
+            if path.startswith("/music/"):  # preview a highlight-video track
+                p = engine.music_path(path[7:])
                 return self._file(p) if p else self._json({"error": "not found"}, 404)
             if path.startswith("/thumb/"):
                 p = engine.library.thumbs / Path(path[7:]).name
@@ -210,8 +215,16 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"ok": engine.update_moments(str(body.get("game", "")), moments)})
             if path == "/api/highlights":
                 ranges = body.get("ranges") if isinstance(body.get("ranges"), list) else []
-                return self._json({"ok": engine.export_highlights(str(body.get("game", "")), ranges,
-                                                                  bool(body.get("intro")))})
+                return self._json({"ok": engine.export_highlights(
+                    str(body.get("game", "")), ranges, bool(body.get("intro")), str(body.get("title") or ""),
+                    body.get("music") if isinstance(body.get("music"), dict) else None)})
+            if path == "/api/music/add":
+                chosen = pick_file("Choose a song for your highlight videos",
+                                   [("Music", "*.mp3;*.m4a;*.aac;*.wav;*.ogg;*.opus;*.flac")], owner_title=APP_NAME)
+                added = engine.add_music(chosen) if chosen else None
+                return self._json({"ok": bool(added), "id": added, "cancelled": not chosen, "music": engine.music()})
+            if path == "/api/music/remove":
+                return self._json({"ok": engine.remove_music(str(body.get("id", ""))), "music": engine.music()})
             if path == "/api/open-profile":
                 # the URL is built here (op.gg only); the page can't open arbitrary links
                 url = opgg_url(str(body.get("region") or engine.region()), str(body.get("name", "")),

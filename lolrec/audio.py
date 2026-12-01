@@ -282,6 +282,8 @@ class LoopbackStream:
         _com(client, 10)()  # Start
         start = time.perf_counter()
         written = 0
+        last_data = start
+        IDLE = 0.25  # pad with silence only once nothing has arrived for this long
         packet, data, flags_out = c_uint32(), c_void_p(), wintypes.DWORD()
         try:
             while not self._stop.is_set():
@@ -302,9 +304,15 @@ class LoopbackStream:
                     rel_buf(n)
                     written += n
                     get_next(byref(packet))
-                # Nothing playing -> no packets; pad with silence to keep sync.
-                expected = int((time.perf_counter() - start) * self.sample_rate)
-                if expected - written > self.sample_rate // 20:
+                now = time.perf_counter()
+                if chunks:
+                    last_data = now
+                # Nothing playing -> no packets; pad with silence to keep sync. Only when the
+                # stream has really gone quiet: packets that are merely late (a busy CPU, a
+                # Python pause) still arrive, and padding before them would cut gaps into the
+                # sound and slowly push it out of sync with the video.
+                expected = int((now - start) * self.sample_rate)
+                if now - last_data > IDLE and expected - written > self.sample_rate // 20:
                     gap = expected - written
                     chunks.append(bytes(gap * block))
                     written += gap

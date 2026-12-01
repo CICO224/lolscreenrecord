@@ -88,8 +88,10 @@ var
 begin
   { During an automatic update CLIPCO closes itself; give it time to finish
     saving clips instead of asking the user to close it. }
+  { Up to ~12 minutes: CLIPCO 1.9 and older could take 10 minutes to close
+    after downloading an update. }
   if IsUpdate then
-    for i := 1 to 240 do
+    for i := 1 to 1440 do
     begin
       if not CheckForMutexes('ClipcoSingleInstance') then Break;
       Sleep(500);

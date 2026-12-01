@@ -144,7 +144,7 @@ def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list
 
 
 def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
-               intro: dict | tuple | None = None) -> bool:
+               intro: dict | tuple | None = None, music: dict | None = None) -> bool:
     """Join clips (in the given order) into one video, optionally starting with
     a 2.5 s title card. Re-encoded so clips of different sizes join cleanly.
     Each item is a Path, or (path, start, duration) to cut a range out of a long
@@ -192,8 +192,25 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
         labels.append(f"[v{n}][a{n}]")
         n += 1
 
-    graph = ";".join(chains) + ";" + "".join(labels) + f"concat=n={n}:v=1:a=1[v][a]"
+    graph = ";".join(chains) + ";" + "".join(labels) + f"concat=n={n}:v=1:a=1[v][mix]"
+    total = (CARD_SECONDS if intro else 0) + sum(
+        length if length is not None else info_of(clip)["duration"] for clip, _, length in clips)
+    if music and Path(music["path"]).exists():
+        # the track loops under the whole video, fades in and out, with the game sound under it
+        m_idx = args.count("-i")
+        args += ["-stream_loop", "-1", "-i", str(music["path"])]
+        mv = max(0.0, min(1.5, float(music.get("volume", 0.6))))
+        gv = max(0.0, min(1.5, float(music.get("game", 1.0))))
+        graph += (f";[{m_idx}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total:.3f},asetpts=N/SR/TB,"
+                  f"afade=t=in:d=1,afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,volume={mv:.2f}[mus];"
+                  f"[mix]volume={gv:.2f}[game];[game][mus]amix=inputs=2:duration=first:normalize=0[mixed]")
+        last = "mixed"
+    else:
+        last = "mix"
+    # Even out the loudness: League is often recorded quietly, and a quiet track
+    # turned up by the viewer sounds harsh. Normalize to a steady streaming level.
+    graph += f";[{last}]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]"
     (work / "reel_graph.txt").write_text(graph, encoding="utf-8")
     return _run([*args, "-/filter_complex", str(work / "reel_graph.txt"),
-                 "-map", "[v]", "-map", "[a]", *cfg.video_encode(), "-c:a", "aac", "-b:a", "160k",
+                 "-map", "[v]", "-map", "[a]", *cfg.video_encode(), "-c:a", "aac", "-b:a", "192k",
                  "-movflags", "+faststart", str(out)], out)
