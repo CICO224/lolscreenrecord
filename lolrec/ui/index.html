@@ -368,36 +368,62 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .last .txt small { display: block; color: var(--text-2); font-size: 12px; }
 
 /* editor */
-.ed-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
-.ed-main { padding: 0; overflow: hidden; }
-.ed-main video { display: block; width: 100%; aspect-ratio: 16/9; background: #000; }
-.edtl { position: relative; height: 46px; margin: 12px 14px 4px; border-radius: 8px; background: var(--fill); cursor: pointer; touch-action: none; }
-.edtl .rng { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 4px; pointer-events: none; }
-.edtl .mk { position: absolute; bottom: 4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--c, var(--graphite)); }
-.edtl .mk:hover, .edtl .mk.on { width: 6px; margin-left: -3px; box-shadow: 0 0 0 2px var(--card); }
-.edtl .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); border-radius: 1px; pointer-events: none; }
-.ed-tools { display: flex; align-items: center; gap: 8px; padding: 6px 14px 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
-.ed-tools .time { font-variant-numeric: tabular-nums; min-width: 92px; }
-.ed-side { max-height: calc(100vh - 150px); display: flex; flex-direction: column; overflow: hidden; }
-.ed-side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; border-bottom: .5px solid var(--hairline); }
-.ed-side-head b { flex: 1; }
-.ed-side-head button { border: 0; background: none; color: var(--accent); font-size: 12px; padding: 2px 4px; }
-#ed-list { overflow-y: auto; padding: 6px; }
-.mo { display: grid; grid-template-columns: 18px 72px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px; border-radius: 8px; }
-.mo:hover { background: var(--fill); } .mo.on { background: var(--accent-soft); }
-.mo input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
-.mo .t { aspect-ratio: 16/9; border-radius: 5px; background: var(--thumb) center/cover; position: relative; cursor: pointer; }
-.mo .t span { position: absolute; left: 4px; bottom: 3px; font-size: 9.5px; font-weight: 700; color: #fff; padding: 0 5px; border-radius: 4px; background: var(--c, var(--graphite)); }
-.mo .n { min-width: 0; }
-.mo .n b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mo .n small { display: block; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.mo .acts { display: flex; gap: 2px; margin-top: 3px; }
-.mo .acts button { border: 0; background: var(--fill); border-radius: 5px; font-size: 10.5px; padding: 1px 6px; color: var(--text-2); }
-.mo .acts button:hover { color: var(--accent); }
-.ed-empty { padding: 24px 12px; text-align: center; color: var(--text-2); font-size: 12px; }
+.ed-wrap { display: grid; gap: 12px; }
+.ed-stage { padding: 0; overflow: hidden; }
+.ed-stage video { display: block; width: 100%; max-height: calc(100vh - 430px); min-height: 220px; aspect-ratio: 16/9; background: #000; }
+.ed-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: .5px solid var(--hairline); flex-wrap: wrap; }
+.ed-bar .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); min-width: 104px; }
+.ed-bar .icon-btn svg { width: 15px; height: 15px; }
+.ed-bar .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { border: 0; border-radius: 980px; padding: 3px 10px; font-size: 12px; font-weight: 500; background: var(--fill); color: var(--text); display: inline-flex; gap: 6px; align-items: center; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--graphite)); }
+.chip.on { background: var(--accent); color: var(--on-accent); }
+.chip.on i { background: currentColor; }
+.chip small { opacity: .7; font-variant-numeric: tabular-nums; }
+.ed-tl { padding: 10px 12px 12px; }
+.ed-tl .scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; }
+.ed-tl .inner { position: relative; min-width: 100%; }
+.ruler { position: relative; height: 22px; cursor: ew-resize; border-bottom: .5px solid var(--hairline); }
+.ruler span { position: absolute; top: 4px; font-size: 10.5px; color: var(--text-3); transform: translateX(-50%); font-variant-numeric: tabular-nums; pointer-events: none; }
+.ruler b { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--hairline); }
+.edtrack { position: relative; height: 58px; margin-top: 8px; border-radius: 8px; background: var(--fill); cursor: text; }
+.edtrack.lanes { height: 96px; }
+.blk { position: absolute; top: 6px; height: 40px; border-radius: 6px; padding: 4px 8px 4px 22px; overflow: hidden;
+  background: color-mix(in srgb, var(--c) 18%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent);
+  font-size: 11.5px; line-height: 1.25; color: var(--text); cursor: pointer; min-width: 8px; transition: box-shadow .12s; }
+.blk.lane1 { top: 50px; }
+.blk.picked { background: var(--c); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.blk.cur { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); z-index: 2; }
+.blk b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk small { display: block; opacity: .8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.blk .tick { position: absolute; left: 5px; top: 5px; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .75; }
+.blk.picked .tick { background: #fff; opacity: 1; box-shadow: none; }
+.blk.picked .tick::after { content: ""; position: absolute; left: 4px; top: 2px; width: 3px; height: 6px; border: solid var(--c); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.blk .eh { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.blk .eh.l { left: 0; } .blk .eh.r { right: 0; }
+.blk.cur .eh { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.phead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none; z-index: 3; }
+.phead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 7px solid var(--red); }
+.ed-insp { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 54px; flex-wrap: wrap; }
+.ed-insp .k { width: 10px; height: 34px; border-radius: 3px; background: var(--c, var(--graphite)); }
+.ed-insp .t { flex: 1; min-width: 180px; }
+.ed-insp .t b { font-size: 14px; } .ed-insp .t small { display: block; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ed-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
+.ed-foot .sum { flex: 1; color: var(--text-2); font-size: 12px; }
+.ed-foot .sum b { color: var(--text); }
+.ed-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.ed-game { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 0; text-align: left; width: 100%; }
+.ed-game:hover:not(:disabled) { box-shadow: var(--shadow-lift); }
+.ed-game:disabled { opacity: .55; }
+.ed-game .champ { width: 48px; height: 48px; border-radius: 12px; }
+.ed-game .txt { flex: 1; min-width: 0; }
+.ed-game .txt b { display: block; }
+.ed-game .txt small { display: block; color: var(--text-2); font-size: 12px; }
+.ed-hint { color: var(--text-3); font-size: 11.5px; }
+.keep { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-top: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.keep .txt { flex: 1; } .keep .txt small { display: block; color: var(--text-2); font-size: 12px; }
 .plink { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plink:hover { color: var(--accent); text-decoration: underline; }
-@media (max-width: 1000px) { .ed-grid { grid-template-columns: 1fr; } .ed-side { max-height: none; } }
 
 /* op.gg-style match rows */
 .mrow { display: grid; grid-template-columns: 5px 112px 200px 128px 112px minmax(0, 1fr) 34px; align-items: center;
@@ -595,6 +621,7 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
     <span class="nav-h">Library</span>
     <button data-page="library"><svg class="i"><use href="#i-film"/></svg><span>Clips</span></button>
     <button data-page="matches"><svg class="i"><use href="#i-trophy"/></svg><span>Matches</span></button>
+    <button data-page="editor"><svg class="i"><use href="#i-cut"/></svg><span>Editor</span></button>
     <span class="nav-h" style="padding-top:18px"></span>
     <button data-page="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
   </nav>
@@ -624,6 +651,7 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
       <div class="card tile"><small>Replay buffer</small><b id="t-buf">—</b></div>
       <div class="card tile"><small>Encoder</small><b id="t-enc" style="font-size:16px">—</b></div>
     </div>
+    <div class="card keep" id="keep-card" style="display:none"></div>
     <div class="card last" id="last-match" style="display:none"></div>
     <div class="cols">
       <div>
@@ -668,29 +696,39 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
   <!-- EDITOR -->
   <section id="editor">
     <div class="title-row">
-      <button class="btn" id="ed-back">‹ Matches</button>
+      <button class="btn" id="ed-back" style="display:none">‹ All games</button>
       <h1 id="ed-title">Editor</h1>
       <span class="spacer"></span>
-      <label style="display:flex;align-items:center;gap:8px;color:var(--text-2)"><span class="switch"><input type="checkbox" id="ed-intro" checked><i></i></span>Title card</label>
-      <button class="btn primary" id="ed-export">Export highlight video</button>
+      <span class="ed-hint" id="ed-keys">Space play · ←/→ 5 s · P pick · N/B next/previous moment</span>
     </div>
-    <div class="ed-grid">
-      <div class="card ed-main">
-        <video id="ed-video" controls preload="metadata"></video>
-        <div class="edtl" id="tl"><div class="head" id="tl-head"></div></div>
-        <div class="ed-tools">
+    <div id="ed-pick"></div>
+    <div class="ed-wrap" id="ed-main" style="display:none">
+      <div class="card ed-stage">
+        <video id="ed-video" preload="metadata"></video>
+        <div class="ed-bar">
+          <button class="icon-btn" id="ed-play" title="Play/Pause (Space)"><svg class="i"><use href="#i-play"/></svg></button>
           <span class="time" id="ed-time">0:00 / 0:00</span>
-          <button class="btn" id="ed-prev">‹ Previous</button><button class="btn" id="ed-next">Next ›</button>
+          <div class="chips" id="ed-filters"></div>
           <span class="spacer"></span>
-          <button class="btn" id="ed-add">Add moment here</button>
+          <button class="icon-btn" id="ed-zout" title="Zoom out">−</button>
+          <button class="icon-btn" id="ed-zin" title="Zoom in">+</button>
+        </div>
+        <div class="ed-tl">
+          <div class="scroll" id="ed-scroll"><div class="inner" id="ed-inner">
+            <div class="ruler" id="ed-ruler"></div>
+            <div class="edtrack" id="ed-track"></div>
+            <div class="phead" id="ed-phead"></div>
+          </div></div>
         </div>
       </div>
-      <div class="card ed-side">
-        <div class="ed-side-head"><b id="ed-count">Key moments</b><button id="ed-all">Pick all</button><button id="ed-none">None</button></div>
-        <div id="ed-list"></div>
+      <div class="card ed-insp" id="ed-insp"></div>
+      <div class="card ed-foot">
+        <div class="sum" id="ed-sum"></div>
+        <button class="btn" id="ed-add" title="Add a moment at the playhead">＋ Moment here</button>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--text-2)"><span class="switch"><input type="checkbox" id="ed-intro" checked><i></i></span>Title card</label>
+        <button class="btn primary" id="ed-export">Export highlight video</button>
       </div>
     </div>
-    <p class="foot" id="ed-foot">Pick the moments you want and press Export. Not picking anything? Your full game is already saved in Clips.</p>
   </section>
 
   <!-- SETTINGS -->
@@ -719,6 +757,8 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
     <h2>Capture</h2>
     <div class="list">
       <div class="item"><div class="label">Record games automatically<small>Starts when a match loads, stops when it ends</small></div><label class="switch"><input type="checkbox" data-k="enabled"><i></i></label></div>
+      <div class="item"><div class="label">After each game<small>Ask lets you decide whether a game's recording is worth keeping</small></div>
+        <div class="seg" data-k="keep_games"><button data-v="auto">Keep automatically</button><button data-v="ask">Ask me</button></div></div>
       <div class="item"><div class="label">Mode</div>
         <div class="seg" data-k="mode"><button data-v="editor">Full game + editor</button><button data-v="clips">Clips only</button></div></div>
     </div>
@@ -772,7 +812,8 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
     <div class="list">
       <div class="item"><div class="label">Save location</div><span class="value" id="out-dir"></span><button class="btn" id="pick-folder">Change…</button></div>
       <div class="item"><div class="label">Storage limit<small>Oldest videos are removed when full</small></div>
-        <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="0">No limit</option></select></div>
+        <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="500">500 GB</option><option value="0">No limit</option><option value="custom">Custom…</option></select>
+        <span id="custom-gb" style="display:none;align-items:center;gap:6px"><input id="custom-gb-in" type="number" min="1" max="2000" step="1" class="keycap" style="min-width:0;width:84px;text-align:right"> GB</span></div>
       <div class="item"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
     </div>
@@ -789,10 +830,15 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
     </div>
     <p class="foot">Cleanup never touches clips you've starred as favorites.</p>
 
-    <h2>Updates</h2>
+    <h2>About</h2>
     <div class="list">
-      <div class="item"><div class="label">CLIPCO <span id="app-version"></span><small id="update-status">Checks for updates automatically</small></div><button class="btn" id="update-check">Check for updates</button></div>
+      <div class="item"><img src="/ui/icon.svg" alt="" style="width:44px;height:44px"><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
+        <small>Records your League of Legends games and finds the best moments for you. Free and open source.</small><small id="update-status">Checks for updates automatically</small></div>
+        <button class="btn" id="update-check">Check for updates</button></div>
+      <div class="item"><div class="label">Links</div>
+        <button class="btn" data-link="repo">GitHub</button><button class="btn" data-link="releases">Release notes</button><button class="btn" data-link="issues">Report a problem</button><button class="btn" data-link="license">License</button></div>
     </div>
+    <p class="foot">MIT License. Bundles FFmpeg (GPL v3). CLIPCO isn't endorsed by Riot Games.</p>
 
     <h2>Profiles</h2>
     <div class="list">
@@ -884,13 +930,14 @@ const matches = (c, f) => f === 'all' || c.kind === f
 
 /* ---------- navigation ---------- */
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));
-function go(page) {
+function go(page, keepEditor) {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
   $('main').scrollTop = 0; $('main').classList.remove('scrolled');
   if (page !== 'editor' && $('#ed-video')) $('#ed-video').pause();
   if (page === 'library') loadClips();
   if (page === 'matches') loadMatches();
+  if (page === 'editor' && !keepEditor && !ED) showEditorHome();
   if (page === 'settings') { loadSettings(); loadStorage(); checkUpdates(false); }
 }
 
@@ -963,11 +1010,13 @@ $('main').addEventListener('scroll', e => e.target.classList.toggle('scrolled', 
 { const q = new URLSearchParams(location.search);
   if (q.get('theme') || q.get('accent')) { previewLook = { theme: q.get('theme'), accent: q.get('accent') }; applyLook(); }
   if (q.get('chrome')) { document.documentElement.classList.add('native'); applyControls(q.get('chrome')); } } // screenshots
-if (['library', 'matches', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
-if (location.hash.startsWith('#editor/')) {  // deep link: #editor/<match key>
-  const key = decodeURIComponent(location.hash.slice(8));
-  Promise.all([api.get('/api/clips'), api.get('/api/games')]).then(([c, g]) => { clips = c; gamesCache = g; openEditor(key); });
-}
+setTimeout(() => {  // after the whole script has loaded (pages below are defined later)
+  if (['library', 'matches', 'editor', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
+  if (location.hash.startsWith('#editor/')) {  // deep link: #editor/<match key>
+    const key = decodeURIComponent(location.hash.slice(8));
+    Promise.all([api.get('/api/clips'), api.get('/api/games')]).then(([c, g]) => { clips = c; gamesCache = g; openEditor(key); });
+  }
+}, 0);
 document.addEventListener('visibilitychange', tick);
 tick();
 
@@ -978,7 +1027,7 @@ let clips = [], filter = 'all', current = -1;
 async function loadClips() {
   clips = await api.get('/api/clips');
   renderGrid(); renderRecent();
-  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g); });
+  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
@@ -1048,6 +1097,7 @@ function renderLastMatch(games) {
   el.innerHTML = `<div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
     <div class="txt"><div style="display:flex;gap:8px;align-items:center"><b>Last match</b>${res}</div>
       <small>${esc(g.champion || '')}${g.kills != null ? ` · ${g.kills} / ${g.deaths} / ${g.assists}` : ''} · ${g.clips.length} clip${g.clips.length === 1 ? '' : 's'} · ${esc(when(g.started))}</small></div>
+    ${g.video ? `<button class="btn" data-editor="${esc(g.key)}">Open editor</button>` : ''}
     ${g.board ? '<button class="btn" id="see-board">View scoreboard</button>' : ''}`;
   const btn = $('#see-board'); if (btn) btn.onclick = () => { openBoards.add(g.key); go('matches'); };
 }
@@ -1124,6 +1174,7 @@ async function loadMatches(refreshClips = true) {
       </div>
       <div class="mdetail" style="${open ? '' : 'display:none'}">
         <div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
+          ${g.pending ? `<button class="btn" data-keep="${esc(g.key)}" data-val="0">Discard</button><button class="btn" data-keep="${esc(g.key)}" data-val="1">Keep</button>` : ''}
           ${g.video ? `<button class="btn primary" data-editor="${esc(g.key)}">Open editor${(g.moments || []).length ? ` · ${g.moments.length} moments` : ''}</button>` : ''}
           ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>
         ${g.board ? `<div class="boards">${scoreboard(g)}</div>` : ''}
@@ -1366,98 +1417,183 @@ document.addEventListener('click', e => {
   api.post('/api/open-profile', { name, tag, region }).then(r => { if (!r.ok) toast('Couldn’t open that profile', true); });
 });
 
-/* ---------- editor: pick key moments from the full game ---------- */
+/* ---------- editor: moments as blocks on the full game's timeline ---------- */
 const KIND_COLORS = { kill: 'var(--green)', fight: 'var(--orange)', objective: 'var(--teal)', escape: 'var(--yellow)',
   death: 'var(--red)', assist: 'var(--blue)', manual: 'var(--purple)' };
-let ED = null; // { game, moments: [...with vs/ve (video seconds)], t0 }
+const FILTERS = [['all', 'All'], ['picked', 'Picked'], ['kill', 'Kills'], ['fight', 'Teamfights'], ['objective', 'Objectives'],
+  ['escape', 'Escapes'], ['assist', 'Assists'], ['death', 'Deaths'], ['manual', 'Mine']];
+let ED = null; // { game, t0, moments, sel, filter, zoom }
 const edV = () => $('#ed-video');
+const edDur = () => { const d = edV().duration; return isFinite(d) && d > 0 ? d : Math.max(60, ...(ED ? ED.moments.map(m => m.ve) : [60])); };
+
+async function showEditorHome() {
+  ED = null; edV().pause(); edV().removeAttribute('src'); edV().removeAttribute('poster');
+  $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
+  $('#ed-title').textContent = 'Editor';
+  if (!gamesCache.length) gamesCache = await api.get('/api/games');
+  const games = gamesCache.filter(g => g.video || g.clips.length);
+  $('#ed-pick').innerHTML = games.length ? `<h2 style="margin-top:0">Recent games</h2><div class="ed-games">${games.map(g => {
+    const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Played';
+    const n = (g.moments || []).length;
+    return `<button class="card ed-game" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded in Clips only mode, so there is no full game to edit"'}>
+      <div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
+      <div class="txt"><b>${esc(g.champion || 'Match')} · ${res}</b><small>${esc(when(g.started))}${g.game_seconds ? ' · ' + mmss(g.game_seconds) : ''}</small>
+        <small>${g.video ? `${n} moment${n === 1 ? '' : 's'}${g.pending ? ' · not kept yet' : ''}` : 'No full recording'}</small></div>
+      ${g.video ? '<span class="btn primary" style="pointer-events:none">Open</span>' : ''}</button>`;
+  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game in “Full game + editor” mode and it shows up here.</div></div>';
+  $('#ed-pick').style.display = '';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });
+
 function openEditor(key) {
   const g = gamesCache.find(x => x.key === key);
-  const video = g && clips.find(c => c.id === g.video);
   if (!g || !g.video) return toast('This match has no full-game recording', true);
   const t0 = g.video_t0 || 0;
-  ED = { game: g, t0, moments: (g.moments || []).map(m => ({ ...m, picked: m.picked ?? false,
+  ED = { game: g, t0, sel: null, filter: 'all', zoom: 1, moments: (g.moments || []).map(m => ({ ...m, picked: !!m.picked,
     vs: Math.max(0, m.start - t0), ve: Math.max(0.5, m.end - t0), vk: Math.max(0, (m.key ?? m.start) - t0) })) };
   ED.moments.sort((a, b) => a.vs - b.vs);
-  $('#ed-title').textContent = `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Editor'}`;
+  $('#ed-title').textContent = `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
+  $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
+  const first = ED.moments[0];
+  edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays
   edV().src = '/media/' + encodeURIComponent(g.video);
-  go('editor');
+  if (!$('#editor').classList.contains('on')) go('editor', true);
   drawEditor();
 }
+$('#ed-back').onclick = showEditorHome;
+
 function saveMoments() {
   clearTimeout(saveMoments.t);
   saveMoments.t = setTimeout(() => api.post('/api/moments', { game: ED.game.key,
     moments: ED.moments.map(m => ({ id: m.id, start: m.vs + ED.t0, end: m.ve + ED.t0, key: m.vk + ED.t0, title: m.title,
-      kind: m.kind, score: m.score, tags: m.tags, game_time: m.game_time, picked: m.picked })) }), 500);
+      kind: m.kind, kinds: m.kinds, score: m.score, tags: m.tags, game_time: m.game_time, picked: m.picked })) }), 400);
 }
+const has = (m, k) => m.kind === k || (m.kinds || []).includes(k); // a moment can hold a kill and a death
+const visible = m => ED.filter === 'all' || (ED.filter === 'picked' ? m.picked : has(m, ED.filter));
+
 function drawEditor() {
   if (!ED) return;
-  const d = edV().duration, dur = isFinite(d) && d > 0 ? d : Math.max(1, ...ED.moments.map(m => m.ve));
-  const tl = $('#tl');
-  $$('.rng, .mk', tl).forEach(x => x.remove());
-  ED.moments.forEach((m, i) => {
-    if (m.picked) tl.insertAdjacentHTML('beforeend', `<div class="rng" style="left:${m.vs / dur * 100}%;width:${(m.ve - m.vs) / dur * 100}%"></div>`);
-    const h = 14 + Math.min(1, (m.score || 4) / 15) * 22;
-    tl.insertAdjacentHTML('beforeend', `<div class="mk" data-mi="${i}" title="${esc(m.title)}" style="left:${m.vk / dur * 100}%;height:${h}px;--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}"></div>`);
-  });
+  const dur = edDur(), inner = $('#ed-inner');
+  inner.style.width = (ED.zoom * 100) + '%';
+  // filter chips with counts
+  const count = f => f === 'all' ? ED.moments.length : f === 'picked' ? ED.moments.filter(m => m.picked).length : ED.moments.filter(m => has(m, f)).length;
+  $('#ed-filters').innerHTML = FILTERS.filter(([f]) => ['all', 'picked'].includes(f) || count(f)).map(([f, label]) =>
+    `<button class="chip ${ED.filter === f ? 'on' : ''}" data-filter="${f}" style="--c:${KIND_COLORS[f] || 'var(--graphite)'}">${KIND_COLORS[f] ? '<i></i>' : ''}${label}<small>${count(f)}</small></button>`).join('');
+  // ruler: a label every 1/2/5/10 minutes depending on zoom
+  const pxPerSec = $('#ed-scroll').clientWidth * ED.zoom / dur;
+  const step = [10, 30, 60, 120, 300, 600].find(st => st * pxPerSec >= 70) || 600;
+  let r = '';
+  for (let t = 0; t <= dur; t += step) r += `<b style="left:${t / dur * 100}%"></b><span style="left:${t / dur * 100}%${t === 0 ? ';transform:none' : t + step > dur ? ';transform:translateX(-100%)' : ''}">${mmss(t)}</span>`;
+  $('#ed-ruler').innerHTML = r;
+  // blocks: overlapping moments go to a second lane
+  const shown = ED.moments.map((m, i) => [m, i]).filter(([m]) => visible(m));
+  let lastEnd = -1, lanes = false;
+  $('#ed-track').innerHTML = shown.map(([m, i]) => {
+    const lane = m.vs < lastEnd ? 1 : 0; if (!lane) lastEnd = m.ve; else lanes = true;
+    return `<div class="blk ${m.picked ? 'picked' : ''} ${ED.sel === i ? 'cur' : ''} lane${lane}" data-bi="${i}" title="${esc(m.title)}"
+      style="left:${m.vs / dur * 100}%;width:${(m.ve - m.vs) / dur * 100}%;--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">
+      <span class="tick" data-tick="${i}"></span><b>${esc(m.title)}</b><small>${m.game_time != null ? mmss(m.game_time) + ' · ' : ''}${mmss(m.ve - m.vs)}</small>
+      <span class="eh l" data-edge="l"></span><span class="eh r" data-edge="r"></span></div>`;
+  }).join('') || `<div class="ed-hint" style="padding:20px 14px">No ${FILTERS.find(f => f[0] === ED.filter)[1].toLowerCase()} in this game.</div>`;
+  $('#ed-track').classList.toggle('lanes', lanes);
+  drawInspector(); drawSummary(); edTick();
+}
+function drawInspector() {
+  const m = ED.sel != null ? ED.moments[ED.sel] : null, box = $('#ed-insp');
+  if (!m) { box.innerHTML = '<span class="ed-hint">Click a moment on the timeline to select it. Tick its circle to put it in your video, drag its edges to trim.</span>'; return; }
+  box.innerHTML = `<span class="k" style="--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}"></span>
+    <div class="t"><b>${esc(m.title)}</b><small>${esc(KIND[m.kind] || 'Moment')}${m.game_time != null ? ' · at ' + mmss(m.game_time) + ' in game' : ''} · ${mmss(m.vs)}–${mmss(m.ve)} (${(m.ve - m.vs).toFixed(1)} s)${m.score ? ' · ★' + Math.round(m.score) : ''}</small></div>
+    <button class="btn" data-ia="play">▶ Play moment</button>
+    <button class="btn" data-ia="earlier">Start −5 s</button><button class="btn" data-ia="later">End +5 s</button>
+    <button class="btn ${m.picked ? '' : 'primary'}" data-ia="pick">${m.picked ? 'Remove from video' : 'Add to video'}</button>
+    ${m.kind === 'manual' ? '<button class="btn danger" data-ia="del">Delete</button>' : ''}`;
+}
+function drawSummary() {
   const picked = ED.moments.filter(m => m.picked);
-  const total = picked.reduce((a, m) => a + m.ve - m.vs, 0);
-  $('#ed-count').textContent = ED.moments.length ? `Key moments · ${picked.length} of ${ED.moments.length} picked` : 'Key moments';
+  const total = picked.reduce((a, m) => a + m.ve - m.vs, 0) + (picked.length && $('#ed-intro').checked ? 2.5 : 0);
+  $('#ed-sum').innerHTML = picked.length
+    ? `<b>${picked.length} moment${picked.length === 1 ? '' : 's'}</b> in your video · <b>${mmss(total)}</b> long`
+    : 'Pick moments to build a highlight video. Pick nothing and you keep the full game.';
   $('#ed-export').disabled = !picked.length;
-  $('#ed-export').textContent = picked.length ? `Export highlight video · ${mmss(total + ($('#ed-intro').checked ? 2.5 : 0))}` : 'Export highlight video';
-  $('#ed-list').innerHTML = ED.moments.length ? ED.moments.map((m, i) => `
-    <div class="mo ${m.picked ? 'on' : ''}" data-mi="${i}">
-      <input type="checkbox" data-pick="${i}" ${m.picked ? 'checked' : ''} title="Include in the highlight video">
-      <div class="t" data-seek="${i}" style="background-image:url('/frame/${encodeURIComponent(ED.game.key)}/${Math.floor(m.vk)}.jpg');--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}"><span>${esc(KIND[m.kind] || 'Moment')}</span></div>
-      <div class="n"><b>${esc(m.title)}</b><small>${m.game_time != null ? 'at ' + mmss(m.game_time) + ' · ' : ''}${mmss(m.ve - m.vs)}${m.score ? ' · ★' + Math.round(m.score) : ''}</small>
-        <div class="acts"><button data-act="earlier:${i}" title="Start 5 s earlier">−5s</button><button data-act="shorter:${i}" title="Start 5 s later">+5s start</button><button data-act="longer:${i}" title="End 5 s later">+5s end</button><button data-act="play:${i}">Play</button>${m.kind === 'manual' ? `<button data-act="del:${i}">Remove</button>` : ''}</div></div>
-    </div>`).join('') : '<div class="ed-empty">No key moments were marked in this game.<br>Scrub through and press “Add moment here” to pick your own.</div>';
 }
 function edTick() {
-  if (!ED || !$('#editor').classList.contains('on')) return;
-  const v = edV(), dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
-  $('#tl-head').style.left = (v.currentTime / dur * 100) + '%';
-  $('#ed-time').textContent = `${mmss(v.currentTime)} / ${mmss(v.duration || 0)}`;
+  if (!ED) return;
+  const v = edV(), dur = edDur();
+  $('#ed-phead').style.left = (v.currentTime / dur * 100) + '%';
+  $('#ed-time').textContent = `${mmss(v.currentTime)} / ${mmss(isFinite(v.duration) ? v.duration : 0)}`;
+  $('#ed-play').innerHTML = v.paused ? '<svg class="i"><use href="#i-play"/></svg>' : '<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg>';
   if (ED.playTo != null && v.currentTime >= ED.playTo) { v.pause(); ED.playTo = null; }
 }
-$('#ed-video').addEventListener('timeupdate', edTick);
-$('#ed-video').addEventListener('durationchange', drawEditor); // the real length arrives after loading starts
-$('#tl').addEventListener('pointerdown', e => {
-  const tl = $('#tl'), r = tl.getBoundingClientRect(), v = edV();
-  const seek = x => { if (v.duration) v.currentTime = Math.max(0, Math.min(1, (x - r.left) / r.width)) * v.duration; edTick(); };
-  const mk = e.target.closest('.mk');
-  if (mk) { const m = ED.moments[+mk.dataset.mi]; v.currentTime = m.vs; $(`.mo[data-mi="${mk.dataset.mi}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
-  seek(e.clientX); tl.setPointerCapture(e.pointerId);
-  tl.onpointermove = ev => seek(ev.clientX); tl.onpointerup = () => { tl.onpointermove = null; };
+['timeupdate', 'play', 'pause'].forEach(ev => edV().addEventListener(ev, edTick));
+edV().addEventListener('durationchange', drawEditor);
+edV().addEventListener('loadedmetadata', () => { if (ED && edV().currentTime === 0) edV().currentTime = ED.moments.length ? ED.moments[0].vs + 0.1 : 0.1; });
+edV().addEventListener('click', () => edV().paused ? edV().play() : edV().pause());
+$('#ed-play').onclick = () => edV().paused ? edV().play() : edV().pause();
+$('#ed-zin').onclick = () => { ED.zoom = Math.min(16, ED.zoom * 2); drawEditor(); followHead(); };
+$('#ed-zout').onclick = () => { ED.zoom = Math.max(1, ED.zoom / 2); drawEditor(); };
+$('#ed-scroll').addEventListener('wheel', e => { if (!e.ctrlKey || !ED) return; e.preventDefault(); ED.zoom = Math.min(16, Math.max(1, ED.zoom * (e.deltaY < 0 ? 1.25 : .8))); drawEditor(); }, { passive: false });
+function followHead() { const sc = $('#ed-scroll'); sc.scrollLeft = edV().currentTime / edDur() * sc.scrollWidth - sc.clientWidth / 2; }
+$('#ed-filters').addEventListener('click', e => { const c = e.target.closest('[data-filter]'); if (c) { ED.filter = c.dataset.filter; drawEditor(); } });
+$('#ed-intro').onchange = () => ED && drawSummary();
+
+// scrub on the ruler or empty track; select / pick / trim blocks
+function timeAt(x) { const r = $('#ed-inner').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * edDur(); }
+$('#ed-inner').addEventListener('pointerdown', e => {
+  if (!ED) return;
+  const v = edV(), blk = e.target.closest('.blk');
+  if (e.target.dataset.tick != null) { const m = ED.moments[+e.target.dataset.tick]; m.picked = !m.picked; drawEditor(); saveMoments(); return; }
+  if (blk) {
+    const i = +blk.dataset.bi, m = ED.moments[i], edge = e.target.dataset.edge;
+    ED.sel = i;
+    if (!edge) { v.currentTime = m.vs; drawEditor(); return; }
+    e.target.setPointerCapture(e.pointerId);
+    e.target.onpointermove = ev => {
+      const t = timeAt(ev.clientX);
+      if (edge === 'l') m.vs = Math.max(0, Math.min(t, m.ve - 1)); else m.ve = Math.min(edDur(), Math.max(t, m.vs + 1));
+      v.currentTime = edge === 'l' ? m.vs : m.ve; drawEditor();
+    };
+    e.target.onpointerup = () => { e.target.onpointermove = null; saveMoments(); };
+    drawEditor(); return;
+  }
+  const el = e.currentTarget; el.setPointerCapture(e.pointerId);
+  const seek = x => { v.currentTime = timeAt(x); edTick(); };
+  seek(e.clientX);
+  el.onpointermove = ev => seek(ev.clientX); el.onpointerup = () => { el.onpointermove = null; };
 });
-$('#ed-list').addEventListener('click', e => {
-  const t = e.target, v = edV();
-  if (t.dataset.pick != null) { ED.moments[+t.dataset.pick].picked = t.checked; drawEditor(); saveMoments(); return; }
-  const seek = t.closest('[data-seek]');
-  if (seek) { v.currentTime = ED.moments[+seek.dataset.seek].vs; return; }
-  if (!t.dataset.act) return;
-  const [act, i] = t.dataset.act.split(':'), m = ED.moments[+i];
-  if (act === 'earlier') m.vs = Math.max(0, m.vs - 5);
-  if (act === 'shorter') m.vs = Math.min(m.ve - 1, m.vs + 5);
-  if (act === 'longer') m.ve = Math.min(v.duration || m.ve + 5, m.ve + 5);
-  if (act === 'play') { v.currentTime = m.vs; ED.playTo = m.ve; v.play(); return; }
-  if (act === 'del') ED.moments.splice(+i, 1);
+$('#ed-insp').addEventListener('click', e => {
+  const a = e.target.closest('[data-ia]'); if (!a || ED.sel == null) return;
+  const m = ED.moments[ED.sel], v = edV();
+  if (a.dataset.ia === 'play') { v.currentTime = m.vs; ED.playTo = m.ve; v.play(); return; }
+  if (a.dataset.ia === 'earlier') m.vs = Math.max(0, m.vs - 5);
+  if (a.dataset.ia === 'later') m.ve = Math.min(edDur(), m.ve + 5);
+  if (a.dataset.ia === 'pick') m.picked = !m.picked;
+  if (a.dataset.ia === 'del') { ED.moments.splice(ED.sel, 1); ED.sel = null; }
   drawEditor(); saveMoments();
 });
-$('#ed-all').onclick = () => { ED.moments.forEach(m => m.picked = true); drawEditor(); saveMoments(); };
-$('#ed-none').onclick = () => { ED.moments.forEach(m => m.picked = false); drawEditor(); saveMoments(); };
-$('#ed-intro').onchange = drawEditor;
 $('#ed-add').onclick = () => {
   const t = edV().currentTime || 0;
   ED.moments.push({ id: Math.random().toString(16).slice(2, 12), title: 'My moment', kind: 'manual', score: null, tags: [],
-    vs: Math.max(0, t - 15), ve: Math.min(edV().duration || t + 5, t + 5), vk: t, game_time: null, picked: true });
-  ED.moments.sort((a, b) => a.vs - b.vs); drawEditor(); saveMoments(); toast('Moment added and picked');
+    vs: Math.max(0, t - 15), ve: Math.min(edDur(), t + 5), vk: t, game_time: null, picked: true });
+  ED.moments.sort((a, b) => a.vs - b.vs);
+  ED.sel = ED.moments.findIndex(m => m.vk === t); drawEditor(); saveMoments(); toast('Moment added to your video');
 };
-$('#ed-prev').onclick = () => { const t = edV().currentTime; const m = [...ED.moments].reverse().find(m => m.vs < t - 1); if (m) edV().currentTime = m.vs; };
-$('#ed-next').onclick = () => { const t = edV().currentTime; const m = ED.moments.find(m => m.vs > t + 0.5); if (m) edV().currentTime = m.vs; };
-$('#ed-back').onclick = () => { edV().pause(); go('matches'); };
+function stepMoment(dir) {
+  const t = edV().currentTime, list = ED.moments.map((m, i) => [m, i]).filter(([m]) => visible(m));
+  const hit = dir > 0 ? list.find(([m]) => m.vs > t + .5) : [...list].reverse().find(([m]) => m.vs < t - 1);
+  if (hit) { ED.sel = hit[1]; edV().currentTime = hit[0].vs; drawEditor(); if (ED.zoom > 1) followHead(); }
+}
+document.addEventListener('keydown', e => {
+  if (!ED || !$('#editor').classList.contains('on') || e.target.closest('input, textarea') || current >= 0) return;
+  const v = edV();
+  if (e.key === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  else if (e.key === 'ArrowRight') v.currentTime = Math.min(edDur(), v.currentTime + 5);
+  else if (e.key === 'ArrowLeft') v.currentTime = Math.max(0, v.currentTime - 5);
+  else if (e.key.toLowerCase() === 'n') stepMoment(1);
+  else if (e.key.toLowerCase() === 'b') stepMoment(-1);
+  else if (e.key.toLowerCase() === 'p' && ED.sel != null) { ED.moments[ED.sel].picked = !ED.moments[ED.sel].picked; drawEditor(); saveMoments(); }
+});
 $('#ed-export').onclick = async () => {
-  // picked moments in game order; overlapping ranges are merged so nothing repeats
+  // picked moments in game order; overlapping ranges merge so nothing plays twice
   const rs = ED.moments.filter(m => m.picked).map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
   const merged = [];
   for (const r of rs) { const last = merged[merged.length - 1]; if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]); else merged.push([...r]); }
@@ -1465,6 +1601,31 @@ $('#ed-export').onclick = async () => {
   toast(r.ok ? 'Making your highlight video — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-editor]'); if (b) { e.stopPropagation(); openEditor(b.dataset.editor); } });
+
+/* ---------- ask mode: keep or discard a game ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-keep]'); if (!b) return;
+  e.stopPropagation();
+  const [key, keep] = [b.dataset.keep, b.dataset.val === '1'];
+  if (!keep) {
+    const ok = await sheet('Discard this game?', 'Its full recording and clips are deleted. The scoreboard stays in Matches.', [
+      { label: 'Discard', value: true, primary: true }, { label: 'Cancel', value: false }]);
+    if (!ok) return;
+  }
+  const r = await api.post('/api/game/keep', { game: key, keep });
+  toast(r.ok ? (keep ? 'Kept' : 'Discarded') : 'Couldn’t do that', !r.ok);
+  loadClips();
+});
+function renderKeep(games) {
+  const g = games.find(x => x.pending), el = $('#keep-card');
+  if (!g) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.innerHTML = `<div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
+    <div class="txt"><b>Keep your ${esc(g.champion || '')} game?</b><small>${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}${g.kills != null ? ` · ${g.kills} / ${g.deaths} / ${g.assists}` : ''} · ${esc(when(g.started))} · ${(g.moments || []).length} moments</small></div>
+    ${g.video ? `<button class="btn" data-editor="${esc(g.key)}">Open editor</button>` : ''}
+    <button class="btn" data-keep="${esc(g.key)}" data-val="0">Discard</button>
+    <button class="btn primary" data-keep="${esc(g.key)}" data-val="1">Keep</button>`;
+}
 
 /* ---------- context menu ---------- */
 const ctx = $('#ctx');
@@ -1616,6 +1777,7 @@ async function checkUpdates(manual) {
   if (manual && !r.update) toast('You’re on the latest version');
 }
 $('#update-check').onclick = () => checkUpdates(true);
+$$('[data-link]').forEach(b => b.onclick = () => api.post('/api/open-link', { which: b.dataset.link }));
 $('#update-now').onclick = async () => {
   const r = await api.post('/api/update/install');
   toast(r.ok ? 'Downloading the update — CLIPCO will restart' : 'Can’t update during a game', !r.ok);
@@ -1650,6 +1812,12 @@ function renderSettings() {
   $('#sel-mic').innerHTML = '<option value="">None</option>' + (O.microphones || []).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
   if ($('#sel-region').options.length === 1 && O.regions) $('#sel-region').insertAdjacentHTML('beforeend', Object.entries(O.regions).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''));
   $$('select[data-k]').forEach(s => s.value = String(S[s.dataset.k]));
+  { // a limit that isn't one of the presets shows as "Custom" with its value
+    const sel = $('select[data-k="storage_limit_gb"]'), preset = [...sel.options].some(o => o.value === String(S.storage_limit_gb));
+    if (!preset) sel.value = 'custom';
+    $('#custom-gb').style.display = preset ? 'none' : 'inline-flex';
+    if (!preset && document.activeElement !== $('#custom-gb-in')) $('#custom-gb-in').value = S.storage_limit_gb;
+  }
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
   $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
@@ -1673,7 +1841,16 @@ $$('.stepper').forEach(st => {
   const step = d => { const k = st.dataset.k, v = Math.min(+st.dataset.max, Math.max(+st.dataset.min, S[k] + d * +st.dataset.step)); if (v !== S[k]) set(k, v); };
   minus.onclick = () => step(-1); plus.onclick = () => step(1);
 });
-$$('select[data-k]').forEach(s => s.onchange = () => set(s.dataset.k, ['monitor', 'storage_limit_gb'].includes(s.dataset.k) ? +s.value : s.value));
+$$('select[data-k]').forEach(s => s.onchange = () => {
+  if (s.value === 'custom') { $('#custom-gb').style.display = 'inline-flex'; $('#custom-gb-in').value = S.storage_limit_gb || 30; $('#custom-gb-in').focus(); $('#custom-gb-in').select(); return; }
+  set(s.dataset.k, ['monitor', 'storage_limit_gb', 'auto_delete_days'].includes(s.dataset.k) ? +s.value : s.value);
+});
+$('#custom-gb-in').addEventListener('change', e => {
+  const gb = Math.round(+e.target.value);
+  if (gb >= 1 && gb <= 2000) { set('storage_limit_gb', gb); toast(`Storage limit set to ${gb} GB`); }
+  else toast('Pick a size between 1 and 2000 GB', true);
+});
+$('#custom-gb-in').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 function sheet(title, text, buttons) {
   return new Promise(resolve => {
     $('#sheet-title').textContent = title; $('#sheet-text').textContent = text;

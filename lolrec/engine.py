@@ -167,7 +167,8 @@ class Engine:
         # Editor mode marks key moments on the full recording; Clips mode saves each as a file.
         save_fn = self._add_moment if ring is None else self._save_auto
         self.collector = Collector(save_fn, s["pre_seconds"], s["post_seconds"],
-                                   THRESHOLDS[s["sensitivity"]], RING_SECONDS - 10,
+                                   THRESHOLDS["everything" if ring is None else s["sensitivity"]],
+                                   RING_SECONDS - 10,
                                    fights=s["clip_fights"])
         self.error = self.session.audio_note
         if s["capture_target"] == "game" and not window:
@@ -203,6 +204,11 @@ class Engine:
                 # wall-clock time of the video's first frame: first segment's end minus its length
                 video_t0 = (segs[0][0] - probe_duration(self.ffmpeg, segs[0][1])) if segs else None
                 if session.save_full(out):
+                    gone = game_key and any(g.get("key") == game_key and g.get("discarded")
+                                            for g in self.library.games_all())
+                    if gone:  # discarded while it was still saving
+                        out.unlink(missing_ok=True)
+                        return
                     if game_key:
                         self.library.set_game(game_key, video=out.name, video_t0=video_t0)
                     dur = probe_duration(self.ffmpeg, out)
@@ -288,7 +294,10 @@ class Engine:
                     for key in ("riotId", "riotIdGameName", "summonerName"):
                         if p.get(key) and p.get("championName"):
                             self.champions[p[key].split("#")[0].casefold()] = p["championName"]
-                self.detector = Detector(self.player, players, self.settings.data)
+                opts = self.settings.data
+                if opts["mode"] != "clips":  # the editor shows every moment and lets you filter
+                    opts = {**opts, "clip_deaths": True, "clip_assists": True}
+                self.detector = Detector(self.player, players, opts)
                 self.detector.prime(ev.get("Backlog") or [])
                 self._teams = {}
                 for p in players:
@@ -327,6 +336,8 @@ class Engine:
                     threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
                                      daemon=True).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
+                if self.settings["keep_games"] == "ask" and self.game_key:
+                    self.library.set_game(self.game_key, pending=True)
                 self._session_summary(clips)
                 return
 
@@ -537,14 +548,33 @@ class Engine:
             return
         import uuid
         m = {"id": uuid.uuid4().hex[:10], "start": start, "end": end, "key": meta["key_at"],
-             "title": meta["title"], "kind": meta["kind"], "score": meta.get("score"),
-             "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"])}
+             "title": meta["title"], "kind": meta["kind"], "kinds": meta.get("kinds", [meta["kind"]]),
+             "score": meta.get("score"),
+             "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"]),
+             # pre-pick what clears your "What to keep" level; deaths/assists are there to filter
+             "picked": meta["kind"] == "manual" or (meta["kind"] not in ("death", "assist")
+                                                    and (meta.get("score") or 0) >= THRESHOLDS[self.settings["sensitivity"]])}
         with self._lock:
             self.moments.append(m)
             self.library.set_game(self.game_key, moments=list(self.moments))
         self.game_clips.append({"title": m["title"], "kind": m["kind"],
                                 "score": m["score"] if m["score"] is not None else 5})
         self._notify(f"Key moment: {m['title']}", toast=False)
+
+    def keep_game(self, game_key: str, keep: bool) -> bool:
+        """Ask mode: keep a game's recording, or discard its videos (stats stay)."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        if game is None:
+            return False
+        if keep:
+            self.library.set_game(game_key, pending=False)
+            return True
+        for c in self.library.items():
+            if c.get("game") == game_key:
+                self.library.delete(c["id"])
+        self.library.set_game(game_key, pending=False, discarded=True, video=None, moments=[])
+        self._notify("Game discarded", toast=False)
+        return True
 
     def update_moments(self, game_key: str, moments: list) -> bool:
         """Save edits from the editor (ranges, picks, added moments)."""
@@ -561,6 +591,7 @@ class Engine:
             clean.append({"id": str(m.get("id", ""))[:16], "start": start, "end": end,
                           "key": float(m.get("key", start)), "title": str(m.get("title", "Moment"))[:120],
                           "kind": str(m.get("kind", "manual"))[:20], "score": m.get("score"),
+                          "kinds": [str(k)[:20] for k in (m.get("kinds") or [])][:10],
                           "tags": [str(t)[:60] for t in (m.get("tags") or [])][:10],
                           "game_time": m.get("game_time"), "picked": bool(m.get("picked"))})
         self.library.set_game(game_key, moments=clean)
@@ -615,11 +646,11 @@ class Engine:
         if not video or not self.ffmpeg:
             return None
         t = max(0, int(t))
-        out = DATA_DIR / "frames" / _safe(video.stem) / f"{t}.jpg"
+        out = DATA_DIR / "frames" / _safe(video.stem) / f"{t}-960.jpg"
         if not out.exists():
             out.parent.mkdir(parents=True, exist_ok=True)
             run = edit.run_quiet([self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", str(t),
-                                  "-i", str(video), "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "6",
+                                  "-i", str(video), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "4",
                                   str(out)], timeout=20)
             if run.returncode != 0 or not out.exists():
                 return None
@@ -804,7 +835,7 @@ class Engine:
         result = {"win": "Victory", "lose": "Defeat"}.get(info.get("result"), "Game over")
         kda = (f" · {info['kills']}/{info['deaths']}/{info['assists']}"
                if info.get("kills") is not None else "")
-        highlights = [c for c in clips if c.get("kind") != "manual"]
+        highlights = [c for c in clips if c.get("kind") not in ("manual", "death", "assist")]
         editor = self.settings["mode"] != "clips"
         noun = "key moment" if editor else "highlight"
         if highlights:
@@ -813,7 +844,10 @@ class Engine:
                     f" · best: {best['title']}" + (" · open the editor to make your video" if editor else ""))
         else:
             text = f"{result}{kda} · no highlights this time"
-        self._notify(text, page="matches")  # clicking it opens the scoreboard
+        if self.settings["keep_games"] == "ask":
+            self._notify(f"{result}{kda} · keep this game? Open CLIPCO to keep or discard it", page="home")
+        else:
+            self._notify(text, page="matches")  # clicking it opens the scoreboard
 
     # -- reels, uploads, storage, updates ---------------------------------------
     def custom_reel(self, game_key: str, ids: list[str], intro: bool) -> bool:

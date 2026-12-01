@@ -45,7 +45,7 @@ class Scenario:
             self.col.add(m)
 
     def done(self):
-        time.sleep(0.45)  # let the merge timer fire
+        time.sleep(1.2)  # let the merge timer (0.3 s) fire, with room for a busy machine
         self.col.flush()
         return [meta for _, _, meta in self.saved]
 
@@ -118,7 +118,7 @@ class HighlightTests(unittest.TestCase):
         s = Scenario()
         s.ev(kill("Me", "Zed"), dt=0)
         s.ev({"EventName": "Multikill", "KillerName": "Me", "KillStreak": 2}, dt=0)
-        time.sleep(0.45)  # first clip saved
+        time.sleep(1.2)  # first clip saved
         s.hp(0.8, dt=1)
         s.hp(0.1, dt=0.5)
         for _ in range(9):

@@ -187,6 +187,16 @@ def make_handler(engine: Engine, on_quit):
                 applied = engine.apply_settings(body)
                 return self._json({"applied": applied, "settings": engine.settings.data,
                                    "options": engine.options()})
+            if path == "/api/open-link":  # fixed project links only
+                from . import UPDATE_REPO
+                base = f"https://github.com/{UPDATE_REPO or 'CICO224/lolscreenrecord'}"
+                url = {"repo": base, "releases": f"{base}/releases", "issues": f"{base}/issues",
+                       "license": f"{base}/blob/main/LICENSE"}.get(str(body.get("which", "")))
+                if url:
+                    os.startfile(url)  # noqa: S606
+                return self._json({"ok": bool(url)})
+            if path == "/api/game/keep":
+                return self._json({"ok": engine.keep_game(str(body.get("game", "")), bool(body.get("keep")))})
             if path == "/api/moments":
                 moments = body.get("moments") if isinstance(body.get("moments"), list) else []
                 return self._json({"ok": engine.update_moments(str(body.get("game", "")), moments)})
