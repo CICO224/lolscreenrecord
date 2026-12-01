@@ -80,8 +80,8 @@ class ServerSecurity(unittest.TestCase):
 
 class LinksAndUpdates(unittest.TestCase):
     def test_opgg_urls(self):
-        self.assertEqual(riot.opgg_url("sg", "El Primo", "jisis"),
-                         "https://op.gg/lol/summoners/sg/El%20Primo-jisis")
+        self.assertEqual(riot.opgg_url("sg", "Some Player", "TAG1"),
+                         "https://op.gg/lol/summoners/sg/Some%20Player-TAG1")
         self.assertEqual(riot.opgg_url("euw", "a/b?c", "#1"),
                          "https://op.gg/lol/summoners/euw/a%2Fb%3Fc-%231")
         self.assertIsNone(riot.opgg_url("javascript:", "a", "b"))
