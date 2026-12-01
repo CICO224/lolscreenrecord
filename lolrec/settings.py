@@ -36,7 +36,9 @@ DEFAULTS = {
     "encoder": "auto",
     "monitor": 0,
     "show_cursor": True,
+    "capture_target": "game",   # game (League window only) | screen
     "game_audio": True,
+    "audio_source": "game",     # game (League only) | system (everything you hear)
     "microphone": "",
     "hotkey": "Alt+F10",
     "output_dir": "",
@@ -47,6 +49,8 @@ DEFAULTS = {
 CHOICES = {
     "mode": {"clips", "full", "both"},
     "sensitivity": {"best", "balanced", "everything"},
+    "capture_target": {"game", "screen"},
+    "audio_source": {"game", "system"},
     "quality": {"low", "standard", "high"},
     "fps": {30, 60},
 }

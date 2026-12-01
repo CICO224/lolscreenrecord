@@ -365,17 +365,19 @@ select.pop option { background: var(--card); }
 
     <h2>Video</h2>
     <div class="list">
+      <div class="item"><div class="label">Record<small>League window records only the game, even when other windows are on top</small></div><div class="seg" data-k="capture_target"><button data-v="game">League window</button><button data-v="screen">Whole screen</button></div></div>
       <div class="item"><div class="label">Quality</div><div class="seg" data-k="quality"><button data-v="low">Smaller</button><button data-v="standard">Standard</button><button data-v="high">High</button></div></div>
       <div class="item"><div class="label">Frame rate</div><div class="seg" data-k="fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
       <div class="item"><div class="label">Encoder<small>Hardware encoders barely use the CPU</small></div><select class="pop" data-k="encoder" id="sel-encoder"></select></div>
       <div class="item"><div class="label">Display</div><select class="pop" data-k="monitor" id="sel-monitor"></select></div>
       <div class="item"><div class="label">Show mouse cursor<small>On AMD graphics, turning this off saves about 110 MB of memory</small></div><label class="switch"><input type="checkbox" data-k="show_cursor"><i></i></label></div>
     </div>
-    <p class="foot">Play League in Borderless or Windowed mode. Exclusive fullscreen can't be captured.</p>
+    <p class="foot">Use Borderless or Windowed mode in League. Exclusive fullscreen can't be captured.</p>
 
     <h2>Audio</h2>
     <div class="list">
-      <div class="item"><div class="label">Game audio<small>Records what you hear</small></div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
+      <div class="item"><div class="label">Game audio</div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
+      <div class="item"><div class="label">Audio from<small>League only leaves out Discord, music and other apps</small></div><div class="seg" data-k="audio_source"><button data-v="game">League only</button><button data-v="system">All sounds</button></div></div>
       <div class="item"><div class="label">Microphone</div><select class="pop" data-k="microphone" id="sel-mic"></select></div>
     </div>
 
@@ -459,6 +461,7 @@ function render(s) {
     const parts = [];
     if (s.champion) parts.push(s.champion);
     if (s.game_started) parts.push(mmss(Date.now() / 1000 - s.game_started) + ' in game');
+    if (s.source) parts.push(s.source + (s.audio_scope === 'game' ? ' + League audio' : ''));
     sub = parts.join(' · ') || 'In game';
   } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
   else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
