@@ -29,6 +29,10 @@ CloseApplications=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
+#ifdef SignTool
+SignTool=clipco $f
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -46,6 +50,29 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open CLIPCO"; Flags: nowait postinstall skipifsilent
+; Automatic updates (/UPDATE=1): bring CLIPCO back in the tray afterwards.
+Filename: "{app}\{#AppExe}"; Parameters: "--background"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\CLIPCO\buffer"
+
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function InitializeSetup: Boolean;
+var
+  i: Integer;
+begin
+  { During an automatic update CLIPCO closes itself; give it time to finish
+    saving clips instead of asking the user to close it. }
+  if IsUpdate then
+    for i := 1 to 240 do
+    begin
+      if not CheckForMutexes('ClipcoSingleInstance') then Break;
+      Sleep(500);
+    end;
+  Result := True;
+end;
