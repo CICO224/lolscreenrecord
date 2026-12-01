@@ -46,6 +46,7 @@ class Engine:
         self.library = Library(settings.output_dir)
         self.ddragon = DataDragon(DATA_DIR / "ddragon")
         self.update: dict | None = None  # newer version available
+        self.update_progress: dict | None = None  # {"label", "done", "total", "stage"} while installing
         self.hotkey = Hotkey(self.save_manual)
         self.stats = ProcessStats()
         self._self_handle = ctypes.windll.kernel32.GetCurrentProcess()
@@ -1083,13 +1084,22 @@ class Engine:
         if not info or self.in_game:
             return False
 
+        if self.update_progress:  # already downloading
+            return True
         label = f"Downloading CLIPCO {info['version']}…"
+        self.update_progress = {"label": label, "version": info["version"], "done": 0, "total": None,
+                                "stage": "download"}
+
+        def progress(done, total):
+            self.update_progress = {**self.update_progress, "done": done, "total": total}
 
         def run():
             try:
                 with self._task(label):
-                    updater.download_and_launch(info, DATA_DIR / "update")
+                    updater.download_and_launch(info, DATA_DIR / "update", progress)
+                self.update_progress = {**self.update_progress, "stage": "install"}
             except Exception:  # noqa: BLE001
+                self.update_progress = None
                 log.exception("update failed")
                 self._notify("The update couldn't be downloaded. Try again, or get it from GitHub.", error=True)
                 return
@@ -1174,6 +1184,7 @@ class Engine:
             "library_version": self.library.version,
             "nav": self.nav,
             "update": self.update,
+            "update_progress": self.update_progress,
             "version": __version__,
         }
 

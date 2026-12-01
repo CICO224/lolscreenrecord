@@ -63,8 +63,9 @@ def _trusted(url: str) -> bool:
     return u.scheme == "https" and u.hostname in TRUSTED_HOSTS
 
 
-def download_and_launch(info: dict, folder: Path) -> None:
-    """Download the installer and start it; the caller then quits the app."""
+def download_and_launch(info: dict, folder: Path, progress=None) -> None:
+    """Download the installer and start it; the caller then quits the app.
+    `progress(done_bytes, total_bytes_or_None)` is called as it downloads."""
     import hashlib
     if not _trusted(info["url"]) and not os.environ.get("CLIPCO_UPDATE_URL"):
         raise ValueError(f"refusing to download an update from {info['url']}")
@@ -75,9 +76,19 @@ def download_and_launch(info: dict, folder: Path) -> None:
     with urllib.request.urlopen(req, timeout=600) as r, open(target, "wb") as f:
         if not _trusted(r.geturl()) and not os.environ.get("CLIPCO_UPDATE_URL"):  # after redirects
             raise ValueError(f"update redirected to an untrusted host: {r.geturl()}")
-        while chunk := r.read(1 << 20):
+        try:
+            total = int(r.headers.get("Content-Length") or 0) or None
+        except ValueError:
+            total = None
+        done = 0
+        if progress:
+            progress(0, total)
+        while chunk := r.read(1 << 18):
             f.write(chunk)
             h.update(chunk)
+            done += len(chunk)
+            if progress:
+                progress(done, total)
     if info.get("sha256") and h.hexdigest() != info["sha256"]:
         target.unlink(missing_ok=True)
         raise ValueError("the downloaded update doesn't match its published checksum")
