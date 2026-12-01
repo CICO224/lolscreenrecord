@@ -642,6 +642,13 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .storage-box { padding: 12px 16px 14px; }
 .banner.update { background: var(--accent-soft); }
 .banner.update svg { color: var(--accent); }
+.upd-body { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.upd-bar { display: none; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.banner.update.busy .upd-bar { display: block; }
+.banner.update.busy #update-now { display: none; }
+.upd-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .4s ease; }
+.upd-bar.indet i { width: 35% !important; animation: updslide 1.2s ease-in-out infinite; }
+@keyframes updslide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 200px; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
 .clip .thumb .fav { position: absolute; left: 7px; bottom: 7px; font-size: 13px; color: #ffd60a; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
@@ -740,7 +747,7 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
       </button>
     </div>
     <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
-    <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span id="update-text" style="flex:1"></span><button class="btn primary" id="update-now">Update now</button></div>
+    <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span class="upd-body"><span id="update-text"></span><span class="upd-bar" id="update-bar"><i id="update-fill"></i></span></span><button class="btn primary" id="update-now">Update now</button></div>
     <div class="tiles">
       <div class="card tile"><small>CPU usage</small><b id="t-cpu">—</b></div>
       <div class="card tile"><small>Memory</small><b id="t-mem">—</b></div>
@@ -1124,10 +1131,20 @@ function render(s) {
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
 
-  $('#update-banner').classList.toggle('show', !!s.update);
-  if (s.update) $('#update-text').textContent = `CLIPCO ${s.update.version} is available.`;
+  const up = s.update_progress;
+  $('#update-banner').classList.toggle('show', !!(s.update || up));
+  $('#update-banner').classList.toggle('busy', !!up);
+  if (up) {
+    const mb = b => (b / 1048576).toFixed(1);
+    const pct = up.total ? Math.min(100, Math.floor(up.done / up.total * 100)) : null;
+    $('#update-text').textContent = up.stage === 'install'
+      ? `Installing CLIPCO ${up.version} — CLIPCO will close and reopen by itself…`
+      : `Downloading CLIPCO ${up.version}… ` + (pct != null ? `${pct}% · ${mb(up.done)} of ${mb(up.total)} MB` : `${mb(up.done)} MB`);
+    $('#update-bar').classList.toggle('indet', pct == null || up.stage === 'install');
+    $('#update-fill').style.width = (up.stage === 'install' ? 100 : pct || 0) + '%';
+  } else if (s.update) $('#update-text').textContent = `CLIPCO ${s.update.version} is available.`;
   if (s.version) $('#app-version').textContent = s.version;
-  const banner = s.error || s.busy;
+  const banner = s.error || (up && s.busy === up.label ? null : s.busy); // the update banner shows its own progress
   $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';
 
   $('#t-cpu').innerHTML = `${s.cpu.toFixed(1)}<em>%</em>`;
@@ -2342,8 +2359,12 @@ async function checkUpdates(manual) {
 $('#update-check').onclick = () => checkUpdates(true);
 $$('[data-link]').forEach(b => b.onclick = () => api.post('/api/open-link', { which: b.dataset.link }));
 $('#update-now').onclick = async () => {
+  $('#update-now').disabled = true;
   const r = await api.post('/api/update/install');
-  toast(r.ok ? 'Downloading the update — CLIPCO will restart' : 'Can’t update during a game', !r.ok);
+  $('#update-now').disabled = false;
+  if (!r.ok) return toast('Can’t update during a game', true);
+  $('#update-banner').classList.add('busy'); $('#update-bar').classList.add('indet');
+  $('#update-text').textContent = 'Starting the download…';
 };
 
 /* ---------- settings ---------- */
