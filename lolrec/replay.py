@@ -359,6 +359,11 @@ class Library:
                     out.append({"key": key, **info, "clips": []})
                 continue
             if ids or info.get("board") or info.get("kills") is not None:  # stats stay after discarding
+                if not info.get("started"):  # older records: the key is the start time
+                    try:
+                        info = {**info, "started": time.mktime(time.strptime(key[:15], "%Y%m%d-%H%M%S"))}
+                    except ValueError:
+                        pass
                 out.append({"key": key, **info, "clips": ids})
         out.sort(key=lambda g: g.get("started", 0), reverse=True)
         return out

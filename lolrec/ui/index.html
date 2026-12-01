@@ -271,6 +271,8 @@ input.range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; heigh
 .fbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
 .frange { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .frange input { border: 0; background: var(--control); box-shadow: var(--control-shadow); border-radius: 7px; padding: 3px 8px; color: var(--text); font: inherit; color-scheme: light dark; }
+input.rn { display: block; width: 100%; margin: 7px 0 1px; border: 0; border-radius: 6px; padding: 2px 6px; font: inherit; font-weight: 600;
+  background: var(--card); color: var(--text); box-shadow: 0 0 0 2px var(--accent); outline: none; }
 .drag-ghost { position: fixed; z-index: 40; pointer-events: none; padding: 5px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent);
   font-size: 12px; font-weight: 600; box-shadow: var(--shadow-lg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcount { color: var(--text-2); font-size: 12px; }
@@ -486,6 +488,12 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .fld { display: inline-flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 12px; }
 .fld input:not([type]), .fld input[type=text] { border: 0; border-radius: 6px; background: var(--fill); padding: 4px 9px; width: 240px; font: inherit; font-size: 13px; color: var(--text); outline: none; }
 .fld input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.btn.prev { background: color-mix(in srgb, var(--accent) 18%, var(--control)); color: var(--accent); font-weight: 600; padding-inline: 12px; }
+.btn.prev:hover { background: color-mix(in srgb, var(--accent) 28%, var(--control)); }
+.btn.prev.on { background: var(--accent); color: var(--on-accent); }
+.skin-pick { display: inline-flex; align-items: center; gap: 8px; }
+.skin-img { width: 64px; height: 36px; border-radius: 6px; background: var(--fill) center/cover no-repeat; box-shadow: inset 0 0 0 .5px var(--hairline); flex: none; }
+.skin-pick select { max-width: 210px; }
 .mix { display: inline-flex; align-items: center; gap: 12px; }
 input.range.sm { width: 90px; }
 input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--accent) var(--p, 100%), var(--fill-2) var(--p, 100%)); }
@@ -506,6 +514,25 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .plink:hover { color: var(--accent); text-decoration: underline; }
 
 /* op.gg-style match rows */
+.mfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 12px; }
+.qtabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.qtabs button { border: 0; background: var(--fill); color: var(--text-2); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600;
+  display: inline-flex; gap: 6px; align-items: center; }
+.qtabs button small { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.qtabs button:hover { color: var(--text); }
+.qtabs button.on { background: var(--accent); color: var(--on-accent); } .qtabs button.on small { color: inherit; opacity: .8; }
+.msum { display: flex; align-items: center; gap: 22px; padding: 14px 18px; margin-bottom: 12px; flex-wrap: wrap; }
+.ring { --p: 0; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: conic-gradient(var(--blue) calc(var(--p) * 1%), var(--red) 0); }
+.ring span { width: 50px; height: 50px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.ms-main { display: grid; gap: 1px; min-width: 150px; }
+.ms-main small { color: var(--text-2); font-size: 12px; } .ms-main small.good { color: var(--orange); font-weight: 600; }
+.ms-main b { font-size: 17px; font-variant-numeric: tabular-nums; } .ms-main b em { color: var(--red); font-style: normal; }
+.ms-champs { display: flex; gap: 18px; flex-wrap: wrap; padding-left: 20px; border-left: .5px solid var(--hairline); }
+.ms-ch { display: flex; gap: 9px; align-items: center; }
+.ms-ch i { width: 32px; height: 32px; border-radius: 50%; background: var(--fill) center/cover; flex: none; }
+.ms-ch b { display: block; font-size: 12.5px; } .ms-ch small { color: var(--text-2); font-size: 11.5px; }
+.ms-ch .good { color: var(--blue); font-weight: 600; } .ms-ch .bad { color: var(--red); font-weight: 600; }
 .mrow { display: grid; grid-template-columns: 5px 112px 200px 128px 112px minmax(0, 1fr) 34px; align-items: center;
   gap: 0 14px; border-radius: 10px; overflow: hidden; margin-bottom: 8px; box-shadow: var(--shadow);
   background: color-mix(in srgb, var(--rc) 9%, var(--card)); min-height: 96px; }
@@ -569,6 +596,20 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .sheet .box b { display: block; font-size: 15px; margin-bottom: 6px; }
 .sheet .box p { color: var(--text-2); margin: 0 0 18px; overflow-wrap: anywhere; word-break: normal; }
 .sheet .box .btns { display: grid; gap: 8px; }
+.sheet .box.ask { width: min(400px, 100%); text-align: left; padding: 20px 20px 16px; }
+.ask-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+.ask-head b { font-size: 15px; margin: 2px 0 3px !important; }
+.ask-head p { margin: 0 !important; font-size: 12.5px; }
+.ask-ico { width: 42px; height: 42px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.ask-ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#ask-input { width: 100%; border: 0; border-radius: 8px; background: var(--control); box-shadow: var(--control-shadow), inset 0 0 0 .5px var(--hairline);
+  padding: 8px 11px; font: inherit; font-size: 14px; color: var(--text); outline: none; transition: box-shadow .12s; }
+#ask-input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), inset 0 0 0 1px var(--accent); }
+#ask-input.bad { box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 30%, transparent), inset 0 0 0 1px var(--red); }
+.ask-err { min-height: 18px; padding: 4px 2px 0; font-size: 12px; color: var(--red); }
+.ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.ask-btns .btn { min-width: 84px; justify-content: center; }
 .sheet-in { width: 100%; border: 0; border-radius: 8px; background: var(--control); box-shadow: var(--control-shadow); padding: 7px 10px; margin: -6px 0 16px; font: inherit; color: var(--text); outline: none; }
 .sheet-in:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .sheet .box .btn { justify-content: center; }
@@ -807,6 +848,8 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
   <!-- MATCHES -->
   <section id="matches">
     <div class="title-row"><h1>Matches</h1></div>
+    <div class="mfilters" id="mfilters"></div>
+    <div class="card msum" id="msum" style="display:none"></div>
     <div id="match-list"></div>
   </section>
 
@@ -865,6 +908,8 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         <div class="sum" id="ed-sum"></div>
         <button class="btn" id="ed-add" title="Mark where your moment starts, then press again where it ends (M)">● Start moment</button>
         <label style="display:flex;align-items:center;gap:8px;color:var(--text-2)"><span class="switch"><input type="checkbox" id="ed-intro" checked><i></i></span>Title card</label>
+        <span class="skin-pick" id="ed-skin" style="display:none" title="The splash art on your title card">
+          <span class="skin-img" id="ed-skin-img"></span><select class="pop" id="ed-skin-sel"></select></span>
         <button class="btn primary" id="ed-export">Export highlight video</button>
         <div class="ed-out">
           <label class="fld"><span>Name</span><input id="ed-out-name" maxlength="100" spellcheck="false" placeholder="Highlights"></label>
@@ -872,7 +917,7 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
           <span class="mix" id="ed-mix" style="display:none">
             <label class="fld" title="How loud the music is"><span>Music</span><input type="range" class="range sm" id="ed-mvol" min="0" max="100" step="5"></label>
             <label class="fld" title="How loud the game is under the music"><span>Game</span><input type="range" class="range sm" id="ed-gvol" min="0" max="100" step="5"></label>
-            <button class="icon-btn" id="ed-mprev" title="Preview the song">▶</button>
+            <button class="btn prev" id="ed-mprev" title="Listen to the song">▶ Preview</button>
             <button class="icon-btn" id="ed-mdel" title="Remove this song from CLIPCO" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
           </span>
         </div>
@@ -1043,6 +1088,12 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
     </div>
   </div>
 </div>
+<div class="sheet" id="askbox"><form class="box ask" id="ask-form" autocomplete="off">
+  <div class="ask-head"><span class="ask-ico" id="ask-ico"></span><div><b id="ask-title"></b><p id="ask-text"></p></div></div>
+  <input id="ask-input" maxlength="40" spellcheck="false">
+  <div class="ask-err" id="ask-err"></div>
+  <div class="ask-btns"><button type="button" class="btn" id="ask-cancel">Cancel</button><button type="submit" class="btn primary" id="ask-ok">OK</button></div>
+</form></div>
 <div class="sheet" id="sheet"><div class="box">
   <b id="sheet-title"></b><p id="sheet-text"></p>
   <input id="sheet-input" class="sheet-in" style="display:none" maxlength="40" spellcheck="false">
@@ -1281,6 +1332,48 @@ function sparkline(tl) {
     <path d="${line(p => p.k + p.a)}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${line(p => p.d)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
 }
+// match filters, op.gg style: queue tabs, champion, result
+const MF = { group: 'all', champ: '', result: 'all' };
+const GROUPS = [['all', 'All'], ['solo', 'Ranked Solo/Duo'], ['flex', 'Ranked Flex'], ['normal', 'Normal'], ['aram', 'ARAM'], ['arena', 'Arena'], ['other', 'Other']];
+const groupOf = g => g.queue_group || (g.mode === 'ARAM' ? 'aram' : g.mode === 'CHERRY' ? 'arena' : 'other');
+const matchVisible = g => (MF.group === 'all' || groupOf(g) === MF.group) && (!MF.champ || g.champion === MF.champ)
+  && (MF.result === 'all' || g.result === MF.result);
+function renderMatchFilters(all) {
+  const count = k => k === 'all' ? all.length : all.filter(g => groupOf(g) === k).length;
+  if (MF.group !== 'all' && !count(MF.group)) MF.group = 'all';
+  const champs = [...new Set(all.map(g => g.champion).filter(Boolean))].sort();
+  if (MF.champ && !champs.includes(MF.champ)) MF.champ = '';
+  $('#mfilters').innerHTML = `<div class="qtabs">${GROUPS.filter(([k]) => k === 'all' || count(k)).map(([k, l]) =>
+      `<button class="${MF.group === k ? 'on' : ''}" data-mg="${k}">${l}<small>${count(k)}</small></button>`).join('')}</div>
+    <span class="spacer"></span>
+    <select class="pop" id="mf-champ"><option value="">All champions</option>${champs.map(c => `<option ${MF.champ === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <div class="seg" id="mf-result">${[['all', 'All'], ['win', 'Wins'], ['lose', 'Losses']].map(([k, l]) => `<button class="${MF.result === k ? 'on' : ''}" data-mr="${k}">${l}</button>`).join('')}</div>`;
+  const shown = all.filter(matchVisible), stat = shown.filter(g => g.kills != null || (g.board || {}).players);
+  if (!shown.length) { $('#msum').style.display = 'none'; return; }
+  const kda = g => { const me = ((g.board || {}).players || []).find(p => p.me) || {}; return [me.k ?? g.kills, me.d ?? g.deaths, me.a ?? g.assists]; };
+  const w = shown.filter(g => g.result === 'win').length, l = shown.filter(g => g.result === 'lose').length;
+  const wr = w + l ? Math.round(w / (w + l) * 100) : null;
+  const tot = stat.map(kda).filter(x => x[0] != null).reduce((t, x) => [t[0] + x[0], t[1] + x[1], t[2] + x[2], t[3] + 1], [0, 0, 0, 0]);
+  const avg = i => tot[3] ? (tot[i] / tot[3]).toFixed(1) : '—';
+  const ratio = tot[3] ? ((tot[0] + tot[2]) / Math.max(1, tot[1])).toFixed(2) : null;
+  const byChamp = {};
+  for (const g of shown) { const c = byChamp[g.champion || '?'] ||= { n: 0, w: 0, k: 0, d: 0, a: 0, s: 0 }; c.n++; if (g.result === 'win') c.w++;
+    const [k, d, a] = kda(g); if (k != null) { c.k += k; c.d += d; c.a += a; c.s++; } }
+  const top = Object.entries(byChamp).filter(([c]) => c !== '?').sort((a, b) => b[1].n - a[1].n).slice(0, 3);
+  $('#msum').style.display = '';
+  $('#msum').innerHTML = `<div class="ring" style="--p:${wr ?? 0}"><span>${wr != null ? wr + '%' : '—'}</span></div>
+    <div class="ms-main"><small>${shown.length} game${shown.length === 1 ? '' : 's'} · ${w}W ${l}L</small>
+      <b>${avg(0)} / <em>${avg(1)}</em> / ${avg(2)}</b><small class="${ratio >= 3 ? 'good' : ''}">${ratio != null ? ratio + ':1 KDA' : 'No stats yet'}</small></div>
+    <div class="ms-champs">${top.map(([c, s]) => `<div class="ms-ch"><i ${bg(dd('champion', c))}></i><div><b>${esc(c)}</b>
+      <small><span class="${s.w / s.n >= .5 ? 'good' : 'bad'}">${Math.round(s.w / s.n * 100)}%</span> (${s.w}W ${s.n - s.w}L)${s.s ? ' · ' + ((s.k + s.a) / Math.max(1, s.d)).toFixed(2) + ' KDA' : ''}</small></div></div>`).join('')}</div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-mg], [data-mr]'); if (!t) return;
+  if (t.dataset.mg) MF.group = t.dataset.mg; else MF.result = t.dataset.mr;
+  loadMatches(false);
+});
+document.addEventListener('change', e => { if (e.target.id === 'mf-champ') { MF.champ = e.target.value; loadMatches(false); } });
+const queueLabel = g => g.queue_name || modeName(g);
 const MODES = { CLASSIC: "Summoner's Rift", ARAM: 'ARAM', CHERRY: 'Arena', URF: 'URF', ARURF: 'ARURF',
   ONEFORALL: 'One for All', NEXUSBLITZ: 'Nexus Blitz', ULTBOOK: 'Ultimate Spellbook', PRACTICETOOL: 'Practice Tool', TUTORIAL: 'Tutorial' };
 function modeName(g) {
@@ -1299,8 +1392,9 @@ document.addEventListener('click', e => {
 });
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
-  const games = (gamesCache = await api.get('/api/games')).filter(isMatch);
-  renderLastMatch(games);
+  const all = (gamesCache = await api.get('/api/games')).filter(isMatch);
+  renderLastMatch(all); renderMatchFilters(all);
+  const games = all.filter(matchVisible);
   if (games[0] && !openMatches.size) openMatches.add(games[0].key); // newest match starts expanded
   for (const k of openBoards) openMatches.add(k);                  // "View scoreboard" from Now
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
@@ -1329,7 +1423,7 @@ async function loadMatches(refreshClips = true) {
       .filter(Boolean).map(([l, v]) => `<div class="stat"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
     return `<div class="mrow ${result} ${open ? 'open' : ''}">
         <div class="mbar"></div>
-        <div class="info"><div class="mode">${esc(modeName(g))}</div><div>${esc(ago(g.started))}</div><hr>
+        <div class="info"><div class="mode">${esc(queueLabel(g))}</div><div>${esc(ago(g.started))}</div><hr>
           <div class="res">${result === 'win' ? 'Victory' : result === 'lose' ? 'Defeat' : 'Played'}</div><div>${g.game_seconds ? mmss(g.game_seconds) : '—'}</div></div>
         <div class="me-box"><div class="me-top">
             <div class="ch" ${champ ? bg(dd('champion', champ)) : ''} title="${esc(g.champion || '')}"><span>${me.level ?? g.level ?? ''}</span></div>
@@ -1350,7 +1444,8 @@ async function loadMatches(refreshClips = true) {
         ${g.board ? `<div class="boards">${scoreboard(g)}</div>` : ''}
         <div class="strip">${strip}</div>
       </div>`;
-  }).join('') : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
+  }).join('') : all.length ? '<div class="list"><div class="empty">No matches with these filters.</div></div>'
+    : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
 const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
 function card(c, i) {
@@ -1372,7 +1467,9 @@ function renderFolders() {
     + `<button class="fchip add" id="fold-new" title="New folder">＋ New folder</button>`;
 }
 async function newFolder(thenMove) {
-  const name = await ask('New folder', '', 'Create');
+  const name = await ask('New folder', '', 'Create', { icon: 'i-folder', placeholder: 'e.g. Best plays',
+    text: 'Group clips in CLIPCO. Your video files stay where they are.',
+    validate: v => folders.some(f => f.toLowerCase() === v.toLowerCase()) ? `There’s already a folder called “${v}”` : '' });
   if (!name) return null;
   const r = await api.post('/api/folders', { action: 'add', name });
   if (!r.ok) { toast('A folder with that name already exists', true); return null; }
@@ -1398,7 +1495,9 @@ $('#folders').addEventListener('contextmenu', e => {
   $$('[data-fa]', ctx).forEach(x => x.onclick = async ev => {
     ev.stopPropagation(); hideCtx();
     if (x.dataset.fa === 'rename') {
-      const nw = await ask('Rename folder', f, 'Rename'); if (!nw || nw === f) return;
+      const nw = await ask('Rename folder', f, 'Rename', { icon: 'i-folder',
+        validate: v => v !== f && folders.some(x => x.toLowerCase() === v.toLowerCase()) ? `There’s already a folder called “${v}”` : '' });
+      if (!nw || nw === f) return;
       const r = await api.post('/api/folders', { action: 'rename', name: f, new: nw });
       if (!r.ok) return toast('A folder with that name already exists', true);
       if (folderSel === f) folderSel = nw;
@@ -1414,7 +1513,7 @@ $('#folders').addEventListener('contextmenu', e => {
 // drag a clip onto a folder to file it (pointer-based; native drag & drop is off)
 let dragClip = null;
 document.addEventListener('pointerdown', e => {
-  const el = e.target.closest('#grid .clip'); if (!el || e.button !== 0) return;
+  const el = e.target.closest('#grid .clip'); if (!el || e.button !== 0 || e.target.closest('input')) return;
   dragClip = { i: +el.dataset.i, x: e.clientX, y: e.clientY, on: false, ghost: null };
 });
 document.addEventListener('pointermove', e => {
@@ -1486,7 +1585,7 @@ $$('#filter button').forEach(b => b.onclick = () => {
   filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
 });
 document.addEventListener('click', e => {
-  const c = e.target.closest('.clip'); if (!c) return;
+  const c = e.target.closest('.clip'); if (!c || e.target.closest('input.rn')) return;
   if (window.__noClick && Date.now() - window.__noClick < 300) return; // that was a drag onto a folder
   openViewer(+c.dataset.i);
 });
@@ -1764,6 +1863,7 @@ function openEditor(key) {
   ED.moments.sort((a, b) => a.vs - b.vs);
   $('#ed-title').textContent = g.edit_of ? g.title || 'Clip' : `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
   $('#ed-export').textContent = g.edit_of ? 'Export video' : 'Export highlight video';
+  loadSkins();
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
@@ -2113,7 +2213,7 @@ function syncMusic() {
   $('#ed-mvol').value = MSET.volume ?? 60; $('#ed-gvol').value = MSET.game ?? 70;
   MSET.id = id; saveMSet();
 }
-function stopPreview() { if (musicPrev) { musicPrev.pause(); musicPrev = null; $('#ed-mprev').textContent = '▶'; } }
+function stopPreview() { if (musicPrev) { musicPrev.pause(); musicPrev = null; } $('#ed-mprev').textContent = '▶ Preview'; $('#ed-mprev').classList.remove('on'); }
 $('#ed-music').onchange = async e => {
   stopPreview();
   if (e.target.value !== '__add') return syncMusic();
@@ -2129,7 +2229,7 @@ $('#ed-mprev').onclick = () => {
   if (musicPrev) return stopPreview();
   musicPrev = new Audio('/music/' + encodeURIComponent($('#ed-music').value));
   musicPrev.volume = (MSET.volume ?? 60) / 100; musicPrev.play().catch(() => { });
-  musicPrev.onended = stopPreview; $('#ed-mprev').textContent = '■';
+  musicPrev.onended = stopPreview; $('#ed-mprev').textContent = '■ Stop'; $('#ed-mprev').classList.add('on');
 };
 $('#ed-mdel').onclick = async () => {
   const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id); if (!m) return;
@@ -2144,6 +2244,26 @@ function outName() {
   const picked = ED ? ED.moments.filter(m => m.picked) : [];
   return picked.length === 1 ? picked[0].title : ED && ED.game.edit_of ? (ED.game.title || 'Clip') : 'Highlights';
 }
+// which skin's splash art the title card uses (detected in game, or chosen here)
+async function loadSkins() {
+  const box = $('#ed-skin'), g = ED && ED.game, champ = g && g.champion;
+  if (!champ || !$('#ed-intro').checked) { box.style.display = 'none'; return; }
+  const list = loadSkins.cache[champ] || (loadSkins.cache[champ] = await api.get('/skins/' + encodeURIComponent(champ)).catch(() => []));
+  if (!list.length || !ED || ED.game !== g) { box.style.display = 'none'; return; }
+  const cur = list.some(s => s.num === g.skin_id) ? g.skin_id : 0;
+  $('#ed-skin-sel').innerHTML = list.map(s => `<option value="${s.num}">${esc(s.name)}</option>`).join('');
+  $('#ed-skin-sel').value = String(cur);
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(champ)}/${cur}.jpg')`;
+  box.style.display = 'inline-flex';
+}
+loadSkins.cache = {};
+$('#ed-skin-sel').onchange = async e => {
+  const g = ED.game, num = +e.target.value;
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(g.champion)}/${num}.jpg')`;
+  const r = await api.post('/api/game/skin', { game: g.key, skin: num });
+  if (r.ok) { g.skin_id = num; toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
+};
+$('#ed-intro').addEventListener('change', loadSkins);
 $('#ed-export').onclick = async () => {
   // picked moments in game order; overlapping ranges merge so nothing plays twice
   const rs = ED.moments.filter(m => m.picked).map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
@@ -2186,6 +2306,34 @@ function renderKeep(games) {
 const ctx = $('#ctx');
 function hideCtx() { ctx.classList.remove('show'); }
 function whenLoaded(fn) { const p = $('#player'); if (p.readyState >= 1) fn(); else p.addEventListener('loadedmetadata', fn, { once: true }); }
+// rename a clip on its card: the title turns into a text field
+let ctxEl = null;
+function renameInPlace(c, i) {
+  const el = (ctxEl && ctxEl.isConnected && +ctxEl.dataset.i === i) ? ctxEl
+    : $(`#grid .clip[data-i="${i}"]`) || $(`.clip[data-i="${i}"]`);
+  const b = el && $('b', el);
+  if (!b) { openViewer(i); const n = $('#v-name'); n.focus(); n.select(); return; }
+  const inp = document.createElement('input');
+  inp.className = 'rn'; inp.value = c.title; inp.maxLength = 120; inp.spellcheck = false;
+  b.replaceWith(inp); inp.focus(); inp.select();
+  let finished = false;
+  const finish = async save => {
+    if (finished) return; finished = true;
+    const v = inp.value.trim();
+    if (save && v && v !== c.title) {
+      await api.post('/api/clip/rename', { id: c.id, title: v });
+      c.title = v; toast('Renamed');
+    }
+    loadClips();
+  };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+}
+document.addEventListener('dblclick', e => { // double-click a clip's name to rename it
+  const b = e.target.closest('.clip > div:last-child > b'); if (!b) return;
+  const el = b.closest('.clip'), i = +el.dataset.i; if (!clips[i]) return;
+  e.stopPropagation(); ctxEl = el; renameInPlace(clips[i], i);
+});
 async function editClip(c) {
   const r = await api.post('/api/clip/edit', { id: c.id });
   if (!r.ok) return toast('Couldn’t open that clip in the editor', true);
@@ -2204,7 +2352,7 @@ async function clipAction(c, act, arg) {
     case 'fav':
       c.fav = !c.fav; await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
       toast(c.fav ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
-    case 'rename': openViewer(i); const n = $('#v-name'); n.focus(); n.select(); return;
+    case 'rename': return renameInPlace(c, i);
     case 'trim': openViewer(i); return whenLoaded(() => $('#v-trim').click());
     case 'vertical': openViewer(i); return whenLoaded(startFraming);
     case 'copy': case 'discord': {
@@ -2283,6 +2431,7 @@ document.addEventListener('contextmenu', e => {
   if (e.target.closest('input, textarea')) return; // keep copy/paste in text fields
   e.preventDefault();
   const el = e.target.closest('.clip');
+  ctxEl = el;
   if (el && clips[+el.dataset.i]) showCtx(clips[+el.dataset.i], e.clientX, e.clientY); else hideCtx();
 });
 document.addEventListener('mousedown', e => { if (!e.target.closest('#ctx')) hideCtx(); });
@@ -2460,15 +2609,29 @@ $('#custom-gb-in').addEventListener('change', e => {
   else toast('Pick a size between 1 and 2000 GB', true);
 });
 $('#custom-gb-in').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-// a sheet with a text field; resolves to the typed text, or null when cancelled
-async function ask(title, value = '', ok = 'OK') {
-  const inp = $('#sheet-input');
-  inp.style.display = ''; inp.value = value;
-  setTimeout(() => { inp.focus(); inp.select(); }, 30);
-  inp.onkeydown = e => { if (e.key === 'Enter') $('#sheet-btns button').click(); if (e.key === 'Escape') $$('#sheet-btns button')[1].click(); };
-  const r = await sheet(title, '', [{ label: ok, value: true, primary: true }, { label: 'Cancel', value: false }]);
-  inp.style.display = 'none';
-  return r ? inp.value.trim() : null;
+// "name this" dialog; resolves to the typed text, or null when cancelled.
+// opts: { text, icon (symbol id), placeholder, validate(v) -> error message or '' }
+function ask(title, value = '', ok = 'OK', opts = {}) {
+  return new Promise(resolve => {
+    const box = $('#askbox'), inp = $('#ask-input'), okb = $('#ask-ok'), err = $('#ask-err');
+    $('#ask-title').textContent = title;
+    $('#ask-text').textContent = opts.text || ''; $('#ask-text').style.display = opts.text ? '' : 'none';
+    $('#ask-ico').innerHTML = `<svg viewBox="0 0 24 24"><use href="#${opts.icon || 'i-edit'}"/></svg>`;
+    inp.value = value; inp.placeholder = opts.placeholder || ''; okb.textContent = ok;
+    const check = () => {
+      const v = inp.value.trim(), msg = v ? (opts.validate ? opts.validate(v) : '') : '';
+      err.textContent = msg; inp.classList.toggle('bad', !!msg); okb.disabled = !v || !!msg;
+      return !okb.disabled;
+    };
+    const done = r => { box.classList.remove('show'); inp.oninput = box.onmousedown = $('#ask-form').onsubmit = $('#ask-cancel').onclick = inp.onkeydown = null; resolve(r); };
+    inp.oninput = check; check();
+    inp.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    $('#ask-form').onsubmit = e => { e.preventDefault(); if (check()) done(inp.value.trim()); };
+    $('#ask-cancel').onclick = () => done(null);
+    box.onmousedown = e => { if (e.target === box) done(null); }; // click outside = cancel
+    box.classList.add('show');
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
 }
 function sheet(title, text, buttons) {
   return new Promise(resolve => {

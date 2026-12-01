@@ -94,6 +94,19 @@ class HighlightTests(unittest.TestCase):
         self.assertEqual([c[2]["kinds"] for c in clips], [["fight", "kill"], ["death"]])
         self.assertLess(clips[0][0], clips[1][0])
 
+    def test_death_in_a_teamfight_is_its_own_moment(self):
+        s = Scenario("everything", clip_deaths=True)
+        s.col.merge_gap = 30
+        s.ev(kill("Bob", "Ally2"), dt=0)
+        s.ev(kill("Ally", "Carl", ["Me"]), dt=0.5)
+        s.ev(kill("Zed", "Me"), dt=0.5)                 # you die mid-fight
+        s.ev(kill("Ally", "Zed"), dt=0.5)               # the fight goes on without you
+        s.ev(kill("Ally", "Bob", ["Ally2"]), dt=0.5)
+        s.col.flush()
+        kinds = [c[2]["kinds"] for c in sorted(s.saved, key=lambda c: c[0])]
+        self.assertIn(["death"], kinds)
+        self.assertFalse(any("death" in k for k in kinds if k != ["death"]))
+
     def test_shutdown_uses_backlog_streak(self):
         s = Scenario("best")
         s.det.prime([kill("Zed", "Ally"), kill("Zed", "Ally2"), kill("Zed", "Ally")])
