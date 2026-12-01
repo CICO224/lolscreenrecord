@@ -14,7 +14,7 @@ from pathlib import Path
 from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
-                     find_ffmpeg, list_microphones, monitor_count)
+                     find_ffmpeg, find_game, list_microphones, monitor_count)
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
 from .replay import CaptureSession, Library, concat, make_thumbnail, probe_duration
@@ -52,6 +52,7 @@ class Engine:
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
         self._game_id = 0
+        self._force_screen = False
         self.feed: collections.deque = collections.deque(maxlen=40)
         self.error: str | None = None
         self.notice: dict | None = None
@@ -100,19 +101,30 @@ class Engine:
         if not self.ffmpeg or not self.settings["enabled"] or self.session:
             return
         s = self.settings
+        hwnd = pid = None
+        if s["capture_target"] == "game" or s["audio_source"] == "game":
+            for _ in range(6):  # the window can appear a moment after the API
+                hwnd, pid = find_game()
+                if hwnd:
+                    break
+                time.sleep(0.5)
+        window = hwnd if s["capture_target"] == "game" and not self._force_screen else None
         cfg = CaptureConfig(ffmpeg=self.ffmpeg, encoder=self._encoder(), fps=s["fps"],
                             quality=s["quality"], monitor=s["monitor"],
-                            cursor=s["show_cursor"])
+                            cursor=s["show_cursor"], window=window)
         work = DATA_DIR / "buffer" / time.strftime("%Y%m%d_%H%M%S")
         ring = None if s["mode"] in ("full", "both") else RING_SECONDS
         self.session = CaptureSession(cfg, work, ring, game_audio=s["game_audio"],
-                                      microphone=s["microphone"] or None)
+                                      microphone=s["microphone"] or None,
+                                      audio_pid=pid if s["audio_source"] == "game" else None)
         self.session.mode = s["mode"]
         self.session.start()
         self.collector = Collector(self._save_auto, s["pre_seconds"], s["post_seconds"],
                                    THRESHOLDS[s["sensitivity"]], RING_SECONDS - 10,
                                    fights=s["clip_fights"])
         self.error = self.session.audio_note
+        if s["capture_target"] == "game" and not window:
+            self.error = "League window not found — recording the whole screen"
         self._restarts = 0
 
     def _stop_capture(self, assemble: bool, background: bool = True) -> None:
@@ -160,6 +172,8 @@ class Engine:
                     if self._restarts < 3:
                         self._restarts += 1
                         restarts = self._restarts
+                        if s.cfg.window:  # window capture failed: use the screen instead
+                            self._force_screen = True
                         self._stop_capture(assemble=True)
                         self._start_capture()
                         self._restarts = restarts
@@ -198,6 +212,7 @@ class Engine:
                 self.detector.prime(ev.get("Backlog") or [])
                 self.game_started = now
                 self.game_clips = []
+                self._force_screen = False
                 self._game_id += 1
                 self.feed.clear()
                 self._feed("Game started", "info")
@@ -385,6 +400,8 @@ class Engine:
             "enabled": self.settings["enabled"],
             "in_game": self.in_game,
             "recording": bool(s and s.running),
+            "source": ("League window" if s.cfg.window else "Whole screen") if s else None,
+            "audio_scope": s.audio_scope if s else None,
             "mode": s.mode if s else self.settings["mode"],
             "buffered": s.buffered_seconds() if s else 0,
             "player": self.player.split("#")[0] if self.player else None,

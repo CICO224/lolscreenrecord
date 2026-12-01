@@ -24,11 +24,14 @@ log = logging.getLogger(__name__)
 
 class CaptureSession:
     def __init__(self, cfg: CaptureConfig, work_dir: Path, ring_seconds: int | None,
-                 game_audio: bool = True, microphone: str | None = None):
+                 game_audio: bool = True, microphone: str | None = None,
+                 audio_pid: int | None = None):
         self.cfg = cfg
         self.work_dir = work_dir
         self.ring_seconds = ring_seconds  # None = keep everything (full game)
         self.game_audio = game_audio
+        self.audio_pid = audio_pid  # record only this process's sound (None = everything)
+        self.audio_scope: str | None = None  # "game" / "system" once started
         self.microphone = microphone
         self.process: FFmpegProcess | None = None
         self.loopback: LoopbackStream | None = None
@@ -49,16 +52,23 @@ class CaptureSession:
         inputs = self.cfg.video_input()
         audio_inputs = 0
         self.audio_note = None
+        self.audio_scope = None
         if self.game_audio:
-            try:
-                self.loopback = LoopbackStream()
-                self.loopback.open()
-                inputs += self.loopback.ffmpeg_input_args()
-                audio_inputs += 1
-            except (RuntimeError, OSError) as exc:
-                self.loopback = None
-                self.audio_note = str(exc)
-                log.warning("%s", exc)
+            # Prefer the game's own audio; fall back to everything you hear.
+            for pid in ([self.audio_pid, None] if self.audio_pid else [None]):
+                try:
+                    self.loopback = LoopbackStream(pid=pid)
+                    self.loopback.open()
+                    inputs += self.loopback.ffmpeg_input_args()
+                    audio_inputs += 1
+                    self.audio_scope = "game" if pid else "system"
+                    break
+                except (RuntimeError, OSError) as exc:
+                    self.loopback = None
+                    self.audio_note = str(exc)
+                    log.warning("audio (pid=%s): %s", pid, exc)
+            if self.audio_scope == "system" and self.audio_pid:
+                self.audio_note = "Couldn't isolate League audio — recording all sounds"
         if self.microphone:
             inputs += ["-f", "dshow", "-audio_buffer_size", "50", "-i", f"audio={self.microphone}"]
             audio_inputs += 1

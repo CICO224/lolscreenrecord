@@ -85,6 +85,29 @@ def list_microphones(ffmpeg: str) -> list[str]:
     return mics
 
 
+GAME_WINDOW_TITLE = "League of Legends (TM) Client"
+GAME_EXE = "League of Legends.exe"
+
+
+def find_game() -> tuple[int | None, int | None]:
+    """(window handle, process id) of the running League game, if any."""
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = wintypes.HWND
+    hwnd = user32.FindWindowW(None, GAME_WINDOW_TITLE)
+    if hwnd:
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return int(hwnd), pid.value or None
+    try:  # no window (yet): fall back to the process for audio
+        r = run_quiet(["tasklist", "/FI", f"IMAGENAME eq {GAME_EXE}", "/FO", "CSV", "/NH"], timeout=5)
+        fields = r.stdout.strip().split('","')
+        if len(fields) > 1 and fields[0].strip('"').lower() == GAME_EXE.lower():
+            return None, int(fields[1])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return None, None
+
+
 def monitor_count() -> int:
     try:
         return max(1, ctypes.windll.user32.GetSystemMetrics(80))  # SM_CMONITORS
@@ -101,8 +124,17 @@ class CaptureConfig:
     monitor: int = 0
     keyframe_seconds: int = 2
     cursor: bool = True
+    window: int | None = None  # HWND: record only this window (Windows Graphics Capture)
 
     def video_input(self) -> list[str]:
+        if self.window:
+            # Only the game window's contents -- other windows on top, the
+            # taskbar and the desktop are never recorded. Even dimensions
+            # (-2) keep hardware encoders happy.
+            return ["-f", "lavfi", "-i",
+                    f"gfxcapture=hwnd={self.window}:max_framerate={self.fps}"
+                    f":capture_cursor={int(self.cursor)}:display_border=0:width=-2:height=-2,"
+                    "hwdownload,format=bgra"]
         if self.encoder == "h264_amf" and not self.cursor:
             # AMD's native capture keeps frames on the GPU end to end:
             # ~65 MB RAM vs ~180 MB for ddagrab, but it can't draw the cursor.
