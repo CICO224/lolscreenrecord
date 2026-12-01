@@ -1,0 +1,127 @@
+"""Persistent settings stored in %APPDATA%\\LoL Recorder\\settings.json."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+APP_NAME = "LoL Recorder"
+CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
+
+
+def default_output() -> str:
+    return str(Path.home() / "Videos" / APP_NAME)
+
+
+DEFAULTS = {
+    "enabled": True,            # master switch: capture during games
+    "mode": "clips",            # clips | full | both
+    "clip_kills": True,
+    "clip_assists": False,
+    "clip_deaths": False,
+    "pre_seconds": 15,
+    "post_seconds": 5,
+    "manual_seconds": 30,
+    "quality": "standard",      # low | standard | high
+    "fps": 30,
+    "encoder": "auto",
+    "monitor": 0,
+    "show_cursor": True,
+    "game_audio": True,
+    "microphone": "",
+    "hotkey": "Alt+F10",
+    "output_dir": "",
+    "storage_limit_gb": 20,
+    "launch_at_login": False,
+}
+
+CHOICES = {
+    "mode": {"clips", "full", "both"},
+    "quality": {"low", "standard", "high"},
+    "fps": {30, 60},
+}
+RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
+          "storage_limit_gb": (0, 2000), "monitor": (0, 16)}
+
+
+class Settings:
+    def __init__(self, path: Path = CONFIG_DIR / "settings.json"):
+        self.path = path
+        self._lock = threading.Lock()
+        self.data = dict(DEFAULTS)
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
+        except (OSError, ValueError):
+            pass
+        if not self.data["output_dir"]:
+            self.data["output_dir"] = default_output()
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    @property
+    def output_dir(self) -> Path:
+        return Path(self.data["output_dir"])
+
+    def update(self, changes: dict) -> dict:
+        """Validate and apply changes; returns what actually changed."""
+        applied = {}
+        with self._lock:
+            for key, value in changes.items():
+                if key not in DEFAULTS:
+                    continue
+                default = DEFAULTS[key]
+                try:
+                    if isinstance(default, bool):
+                        value = bool(value)
+                    elif isinstance(default, int):
+                        value = int(value)
+                    else:
+                        value = str(value)
+                except (TypeError, ValueError):
+                    continue
+                if key in CHOICES and value not in CHOICES[key]:
+                    continue
+                if key in RANGES:
+                    lo, hi = RANGES[key]
+                    value = max(lo, min(hi, value))
+                if key == "output_dir" and not value.strip():
+                    value = default_output()
+                if self.data[key] != value:
+                    self.data[key] = value
+                    applied[key] = value
+            if applied:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+                tmp.replace(self.path)
+        if "launch_at_login" in applied:
+            set_launch_at_login(applied["launch_at_login"])
+        return applied
+
+
+def launcher_command(background: bool) -> str:
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    script = Path(__file__).resolve().parent.parent / "LoL Recorder.pyw"
+    cmd = f'"{pyw if pyw.exists() else exe}" "{script}"'
+    return cmd + (" --background" if background else "")
+
+
+def set_launch_at_login(enabled: bool) -> None:
+    import winreg
+    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                         r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
+    with key:
+        if enabled:
+            winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, launcher_command(background=True))
+        else:
+            try:
+                winreg.DeleteValue(key, APP_NAME)
+            except FileNotFoundError:
+                pass

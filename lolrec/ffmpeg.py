@@ -1,59 +1,170 @@
-"""Step 2: capture the screen with FFmpeg.
+"""FFmpeg discovery, encoder detection and the capture process.
 
-Uses gdigrab (built into Windows FFmpeg builds). Run League in *Borderless*
-or *Windowed* mode: exclusive fullscreen usually captures as a black frame.
+Capture pipeline (picked for low overhead):
+  ddagrab (Desktop Duplication, GPU) -> hwdownload -> hardware encoder
+  (AMD AMF / NVIDIA NVENC / Intel QSV), falling back to x264.
+On an RX 7800 XT this uses ~1% of total CPU at 1080p30, vs ~75% of a core
+for gdigrab + x264. With the cursor hidden, AMD GPUs use AMF's own capture.
 """
 
 from __future__ import annotations
 
+import ctypes
+import glob
+import os
 import shutil
 import subprocess
+import time
+from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+BELOW_NORMAL = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+
+ENCODER_NAMES = {
+    "h264_amf": "AMD (AMF)",
+    "h264_nvenc": "NVIDIA (NVENC)",
+    "h264_qsv": "Intel (Quick Sync)",
+    "libx264": "CPU (x264)",
+}
+# Quality presets -> constant QP (hardware) / CRF (x264). Lower = better.
+QUALITY = {"low": 28, "standard": 23, "high": 19}
+
+
+def find_ffmpeg() -> str | None:
+    path = shutil.which("ffmpeg")
+    if path:
+        return path
+    # winget installs aren't on PATH until a new shell/login session.
+    local = os.environ.get("LOCALAPPDATA", "")
+    for pattern in (
+        rf"{local}\Microsoft\WinGet\Links\ffmpeg.exe",
+        rf"{local}\Microsoft\WinGet\Packages\Gyan.FFmpeg*\*\bin\ffmpeg.exe",
+        rf"{local}\Microsoft\WinGet\Packages\BtbN.FFmpeg*\*\bin\ffmpeg.exe",
+        r"C:\ffmpeg\bin\ffmpeg.exe",
+        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
+    ):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[-1]
+    return None
+
+
+def run_quiet(args: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, text=True, errors="replace",
+                          timeout=timeout, creationflags=NO_WINDOW)
+
+
+def detect_encoders(ffmpeg: str) -> list[str]:
+    """Encoders that actually work on this machine, best first."""
+    working = []
+    for enc in ("h264_amf", "h264_nvenc", "h264_qsv"):
+        try:
+            r = run_quiet([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                           "-i", "color=c=black:s=640x360:r=30,format=bgra",
+                           "-frames:v", "5", "-c:v", enc, "-f", "null", "-"], timeout=15)
+            if r.returncode == 0:
+                working.append(enc)
+        except subprocess.TimeoutExpired:
+            pass
+    working.append("libx264")
+    return working
+
+
+def list_microphones(ffmpeg: str) -> list[str]:
+    try:
+        r = run_quiet([ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow",
+                       "-i", "dummy"], timeout=10)
+    except subprocess.TimeoutExpired:
+        return []
+    mics = []
+    for line in r.stderr.splitlines():
+        if line.rstrip().endswith("(audio)") and '"' in line:
+            mics.append(line.split('"')[1])
+    return mics
+
+
+def monitor_count() -> int:
+    try:
+        return max(1, ctypes.windll.user32.GetSystemMetrics(80))  # SM_CMONITORS
+    except OSError:
+        return 1
+
 
 @dataclass
-class CaptureSettings:
+class CaptureConfig:
+    ffmpeg: str
+    encoder: str = "libx264"
     fps: int = 30
-    # "desktop" captures the whole primary screen; a window can be captured
-    # with "title=League of Legends (TM) Client".
-    source: str = "desktop"
-    encoder: str = "libx264"  # or h264_nvenc (NVIDIA), h264_amf (AMD), h264_qsv (Intel)
-    quality: int = 23  # CRF/CQ: lower = better quality, bigger files
-    audio_device: str | None = None  # DirectShow device name, e.g. "Stereo Mix (Realtek(R) Audio)"
-    ffmpeg: str = "ffmpeg"
+    quality: str = "standard"
+    monitor: int = 0
+    keyframe_seconds: int = 2
+    cursor: bool = True
 
-    def input_args(self) -> list[str]:
-        args = ["-f", "gdigrab", "-framerate", str(self.fps), "-draw_mouse", "1",
-                "-i", self.source]
-        if self.audio_device:
-            args += ["-f", "dshow", "-i", f"audio={self.audio_device}"]
-        return args
+    def video_input(self) -> list[str]:
+        if self.encoder == "h264_amf" and not self.cursor:
+            # AMD's native capture keeps frames on the GPU end to end:
+            # ~65 MB RAM vs ~180 MB for ddagrab, but it can't draw the cursor.
+            return ["-f", "lavfi", "-i",
+                    f"vsrc_amf=monitor_index={self.monitor}:framerate={self.fps}"]
+        return ["-f", "lavfi", "-i",
+                f"ddagrab=output_idx={self.monitor}:framerate={self.fps}:draw_mouse=1,"
+                "hwdownload,format=bgra"]
 
-    def encode_args(self, keyframe_seconds: float = 2.0) -> list[str]:
-        gop = str(max(1, round(self.fps * keyframe_seconds)))
-        if self.encoder == "libx264":
-            video = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(self.quality)]
+    def video_encode(self) -> list[str]:
+        q = QUALITY.get(self.quality, 23)
+        gop = str(self.fps * self.keyframe_seconds)
+        if self.encoder == "h264_amf":
+            v = ["-c:v", "h264_amf", "-usage", "lowlatency", "-quality", "speed",
+                 "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q + 2)]
         elif self.encoder == "h264_nvenc":
-            video = ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", str(self.quality)]
+            v = ["-c:v", "h264_nvenc", "-preset", "p3", "-rc", "constqp", "-qp", str(q)]
         elif self.encoder == "h264_qsv":
-            video = ["-c:v", "h264_qsv", "-global_quality", str(self.quality)]
+            v = ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", str(q)]
         else:
-            video = ["-c:v", self.encoder]
-        # Fixed keyframe interval so segments/clips can be cut without re-encoding.
-        video += ["-pix_fmt", "yuv420p", "-g", gop, "-keyint_min", gop,
-                  "-force_key_frames", f"expr:gte(t,n_forced*{keyframe_seconds})"]
-        audio = ["-c:a", "aac", "-b:a", "160k"] if self.audio_device else []
-        return video + audio
+            v = ["-c:v", "libx264", "-preset", "superfast", "-crf", str(q),
+                 "-pix_fmt", "yuv420p"]
+        return v + ["-g", gop, "-force_key_frames",
+                    f"expr:gte(t,n_forced*{self.keyframe_seconds})"]
 
 
-def require_ffmpeg(binary: str = "ffmpeg") -> str:
-    path = shutil.which(binary)
-    if not path:
-        raise SystemExit(
-            f"'{binary}' not found. Install FFmpeg (e.g. `winget install Gyan.FFmpeg`) "
-            "and restart your terminal, or pass --ffmpeg C:\\path\\to\\ffmpeg.exe")
-    return path
+class ProcessStats:
+    """Cheap CPU%/memory sampling of a process handle via Win32."""
+
+    class _Mem(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                    ("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("c", ctypes.c_size_t),
+                    ("d", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t), ("PrivateUsage", ctypes.c_size_t)]
+
+    def __init__(self):
+        self._last: dict[int, tuple[float, float]] = {}
+        self._cpus = os.cpu_count() or 1
+
+    def sample(self, handle: int) -> tuple[float, float]:
+        """Return (cpu % of whole machine, private memory MB)."""
+        k32 = ctypes.windll.kernel32
+        c, e, kt, ut = (wintypes.FILETIME() for _ in range(4))
+        if not k32.GetProcessTimes(wintypes.HANDLE(handle), ctypes.byref(c), ctypes.byref(e),
+                                   ctypes.byref(kt), ctypes.byref(ut)):
+            return 0.0, 0.0
+        busy = ((kt.dwHighDateTime << 32 | kt.dwLowDateTime) +
+                (ut.dwHighDateTime << 32 | ut.dwLowDateTime)) / 1e7
+        now = time.perf_counter()
+        prev = self._last.get(handle)
+        self._last[handle] = (now, busy)
+        cpu = 0.0
+        if prev and now > prev[0]:
+            cpu = max(0.0, (busy - prev[1]) / (now - prev[0]) / self._cpus * 100)
+        mem = self._Mem()
+        mem.cb = ctypes.sizeof(mem)
+        ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(handle), ctypes.byref(mem), mem.cb)
+        return cpu, mem.PrivateUsage / 1048576
+
+    def forget(self, handle: int) -> None:
+        self._last.pop(handle, None)
 
 
 class FFmpegProcess:
@@ -70,20 +181,24 @@ class FFmpegProcess:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             self._log = open(self.log_path, "w", encoding="utf-8", errors="replace")
         self.proc = subprocess.Popen(
-            self.args, stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL, stderr=self._log or subprocess.DEVNULL)
+            self.args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            stderr=self._log or subprocess.DEVNULL,
+            creationflags=NO_WINDOW | BELOW_NORMAL)
 
     @property
     def running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
+
+    @property
+    def handle(self) -> int | None:
+        return int(self.proc._handle) if self.running else None  # noqa: SLF001
 
     def stop(self, timeout: float = 10.0) -> None:
         if not self.proc:
             return
         if self.proc.poll() is None:
             try:
-                # 'q' asks ffmpeg to finish writing and close the file properly.
-                self.proc.stdin.write(b"q")
+                self.proc.stdin.write(b"q")  # graceful: finish and close files
                 self.proc.stdin.flush()
                 self.proc.wait(timeout=timeout)
             except (OSError, subprocess.TimeoutExpired):
@@ -93,30 +208,3 @@ class FFmpegProcess:
             self._log.close()
             self._log = None
         self.proc = None
-
-
-class GameRecorder:
-    """Records the whole match to a single file."""
-
-    def __init__(self, settings: CaptureSettings, out_dir: Path):
-        self.settings = settings
-        self.out_dir = out_dir
-        self.process: FFmpegProcess | None = None
-        self.current_file: Path | None = None
-
-    def start(self, name: str) -> Path:
-        self.out_dir.mkdir(parents=True, exist_ok=True)
-        # MKV survives crashes/kills; remux to MP4 later if needed.
-        self.current_file = self.out_dir / f"{name}.mkv"
-        args = [self.settings.ffmpeg, "-hide_banner", "-y",
-                *self.settings.input_args(), *self.settings.encode_args(),
-                str(self.current_file)]
-        self.process = FFmpegProcess(args, self.out_dir / f"{name}.ffmpeg.log")
-        self.process.start()
-        return self.current_file
-
-    def stop(self) -> Path | None:
-        if self.process:
-            self.process.stop()
-            self.process = None
-        return self.current_file

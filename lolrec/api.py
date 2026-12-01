@@ -8,13 +8,14 @@ skip TLS verification -- it's localhost only.
 from __future__ import annotations
 
 import json
+import os
 import ssl
 import time
 import urllib.error
 import urllib.request
 from typing import Iterator
 
-DEFAULT_BASE_URL = "https://127.0.0.1:2999/liveclientdata"
+DEFAULT_BASE_URL = os.environ.get("LOLREC_API_URL", "https://127.0.0.1:2999/liveclientdata")
 
 _SSL_CTX = ssl.create_default_context()
 _SSL_CTX.check_hostname = False
@@ -52,6 +53,19 @@ class LiveClient:
     def active_player_name(self) -> str | None:
         name = self._get("activeplayername")
         return name if isinstance(name, str) else None
+
+    def champions(self) -> dict[str, str]:
+        """Map every known player name form (Riot ID, game name, summoner name)
+        to their champion, so kill events can be shown with champions."""
+        players = self._get("playerlist")
+        mapping: dict[str, str] = {}
+        if isinstance(players, list):
+            for p in players:
+                champ = p.get("championName")
+                for key in ("riotId", "riotIdGameName", "summonerName"):
+                    if p.get(key) and champ:
+                        mapping[p[key].split("#")[0].casefold()] = champ
+        return mapping
 
 
 def same_player(a: str | None, b: str | None) -> bool:
