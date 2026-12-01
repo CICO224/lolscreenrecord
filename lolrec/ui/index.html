@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoL Recorder</title>
+<link rel="icon" href="/ui/icon.png" sizes="256x256" type="image/png">
+<style>
+:root {
+  --bg: #f5f5f7;
+  --sidebar: #ebebef;
+  --card: #ffffff;
+  --card-2: #f2f2f5;
+  --text: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #a1a1a6;
+  --hairline: rgba(0,0,0,.09);
+  --accent: #0071e3;
+  --accent-soft: rgba(0,113,227,.12);
+  --red: #ff3b30;
+  --green: #34c759;
+  --orange: #ff9500;
+  --purple: #af52de;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
+  --shadow-lg: 0 24px 80px rgba(0,0,0,.28);
+  --thumb: #e3e3e8;
+  --seg: rgba(118,118,128,.12);
+  --seg-on: #ffffff;
+  --switch-off: rgba(120,120,128,.18);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --sidebar: #232325;
+    --card: #2c2c2e;
+    --card-2: #3a3a3c;
+    --text: #f5f5f7;
+    --text-2: #a1a1a6;
+    --text-3: #6e6e73;
+    --hairline: rgba(255,255,255,.08);
+    --accent: #0a84ff;
+    --accent-soft: rgba(10,132,255,.18);
+    --red: #ff453a;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --purple: #bf5af2;
+    --shadow: 0 1px 2px rgba(0,0,0,.3);
+    --thumb: #3a3a3c;
+    --seg: rgba(118,118,128,.24);
+    --seg-on: #636366;
+    --switch-off: rgba(120,120,128,.32);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  overflow: hidden;
+  user-select: none;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: default; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- sidebar ---------- */
+aside {
+  width: 220px; flex: none;
+  background: var(--sidebar);
+  border-right: 1px solid var(--hairline);
+  display: flex; flex-direction: column;
+  padding: 18px 10px 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
+.brand img { width: 30px; height: 30px; }
+.brand b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+nav { display: flex; flex-direction: column; gap: 2px; }
+nav button {
+  display: flex; align-items: center; gap: 10px;
+  border: 0; background: none; text-align: left;
+  padding: 7px 10px; border-radius: 8px; font-weight: 500; color: var(--text);
+}
+nav button svg { color: var(--accent); }
+nav button:hover { background: rgba(120,120,128,.1); }
+nav button.on { background: var(--accent-soft); }
+.side-status { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--hairline); color: var(--text-2); font-size: 12px; display: grid; gap: 6px; }
+.side-status .row { display: flex; justify-content: space-between; }
+.side-status .row span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---------- main ---------- */
+main { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+section { display: none; padding: 30px 36px 48px; max-width: 1120px; margin: 0 auto; }
+section.on { display: block; animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } }
+.title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -.022em; margin: 0; }
+h2 { font-size: 13px; font-weight: 600; margin: 26px 0 8px 4px; color: var(--text); }
+.spacer { flex: 1; }
+
+/* ---------- cards & hero ---------- */
+.card { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); }
+.hero { padding: 22px 24px; display: flex; align-items: center; gap: 20px; }
+.orb { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--card-2); position: relative; }
+.orb i { width: 18px; height: 18px; border-radius: 50%; background: var(--text-3); transition: background .3s; }
+.orb.rec i { background: var(--red); }
+.orb.rec::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--red); animation: pulse 2s ease-out infinite; }
+.orb.live i { background: var(--green); }
+@keyframes pulse { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.15); opacity: 0; } }
+.hero-text { flex: 1; min-width: 0; }
+.hero-text b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
+.hero-text span { color: var(--text-2); font-size: 13px; }
+.btn {
+  border: 0; border-radius: 980px; padding: 8px 18px; font-weight: 500;
+  background: var(--card-2); color: var(--text); display: inline-flex; align-items: center; gap: 8px;
+  transition: filter .15s, transform .1s, opacity .2s;
+}
+.btn:hover { filter: brightness(.96); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.big { padding: 11px 22px; font-size: 14px; }
+.btn:disabled { opacity: .4; pointer-events: none; }
+.btn.danger { color: var(--red); }
+kbd { font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 6px; border-radius: 5px; background: rgba(255,255,255,.22); }
+.btn:not(.primary) kbd { background: var(--seg); }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.tile { padding: 14px 16px; }
+.tile small { display: block; color: var(--text-2); font-size: 12px; margin-bottom: 2px; }
+.tile b { font-size: 20px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.tile b em { font-style: normal; font-size: 13px; color: var(--text-2); font-weight: 500; margin-left: 2px; }
+
+.cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+.banner { margin-top: 12px; padding: 11px 16px; border-radius: 12px; background: rgba(255,149,0,.14); color: var(--text); display: none; align-items: center; gap: 10px; }
+.banner.show { display: flex; }
+.banner svg { color: var(--orange); }
+
+/* ---------- grouped lists (iOS settings style) ---------- */
+.list { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 16px; position: relative; }
+.item + .item::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--hairline); }
+.item .label { flex: 1; min-width: 0; }
+.item .label small { display: block; color: var(--text-2); font-size: 12px; }
+.item .value { color: var(--text-2); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.foot { color: var(--text-2); font-size: 12px; margin: 7px 16px 0; }
+.empty { padding: 28px 16px; text-align: center; color: var(--text-3); }
+
+.feed .item { min-height: 38px; }
+.feed .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+.feed .kill .dot { background: var(--green); }
+.feed .death .dot { background: var(--red); }
+.feed .assist .dot { background: var(--accent); }
+.feed .info .dot { background: var(--purple); }
+.feed .t { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 12px; }
+.feed .kill .label, .feed .death .label, .feed .assist .label { font-weight: 500; }
+
+/* ---------- controls ---------- */
+.switch { position: relative; width: 42px; height: 26px; flex: none; }
+.switch input { appearance: none; margin: 0; width: 100%; height: 100%; border-radius: 13px; background: var(--switch-off); transition: background .2s; outline: none; }
+.switch input:checked { background: var(--green); }
+.switch i { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2), 0 0 0 .5px rgba(0,0,0,.04); transition: transform .22s cubic-bezier(.3,.7,.4,1); pointer-events: none; }
+.switch input:checked + i { transform: translateX(16px); }
+
+.seg { display: inline-flex; background: var(--seg); border-radius: 8px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: none; padding: 4px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 500; transition: background .15s; white-space: nowrap; }
+.seg button.on { background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+
+.stepper { display: inline-flex; align-items: center; background: var(--seg); border-radius: 8px; }
+.stepper button { border: 0; background: none; width: 30px; height: 28px; font-size: 16px; line-height: 1; }
+.stepper button:hover { color: var(--accent); }
+.stepper span { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; }
+
+select.pop {
+  appearance: none; border: 0; background: var(--seg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+  border-radius: 8px; padding: 5px 30px 5px 11px; max-width: 260px; outline: none;
+}
+select.pop option { background: var(--card); }
+.keycap { border: 0; background: var(--seg); border-radius: 8px; padding: 5px 12px; font-weight: 500; min-width: 110px; }
+.keycap.listening { background: var(--accent); color: #fff; }
+.warn { color: var(--orange); font-size: 12px; }
+
+/* ---------- library ---------- */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; }
+.clip { cursor: default; }
+.clip .thumb { aspect-ratio: 16/9; border-radius: 10px; background: var(--thumb) center/cover no-repeat; position: relative; overflow: hidden; box-shadow: var(--shadow); transition: transform .2s cubic-bezier(.3,.7,.4,1), box-shadow .2s; }
+.clip:hover .thumb { transform: scale(1.025); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.clip .thumb .dur { position: absolute; right: 7px; bottom: 7px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.clip .thumb .kind { position: absolute; left: 7px; top: 7px; font-size: 10.5px; font-weight: 600; color: #fff; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; letter-spacing: .03em; }
+.kind.kill { background: rgba(52,199,89,.92); } .kind.death { background: rgba(255,59,48,.92); }
+.kind.assist { background: rgba(10,132,255,.92); } .kind.manual { background: rgba(175,82,222,.92); }
+.kind.game { background: rgba(255,149,0,.92); } .kind.clip { background: rgba(142,142,147,.9); }
+.clip .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .2s; background: rgba(0,0,0,.15); }
+.clip:hover .thumb .play { opacity: 1; }
+.play span { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.85); backdrop-filter: blur(10px); display: grid; place-items: center; }
+.play svg { width: 18px; height: 18px; fill: #1d1d1f; stroke: none; margin-left: 3px; }
+.clip b { display: block; margin: 9px 2px 1px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip small { display: block; margin: 0 2px; color: var(--text-2); font-size: 12px; }
+.recent { display: grid; gap: 14px; }
+.recent .clip { display: flex; gap: 12px; align-items: center; }
+.recent .clip .thumb { width: 132px; flex: none; }
+.recent .clip b { margin-top: 0; }
+.recent .clip > div:last-child { min-width: 0; }
+
+/* ---------- viewer (Quick Look) ---------- */
+.viewer { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(18px) saturate(1.4); display: none; place-items: center; z-index: 20; padding: 32px; }
+.viewer.show { display: grid; animation: fade .2s ease-out; }
+.panel { background: var(--card); border-radius: 16px; box-shadow: var(--shadow-lg); width: min(1000px, 100%); overflow: hidden; }
+.panel video { display: block; width: 100%; max-height: calc(100vh - 200px); background: #000; aspect-ratio: 16/9; }
+.panel .bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; }
+.panel input.name { flex: 1; border: 0; background: none; font-size: 15px; font-weight: 600; outline: none; padding: 4px 6px; border-radius: 6px; min-width: 0; }
+.panel input.name:focus { background: var(--seg); }
+.panel .meta { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.icon-btn { border: 0; background: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); }
+.icon-btn:hover { background: var(--seg); color: var(--text); }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 30;
+  background: rgba(40,40,42,.9); color: #fff; backdrop-filter: blur(20px); padding: 10px 18px; border-radius: 980px; font-weight: 500;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25); transition: all .3s cubic-bezier(.3,.7,.4,1); display: flex; gap: 8px; align-items: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.toast.err i { background: var(--red); }
+
+@media (max-width: 860px) {
+  .cols { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  aside { width: 64px; padding: 18px 8px; }
+  .brand b, nav button span, .side-status { display: none; }
+  .brand { justify-content: center; padding: 0 0 18px; }
+  nav button { justify-content: center; }
+  section { padding: 24px 18px 40px; }
+}
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<aside>
+  <div class="brand"><img src="/ui/icon.svg" alt=""><b>LoL Recorder</b></div>
+  <nav>
+    <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
+    <button data-page="library"><svg class="i"><use href="#i-film"/></svg><span>Library</span></button>
+    <button data-page="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
+  </nav>
+  <div class="side-status">
+    <div class="row"><span>Status</span><span id="sb-status">—</span></div>
+    <div class="row"><span>CPU</span><span id="sb-cpu">—</span></div>
+    <div class="row"><span>Memory</span><span id="sb-mem">—</span></div>
+  </div>
+</aside>
+
+<main>
+  <!-- NOW -->
+  <section id="home" class="on">
+    <div class="title-row"><h1>Now</h1></div>
+    <div class="card hero">
+      <div class="orb" id="orb"><i></i></div>
+      <div class="hero-text"><b id="hero-title">Starting…</b><span id="hero-sub">&nbsp;</span></div>
+      <button class="btn primary big" id="save-btn" disabled>
+        <svg class="i"><use href="#i-save"/></svg>Save Clip <kbd id="save-kbd">Alt+F10</kbd>
+      </button>
+    </div>
+    <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
+    <div class="tiles">
+      <div class="card tile"><small>CPU usage</small><b id="t-cpu">—</b></div>
+      <div class="card tile"><small>Memory</small><b id="t-mem">—</b></div>
+      <div class="card tile"><small>Replay buffer</small><b id="t-buf">—</b></div>
+      <div class="card tile"><small>Encoder</small><b id="t-enc" style="font-size:16px">—</b></div>
+    </div>
+    <div class="cols">
+      <div>
+        <h2>Live feed</h2>
+        <div class="list feed" id="feed"><div class="empty">Kills and objectives appear here during a game.</div></div>
+      </div>
+      <div>
+        <h2>Recent clips</h2>
+        <div class="recent" id="recent"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIBRARY -->
+  <section id="library">
+    <div class="title-row">
+      <h1>Library</h1>
+      <div class="spacer"></div>
+      <div class="seg" id="filter">
+        <button data-f="all" class="on">All</button>
+        <button data-f="kill">Kills</button>
+        <button data-f="assist">Assists</button>
+        <button data-f="death">Deaths</button>
+        <button data-f="manual">Saved</button>
+        <button data-f="game">Games</button>
+      </div>
+      <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings">
+    <div class="title-row"><h1>Settings</h1></div>
+
+    <h2>Capture</h2>
+    <div class="list">
+      <div class="item"><div class="label">Record games automatically<small>Starts when a match loads, stops when it ends</small></div><label class="switch"><input type="checkbox" data-k="enabled"><i></i></label></div>
+      <div class="item"><div class="label">Mode</div>
+        <div class="seg" data-k="mode"><button data-v="clips">Highlights</button><button data-v="full">Full game</button><button data-v="both">Both</button></div></div>
+    </div>
+    <p class="foot" id="mode-foot"></p>
+
+    <h2>Automatic clips</h2>
+    <div class="list">
+      <div class="item"><div class="label">My kills</div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
+      <div class="item"><div class="label">My assists</div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
+      <div class="item"><div class="label">My deaths</div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
+      <div class="item"><div class="label">Before the play</div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
+      <div class="item"><div class="label">After the play</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
+    </div>
+    <p class="foot">Kills in quick succession are merged into one clip, so a multikill is saved as one clip.</p>
+
+    <h2>Instant replay</h2>
+    <div class="list">
+      <div class="item"><div class="label">Shortcut<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
+      <div class="item"><div class="label">Clip length</div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
+    </div>
+
+    <h2>Video</h2>
+    <div class="list">
+      <div class="item"><div class="label">Quality</div><div class="seg" data-k="quality"><button data-v="low">Smaller</button><button data-v="standard">Standard</button><button data-v="high">High</button></div></div>
+      <div class="item"><div class="label">Frame rate</div><div class="seg" data-k="fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
+      <div class="item"><div class="label">Encoder<small>Hardware encoders barely use the CPU</small></div><select class="pop" data-k="encoder" id="sel-encoder"></select></div>
+      <div class="item"><div class="label">Display</div><select class="pop" data-k="monitor" id="sel-monitor"></select></div>
+      <div class="item"><div class="label">Show mouse cursor<small>On AMD graphics, turning this off saves about 110 MB of memory</small></div><label class="switch"><input type="checkbox" data-k="show_cursor"><i></i></label></div>
+    </div>
+    <p class="foot">Play League in Borderless or Windowed mode. Exclusive fullscreen can't be captured.</p>
+
+    <h2>Audio</h2>
+    <div class="list">
+      <div class="item"><div class="label">Game audio<small>Records what you hear</small></div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
+      <div class="item"><div class="label">Microphone</div><select class="pop" data-k="microphone" id="sel-mic"></select></div>
+    </div>
+
+    <h2>Storage</h2>
+    <div class="list">
+      <div class="item"><div class="label">Save location</div><span class="value" id="out-dir"></span><button class="btn" id="pick-folder">Change…</button></div>
+      <div class="item"><div class="label">Storage limit<small>Oldest videos are removed when full</small></div>
+        <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="0">No limit</option></select></div>
+    </div>
+
+    <h2>General</h2>
+    <div class="list">
+      <div class="item"><div class="label">Open at login<small>Runs quietly in the background until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
+      <div class="item"><div class="label">Quit LoL Recorder<small>Closing this window keeps recording in the background</small></div><button class="btn danger" id="quit">Quit</button></div>
+    </div>
+    <p class="foot">Video and audio changes take effect from the next game.</p>
+  </section>
+</main>
+
+<div class="viewer" id="viewer">
+  <div class="panel">
+    <video id="player" controls autoplay playsinline></video>
+    <div class="bar">
+      <input class="name" id="v-name" spellcheck="false">
+      <span class="meta" id="v-meta"></span>
+      <button class="icon-btn" id="v-reveal" title="Show in Explorer"><svg class="i"><use href="#i-folder"/></svg></button>
+      <button class="icon-btn" id="v-delete" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button>
+      <button class="icon-btn" id="v-close" title="Close (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"><i></i><span></span></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const api = {
+  get: p => fetch(p).then(r => r.json()),
+  post: (p, b) => fetch(p, { method: 'POST', headers: { 'X-LolRec': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()),
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mmss = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip' };
+
+/* ---------- navigation ---------- */
+$$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));
+function go(page) {
+  $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
+  $$('section').forEach(s => s.classList.toggle('on', s.id === page));
+  if (page === 'library') loadClips();
+  if (page === 'settings') loadSettings();
+}
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(text, err) {
+  const t = $('#toast'); $('span', t).textContent = text; t.classList.toggle('err', !!err);
+  t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+/* ---------- state polling (only while the window is visible) ---------- */
+let lastNotice = null, libVersion = -1, feedKey = '', firstState = true;
+async function tick() {
+  if (document.hidden) return;
+  let s; try { s = await api.get('/api/state'); } catch { return; }
+  render(s);
+}
+function render(s) {
+  const orb = $('#orb'); orb.className = 'orb' + (s.recording ? ' rec' : s.in_game ? ' live' : '');
+  let title, sub;
+  if (!s.ready) { title = 'Starting…'; sub = 'Checking FFmpeg and your graphics card'; }
+  else if (s.recording) {
+    title = s.mode === 'clips' ? 'Recording highlights' : 'Recording game';
+    const parts = [];
+    if (s.champion) parts.push(s.champion);
+    if (s.game_started) parts.push(mmss(Date.now() / 1000 - s.game_started) + ' in game');
+    sub = parts.join(' · ') || 'In game';
+  } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
+  else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
+  $('#hero-title').textContent = title; $('#hero-sub').textContent = sub;
+  $('#save-btn').disabled = !s.recording;
+  $('#save-kbd').textContent = s.hotkey || '—';
+  $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
+
+  const banner = s.error || s.busy;
+  $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';
+
+  $('#t-cpu').innerHTML = `${s.cpu.toFixed(1)}<em>%</em>`;
+  $('#t-mem').innerHTML = `${s.memory}<em>MB</em>`;
+  $('#t-buf').innerHTML = s.recording ? (s.mode === 'clips' ? mmss(s.buffered) : mmss(s.buffered) + '<em>recorded</em>') : '—';
+  $('#t-enc').textContent = s.encoder || '—';
+  $('#sb-status').textContent = s.recording ? '● Recording' : s.in_game ? 'In game' : 'Idle';
+  $('#sb-status').style.color = s.recording ? 'var(--red)' : '';
+  $('#sb-cpu').textContent = s.cpu.toFixed(1) + '%';
+  $('#sb-mem').textContent = s.memory + ' MB';
+
+  const key = JSON.stringify(s.feed.map(f => f.at));
+  if (key !== feedKey) {
+    feedKey = key;
+    $('#feed').innerHTML = s.feed.length ? s.feed.map(f => `
+      <div class="item ${f.kind}"><span class="dot"></span><span class="label">${esc(f.text)}</span>
+      <span class="t">${f.time != null ? mmss(f.time) : ''}</span></div>`).join('')
+      : '<div class="empty">Kills and objectives appear here during a game.</div>';
+  }
+  if (s.notice && s.notice.id !== lastNotice) {
+    if (lastNotice !== null || !firstState) toast(s.notice.text, s.notice.error);
+    lastNotice = s.notice.id;
+  } else if (!s.notice) lastNotice = 0;
+  if (s.library_version !== libVersion) { libVersion = s.library_version; loadClips(); }
+  firstState = false;
+}
+setInterval(tick, 1000);
+if (['library', 'settings'].includes(location.hash.slice(1))) go(location.hash.slice(1));
+document.addEventListener('visibilitychange', tick);
+tick();
+
+$('#save-btn').onclick = async () => { const r = await api.post('/api/clip/save'); if (r.ok) toast('Saving clip…'); };
+
+/* ---------- library ---------- */
+let clips = [], filter = 'all', current = -1;
+async function loadClips() {
+  clips = await api.get('/api/clips');
+  renderGrid(); renderRecent();
+}
+const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
+function card(c, i) {
+  return `<div class="clip" data-i="${i}">
+    <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KIND[c.kind] || 'Clip'}</span>
+      ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
+      <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
+    <div><b>${esc(c.title)}</b><small>${[c.champion, ago(c.created), size(c.size)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
+}
+function renderGrid() {
+  const list = clips.map((c, i) => [c, i]).filter(([c]) => filter === 'all' || c.kind === filter);
+  $('#grid').innerHTML = list.length ? list.map(([c, i]) => card(c, i)).join('')
+    : `<div class="list" style="grid-column:1/-1"><div class="empty">${clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
+}
+function renderRecent() {
+  $('#recent').innerHTML = clips.length ? clips.slice(0, 4).map(card).join('')
+    : '<div class="list"><div class="empty">No clips yet.</div></div>';
+}
+$$('#filter button').forEach(b => b.onclick = () => {
+  filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
+});
+document.addEventListener('click', e => { const c = e.target.closest('.clip'); if (c) openViewer(+c.dataset.i); });
+$('#open-folder').onclick = () => api.post('/api/reveal');
+
+/* ---------- viewer ---------- */
+function openViewer(i) {
+  const c = clips[i]; if (!c) return;
+  current = i;
+  $('#player').src = '/media/' + encodeURIComponent(c.id);
+  $('#v-name').value = c.title;
+  $('#v-meta').textContent = [c.champion, new Date(c.created * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), size(c.size)].filter(Boolean).join(' · ');
+  $('#v-delete').dataset.confirm = '';
+  $('#v-delete').style.color = '';
+  $('#viewer').classList.add('show');
+}
+function closeViewer() { $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+$('#v-close').onclick = closeViewer;
+$('#viewer').onclick = e => { if (e.target.id === 'viewer') closeViewer(); };
+document.addEventListener('keydown', e => {
+  if (current < 0 || document.activeElement === $('#v-name')) return;
+  if (e.key === 'Escape') closeViewer();
+  if (e.key === 'ArrowRight' && e.altKey) openViewer(Math.min(clips.length - 1, current + 1));
+  if (e.key === 'ArrowLeft' && e.altKey) openViewer(Math.max(0, current - 1));
+});
+$('#v-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = clips[current].title; e.target.blur(); } });
+$('#v-name').addEventListener('blur', async e => {
+  const c = clips[current]; if (!c || e.target.value.trim() === c.title || !e.target.value.trim()) return;
+  c.title = e.target.value.trim(); await api.post('/api/clip/rename', { id: c.id, title: c.title });
+});
+$('#v-reveal').onclick = () => api.post('/api/reveal', { id: clips[current].id });
+$('#v-delete').onclick = async e => {
+  const b = e.currentTarget;
+  if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.style.color = 'var(--red)'; b.title = 'Click again to delete'; toast('Click delete again to confirm'); return; }
+  const id = clips[current].id; closeViewer();
+  await api.post('/api/clip/delete', { id }); toast('Deleted'); loadClips();
+};
+
+/* ---------- settings ---------- */
+let S = {}, O = {};
+async function loadSettings() { const r = await api.get('/api/settings'); S = r.settings; O = r.options; renderSettings(); }
+async function set(k, v) {
+  const r = await api.post('/api/settings', { [k]: v }); S = r.settings; O = r.options; renderSettings();
+}
+function renderSettings() {
+  $$('input[type=checkbox][data-k]').forEach(i => i.checked = !!S[i.dataset.k]);
+  $$('.seg[data-k]').forEach(g => $$('button', g).forEach(b => b.classList.toggle('on', String(S[g.dataset.k]) === b.dataset.v)));
+  $$('.stepper').forEach(st => $('span', st).textContent = S[st.dataset.k] + ' s');
+  $('#sel-encoder').innerHTML = '<option value="auto">Automatic</option>' + (O.encoders || []).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  $('#sel-monitor').innerHTML = Array.from({ length: O.monitors || 1 }, (_, i) => `<option value="${i}">Display ${i + 1}${i ? '' : ' (main)'}</option>`).join('');
+  $('#sel-mic').innerHTML = '<option value="">None</option>' + (O.microphones || []).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  $$('select[data-k]').forEach(s => s.value = String(S[s.dataset.k]));
+  $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
+  $('#hotkey').textContent = S.hotkey || 'None';
+  $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
+  $('#mode-foot').textContent = {
+    clips: 'Keeps the last couple of minutes in a small rolling buffer and saves only your highlights. Uses the least disk space.',
+    full: 'Records the whole match into one video. The shortcut still saves instant replays.',
+    both: 'Records the whole match and also saves highlight clips. Both come from one encoder, so it costs no extra CPU.',
+  }[S.mode];
+}
+$$('input[type=checkbox][data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
+$$('.seg[data-k]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (b) set(g.dataset.k, g.dataset.k === 'fps' ? +b.dataset.v : b.dataset.v); });
+$$('.stepper').forEach(st => {
+  const [minus, plus] = $$('button', st);
+  const step = d => { const k = st.dataset.k, v = Math.min(+st.dataset.max, Math.max(+st.dataset.min, S[k] + d * +st.dataset.step)); if (v !== S[k]) set(k, v); };
+  minus.onclick = () => step(-1); plus.onclick = () => step(1);
+});
+$$('select[data-k]').forEach(s => s.onchange = () => set(s.dataset.k, ['monitor', 'storage_limit_gb'].includes(s.dataset.k) ? +s.value : s.value));
+$('#pick-folder').onclick = async () => { const r = await api.post('/api/pick-folder'); S = r.settings; renderSettings(); loadClips(); };
+$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">LoL Recorder has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
+
+// Hotkey recorder: click, then press a combination (Esc cancels, Backspace clears).
+const hk = $('#hotkey');
+hk.onclick = () => { hk.classList.add('listening'); hk.textContent = 'Press keys…'; };
+hk.addEventListener('blur', () => { if (hk.classList.contains('listening')) { hk.classList.remove('listening'); renderSettings(); } });
+hk.addEventListener('keydown', e => {
+  if (!hk.classList.contains('listening')) return;
+  e.preventDefault();
+  if (e.key === 'Escape') { hk.blur(); return; }
+  if (e.key === 'Backspace') { hk.classList.remove('listening'); set('hotkey', ''); return; }
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+  let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : /^F\d+$/.test(e.key) ? e.key : ({ Home: 'Home', End: 'End', Insert: 'Insert', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause' })[e.key];
+  if (!key) return;
+  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
+  if (!mods.length && !/^F\d+$/.test(key)) { hk.textContent = 'Add Ctrl, Alt or Shift'; return; }
+  hk.classList.remove('listening');
+  set('hotkey', [...mods, key].join('+'));
+});
+</script>
+</body>
+</html>
