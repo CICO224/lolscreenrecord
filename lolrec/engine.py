@@ -590,6 +590,31 @@ class Engine:
         self._notify("Game discarded", toast=False)
         return True
 
+    def clip_project(self, clip_id: str) -> str | None:
+        """Open any clip in the editor: a small project whose 'full video' is the clip,
+        starting with the whole clip as one picked moment."""
+        path = self.library.path(clip_id)
+        if not path:
+            return None
+        whole = next((g["key"] for g in self.library.games_all() if g.get("video") == path.name), None)
+        if whole:  # a full-game recording already has its match in the editor
+            return whole
+        key = "edit-" + re.sub(r"[^A-Za-z0-9]+", "-", path.stem)[:80]
+        meta = self.library.meta(path.name)
+        match = next((g for g in self.library.games_all() if g.get("key") == meta.get("game")), {})
+        dur = meta.get("duration") or probe_duration(self.ffmpeg, path) or 30
+        info = {k: match[k] for k in ("champion", "champion_id", "result", "kills", "deaths", "assists",
+                                      "started", "mode") if k in match}
+        info.setdefault("champion", meta.get("champion"))
+        info.setdefault("started", meta.get("created", time.time()))
+        self.library.set_game(key, **info, edit_of=path.name, title=meta.get("title") or path.stem,
+                              video=path.name, video_t0=0,
+                              moments=[{"id": "whole", "start": 0, "end": float(dur), "key": float(dur) / 2,
+                                        "title": meta.get("title") or "Clip", "kind": meta.get("kind", "manual"),
+                                        "kinds": [meta.get("kind", "manual")], "score": meta.get("score"),
+                                        "tags": [], "game_time": None, "picked": True}])
+        return key
+
     def update_moments(self, game_key: str, moments: list) -> bool:
         """Save edits from the editor (ranges, picks, added moments)."""
         clean = []

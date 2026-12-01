@@ -122,7 +122,11 @@ aside {
   padding: 16px 10px 12px;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
-.brand img { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18)); }
+.logo { --s: 30px; width: var(--s); height: var(--s); border-radius: 23%; flex: none; display: grid; place-items: center;
+  background: radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.28), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, #fff), color-mix(in srgb, var(--accent) 82%, #000));
+  box-shadow: 0 1px 2px rgba(0,0,0,.2), inset 0 0 0 .5px rgba(255,255,255,.18); }
+.logo svg { width: 74%; height: 74%; filter: drop-shadow(0 calc(var(--s) * .03) calc(var(--s) * .03) rgba(0,0,0,.3)); }
 .brand b { font: 600 15px/1 "SF Pro Display", "Segoe UI Variable Display", -apple-system, system-ui, sans-serif; letter-spacing: .04em; color: var(--text); }
 .clip small.when { margin-top: 1px; color: var(--text-3); }
 nav { display: flex; flex-direction: column; gap: 1px; }
@@ -255,11 +259,30 @@ select.pop option { background: var(--card); color: var(--text); }
 input.range { -webkit-appearance: none; appearance: none; width: 160px; height: 4px; border-radius: 2px; background: var(--fill-2); outline: none; }
 input.range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.1); }
 .range-val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.folders { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.fchip { border: 0; border-radius: 8px; padding: 5px 11px; background: var(--fill); color: var(--text); font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 7px; transition: background .12s, box-shadow .12s; }
+.fchip:hover { background: var(--fill-2); }
+.fchip svg.i { width: 14px; height: 14px; color: var(--accent); }
+.fchip small { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fchip.on { background: var(--accent); color: var(--on-accent); } .fchip.on svg.i, .fchip.on small { color: inherit; opacity: .85; }
+.fchip.add { background: none; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.fchip.drop { box-shadow: 0 0 0 2px var(--accent); }
 .fbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
 .frange { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .frange input { border: 0; background: var(--control); box-shadow: var(--control-shadow); border-radius: 7px; padding: 3px 8px; color: var(--text); font: inherit; color-scheme: light dark; }
+.drag-ghost { position: fixed; z-index: 40; pointer-events: none; padding: 5px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  font-size: 12px; font-weight: 600; box-shadow: var(--shadow-lg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcount { color: var(--text-2); font-size: 12px; }
-.swatches { display: flex; gap: 9px; }
+.swatches { display: flex; gap: 9px; align-items: center; }
+.sw-custom { width: 18px; height: 18px; border-radius: 50%; position: relative; cursor: pointer;
+  background: var(--c, conic-gradient(#ff3b30, #ffcc00, #34c759, #5ac8fa, #007aff, #af52de, #ff2d55, #ff3b30));
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.sw-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.sw-custom.on::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; pointer-events: none; }
+.hexin { width: 84px; border: 0; border-radius: 6px; background: var(--control); box-shadow: var(--control-shadow); padding: 3px 8px;
+  font: 12px ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); text-transform: uppercase; outline: none; }
+.hexin:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .swatches button { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; background: var(--c); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .15); position: relative; }
 .swatches button.on::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; }
 .swatches button:focus-visible { outline-offset: 2px; border-radius: 50%; }
@@ -385,7 +408,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 /* editor */
 .ed-wrap { display: grid; gap: 12px; }
 .ed-stage { padding: 0; overflow: hidden; }
-.ed-stage video { display: block; width: 100%; max-height: calc(100vh - 430px); min-height: 220px; aspect-ratio: 16/9; background: #000; }
+.ed-stage video { display: block; width: 100%; max-height: calc(100vh - 470px); min-height: 220px; aspect-ratio: 16/9; background: #000; }
 .ed-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: .5px solid var(--hairline); flex-wrap: wrap; }
 .ed-bar .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); min-width: 104px; }
 .ed-bar .icon-btn svg { width: 15px; height: 15px; }
@@ -401,34 +424,47 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 .ruler { position: relative; height: 22px; cursor: ew-resize; border-bottom: .5px solid var(--hairline); }
 .ruler span { position: absolute; top: 4px; font-size: 10.5px; color: var(--text-3); transform: translateX(-50%); font-variant-numeric: tabular-nums; pointer-events: none; }
 .ruler b { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--hairline); }
-.edtrack { position: relative; height: 58px; margin-top: 8px; border-radius: 8px; background: var(--fill); cursor: text; }
-.edtrack.lanes { height: 96px; }
-.blk { position: absolute; top: 6px; height: 40px; border-radius: 6px; padding: 4px 8px 4px 22px; overflow: hidden;
-  background: color-mix(in srgb, var(--c) 18%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent);
-  font-size: 11.5px; line-height: 1.25; color: var(--text); cursor: pointer; min-width: 8px; transition: box-shadow .12s; }
-.blk.lane1 { top: 50px; }
+.edtrack { position: relative; height: 46px; margin-top: 8px; border-radius: 8px; background: var(--fill); cursor: text; transition: height .15s; }
+.blk { position: absolute; top: 7px; height: 30px; border-radius: 7px; display: grid; place-items: center; overflow: hidden;
+  background: color-mix(in srgb, var(--c) 20%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, transparent);
+  color: var(--c); cursor: pointer; min-width: 24px; transition: box-shadow .12s, background .12s; }
+.blk svg.ki { width: 15px; height: 15px; vertical-align: 0; pointer-events: none; }
+.blk:hover { background: color-mix(in srgb, var(--c) 32%, var(--card)); }
 .blk.picked { background: var(--c); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .blk.cur { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); z-index: 2; }
-.blk b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.blk small { display: block; opacity: .8; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.blk.rec { background: color-mix(in srgb, var(--red) 25%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--red); padding-left: 8px; animation: recpulse 1.2s ease-in-out infinite; pointer-events: none; }
+.blk.rec { background: color-mix(in srgb, var(--red) 25%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--red); color: var(--red); font-size: 11px; font-weight: 600; animation: recpulse 1.2s ease-in-out infinite; pointer-events: none; }
 @keyframes recpulse { 50% { box-shadow: inset 0 0 0 1.5px var(--red), 0 0 0 3px color-mix(in srgb, var(--red) 30%, transparent); } }
 .btn.recording { background: var(--red); color: #fff; }
 .ed-insp input.name { border: 0; background: var(--fill); border-radius: 6px; padding: 3px 8px; font-size: 14px; font-weight: 600; width: min(340px, 100%); outline: none; }
 .ed-insp input.name:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .ed-insp select.pop { max-width: 150px; }
-.blk .tick { position: absolute; left: 5px; top: 5px; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .75; }
+.blk .tick { position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.3px currentColor; opacity: .7; }
 .blk.picked .tick { background: #fff; opacity: 1; box-shadow: none; }
-.blk.picked .tick::after { content: ""; position: absolute; left: 4px; top: 2px; width: 3px; height: 6px; border: solid var(--c); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.blk.narrow .tick { display: none; }
 .blk .eh { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .blk .eh.l { left: 0; } .blk .eh.r { right: 0; }
 .blk.cur .eh { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .phead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none; z-index: 3; }
 .phead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 7px solid var(--red); }
-.ed-insp { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 54px; flex-wrap: wrap; }
-.ed-insp .k { width: 10px; height: 34px; border-radius: 3px; background: var(--c, var(--graphite)); }
-.ed-insp .t { flex: 1; min-width: 180px; }
-.ed-insp .t b { font-size: 14px; } .ed-insp .t small { display: block; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ed-insp { padding: 10px 14px; min-height: 54px; display: grid; gap: 10px; }
+.ins-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kbadge { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--c); color: #fff; flex: none; }
+.kbadge svg.ki { width: 16px; height: 16px; }
+.ins-top .meta { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ins-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grp { display: inline-flex; align-items: center; background: var(--fill); border-radius: 8px; padding: 2px; gap: 2px; }
+.tb { border: 0; background: none; border-radius: 6px; padding: 4px 9px; font-size: 12px; font-weight: 500; color: var(--text); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tb:hover { background: var(--fill-2); }
+.tb.on { background: var(--accent); color: var(--on-accent); }
+.tb svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tc { display: inline-flex; align-items: center; gap: 1px; font-variant-numeric: tabular-nums; font-size: 12px; }
+.tc b { min-width: 52px; text-align: center; font-weight: 600; }
+.tc small { color: var(--text-3); font-size: 10.5px; margin-right: 2px; }
+.tc .tb { padding: 4px 7px; }
+.ed-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.ed-tools .chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-position: right 7px center; }
+.ed-sep { width: 1px; height: 18px; background: var(--hairline); margin: 0 4px; }
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
 .ed-foot .sum { flex: 1; color: var(--text-2); font-size: 12px; }
 .ed-foot .sum b { color: var(--text); }
@@ -494,6 +530,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 .ctx button:hover, .ctx .mi.open { background: var(--accent); color: var(--on-accent); }
 .ctx button:hover svg, .ctx .mi.open svg { color: var(--on-accent); }
 .ctx button.danger { color: var(--red); }
+.ctx button:disabled { opacity: .45; pointer-events: none; }
 .ctx button.danger:hover { background: var(--red); color: #fff; }
 .ctx .mi .chev { margin-left: auto; color: var(--text-3); }
 .ctx hr { border: 0; border-top: .5px solid var(--hairline); margin: 5px 9px; }
@@ -507,6 +544,8 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 .sheet .box b { display: block; font-size: 15px; margin-bottom: 6px; }
 .sheet .box p { color: var(--text-2); margin: 0 0 18px; overflow-wrap: anywhere; word-break: normal; }
 .sheet .box .btns { display: grid; gap: 8px; }
+.sheet-in { width: 100%; border: 0; border-radius: 8px; background: var(--control); box-shadow: var(--control-shadow); padding: 7px 10px; margin: -6px 0 16px; font: inherit; color: var(--text); outline: none; }
+.sheet-in:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .sheet .box .btn { justify-content: center; }
 
 /* trim bar */
@@ -607,6 +646,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -645,7 +685,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
     <button class="tl min" title="Minimize" data-win="minimize"><svg viewBox="0 0 8 8"><path d="M1.2 4h5.6"/></svg></button>
     <button class="tl zoom" title="Zoom" data-win="zoom"><svg viewBox="0 0 8 8"><path d="M4 1.2v5.6M1.2 4h5.6"/></svg></button>
   </div>
-  <div class="brand"><img src="/ui/icon.svg" alt=""><b>CLIPCO</b></div>
+  <div class="brand"><span class="logo"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="#fff" stroke="#fff"><path d="M181.62 83.00 A70 70 0 1 0 181.62 173.00" fill="none" stroke-width="30" stroke-linecap="round"/><path d="M116 103 L116 153 L157 128 Z" stroke-width="14" stroke-linejoin="round"/></g></svg></span><b>CLIPCO</b></div>
   <nav>
     <span class="nav-h">Recorder</span>
     <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
@@ -713,8 +753,8 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
         <button data-f="game">Games</button>
       </div>
       <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search clips, champions, dates…" spellcheck="false"></label>
-      <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
     </div>
+    <div class="folders" id="folders"></div>
     <div class="fbar" id="fbar">
       <select class="pop" id="f-date" title="When">
         <option value="any">Any time</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
@@ -727,6 +767,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
       <span class="spacer"></span>
       <span class="fcount" id="f-count"></span>
       <button class="btn" id="f-reset" style="display:none">Clear filters</button>
+      <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
     </div>
     <div class="grid" id="grid"></div>
   </section>
@@ -743,21 +784,38 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
       <button class="btn" id="ed-back" style="display:none">‹ All games</button>
       <h1 id="ed-title">Editor</h1>
       <span class="spacer"></span>
-      <span class="ed-hint" id="ed-keys">Space play · ←/→ 5 s · M start/stop moment · P pick · N/B next/previous</span>
+      <span class="ed-hint" id="ed-keys" title="Space  play / pause
+←/→  5 s   (Shift: 1 s)
+, / .  one frame
+I / O  set start / end of the selected moment
+S  split the selected moment at the playhead
+M  start / stop a new moment
+P  add to / remove from video
+Delete  remove the selected moment
+N / B  next / previous moment
+Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
     </div>
     <div id="ed-pick"></div>
     <div class="ed-wrap" id="ed-main" style="display:none">
       <div class="card ed-stage">
         <video id="ed-video" preload="metadata"></video>
         <div class="ed-bar">
+          <button class="icon-btn" id="ed-back5" title="Back 5 s (←)"><svg class="i" viewBox="0 0 24 24"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg></button>
+          <button class="icon-btn" id="ed-fb" title="Previous frame (,)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
           <button class="icon-btn" id="ed-play" title="Play/Pause (Space)"><svg class="i"><use href="#i-play"/></svg></button>
+          <button class="icon-btn" id="ed-ff" title="Next frame (.)"><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="icon-btn" id="ed-fwd5" title="Forward 5 s (→)"><svg class="i" viewBox="0 0 24 24"><path d="M13 7l5 5-5 5M6 7l5 5-5 5"/></svg></button>
           <span class="time" id="ed-time">0:00 / 0:00</span>
-          <div class="chips" id="ed-filters"></div>
           <span class="spacer"></span>
-          <button class="icon-btn" id="ed-zout" title="Zoom out">−</button>
-          <button class="icon-btn" id="ed-zin" title="Zoom in">+</button>
+          <select class="pop mini" id="ed-speed" title="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+          <button class="icon-btn" id="ed-mute" title="Mute"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6"/></svg></button>
+          <span class="ed-sep"></span>
+          <button class="icon-btn" id="ed-undo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
         </div>
         <div class="ed-tl">
+          <div class="ed-tools"><div class="chips" id="ed-filters"></div>
+            <button class="icon-btn" id="ed-zout" title="Zoom out (Ctrl+scroll)">−</button>
+            <button class="icon-btn" id="ed-zin" title="Zoom in (Ctrl+scroll)">+</button></div>
           <div class="scroll" id="ed-scroll"><div class="inner" id="ed-inner">
             <div class="ruler" id="ed-ruler"></div>
             <div class="edtrack" id="ed-track"></div>
@@ -795,6 +853,8 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
           <button data-accent="yellow" style="--c:#ffcc00" title="Yellow"></button>
           <button data-accent="green" style="--c:#34c759" title="Green"></button>
           <button data-accent="graphite" style="--c:#8e8e93" title="Graphite"></button>
+          <label class="sw-custom" id="accent-custom" title="Custom color"><input type="color" id="accent-pick"></label>
+          <input id="accent-hex" class="hexin" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Type a hex color">
         </div></div>
     </div>
 
@@ -878,7 +938,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 
     <h2>About</h2>
     <div class="list">
-      <div class="item"><img src="/ui/icon.svg" alt="" style="width:44px;height:44px"><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
+      <div class="item"><span class="logo" style="--s:44px"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="#fff" stroke="#fff"><path d="M181.62 83.00 A70 70 0 1 0 181.62 173.00" fill="none" stroke-width="30" stroke-linecap="round"/><path d="M116 103 L116 153 L157 128 Z" stroke-width="14" stroke-linejoin="round"/></g></svg></span><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
         <small>Records your League of Legends games and finds the best moments for you. Free and open source.</small><small id="update-status">Checks for updates automatically</small></div>
         <button class="btn" id="update-check">Check for updates</button></div>
       <div class="item"><div class="label">Install updates automatically<small>Only while you're not in a game and the window is closed; CLIPCO restarts in the tray</small></div><label class="switch"><input type="checkbox" data-k="auto_update"><i></i></label></div>
@@ -920,6 +980,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
       <span class="meta" id="v-meta"></span>
       <button class="icon-btn" id="v-fav" title="Favorite (never auto-deleted)"><svg class="i"><use href="#i-star"/></svg></button>
       <button class="icon-btn" id="v-trim" title="Trim"><svg class="i"><use href="#i-cut"/></svg></button>
+      <button class="icon-btn" id="v-editor" title="Edit in Editor"><svg class="i"><use href="#i-edit"/></svg></button>
       <div class="menu-wrap">
         <button class="icon-btn" id="v-share" title="Share"><svg class="i"><use href="#i-share"/></svg></button>
         <div class="menu" id="share-menu">
@@ -937,6 +998,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 </div>
 <div class="sheet" id="sheet"><div class="box">
   <b id="sheet-title"></b><p id="sheet-text"></p>
+  <input id="sheet-input" class="sheet-in" style="display:none" maxlength="40" spellcheck="false">
   <div class="btns" id="sheet-btns"></div></div></div>
 <div class="ctx" id="ctx"></div>
 <div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
@@ -967,6 +1029,7 @@ const dates = c => c.match_started
   : `Clipped ${when(c.created)}`;
 const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const I = id => `<svg class="i"><use href="#${id}"/></svg>`;
 const KICON = k => `<svg class="ki"><use href="#k-${['kill', 'death', 'assist', 'fight', 'objective', 'escape', 'manual', 'game', 'reel'].includes(k) ? k : 'clip'}"/></svg>`;
 const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip',
   fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel' };
@@ -1073,14 +1136,16 @@ $('#save-btn').onclick = async () => { const r = await api.post('/api/clip/save'
 /* ---------- library ---------- */
 let clips = [], filter = 'all', current = -1;
 async function loadClips() {
-  clips = await api.get('/api/clips');
+  [clips, folders] = await Promise.all([api.get('/api/clips'), api.get('/api/folders')]);
+  if (folderSel && !folders.includes(folderSel)) folderSel = '';
   renderGrid(); renderRecent();
-  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
+  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
 /* ---------- matches ---------- */
 let gamesCache = [];
+const isMatch = g => !g.edit_of; // clips opened in the editor aren't matches
 const POS = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support', '': '' };
 const POS_ORDER = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
 const dd = (kind, key) => `/ddragon/${kind}/${encodeURIComponent(key).replace(/'/g, '%27')}`;
@@ -1177,7 +1242,7 @@ document.addEventListener('click', e => {
 });
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
-  const games = gamesCache = await api.get('/api/games');
+  const games = (gamesCache = await api.get('/api/games')).filter(isMatch);
   renderLastMatch(games);
   if (games[0] && !openMatches.size) openMatches.add(games[0].key); // newest match starts expanded
   for (const k of openBoards) openMatches.add(k);                  // "View scoreboard" from Now
@@ -1241,6 +1306,86 @@ function card(c, i) {
     <div><b>${esc(c.title)}</b><small>${[c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
       <small class="when">${esc(dates(c))}</small></div></div>`;
 }
+let folders = [], folderSel = '';
+async function loadFolders() { folders = await api.get('/api/folders'); if (folderSel && !folders.includes(folderSel)) folderSel = ''; renderFolders(); }
+function renderFolders() {
+  const n = f => clips.filter(c => c.folder === f).length;
+  $('#folders').innerHTML = `<button class="fchip ${folderSel ? '' : 'on'}" data-fold="">${I('i-film')}All clips<small>${clips.length}</small></button>`
+    + folders.map(f => `<button class="fchip ${folderSel === f ? 'on' : ''}" data-fold="${esc(f)}" title="Right-click to rename or delete">${I('i-folder')}${esc(f)}<small>${n(f)}</small></button>`).join('')
+    + `<button class="fchip add" id="fold-new" title="New folder">＋ New folder</button>`;
+}
+async function newFolder(thenMove) {
+  const name = await ask('New folder', '', 'Create');
+  if (!name) return null;
+  const r = await api.post('/api/folders', { action: 'add', name });
+  if (!r.ok) { toast('A folder with that name already exists', true); return null; }
+  folders = r.folders;
+  if (thenMove) await api.post('/api/clip/folder', { ids: thenMove, folder: name });
+  toast(thenMove ? `Moved to ${name}` : `Folder “${name}” created`);
+  await loadClips(); return name;
+}
+$('#folders').addEventListener('click', e => {
+  if (e.target.closest('#fold-new')) return newFolder();
+  const b = e.target.closest('[data-fold]'); if (!b) return;
+  folderSel = b.dataset.fold; renderFolders(); renderGrid();
+});
+$('#folders').addEventListener('contextmenu', e => {
+  const b = e.target.closest('[data-fold]'); if (!b || !b.dataset.fold) return;
+  e.preventDefault(); e.stopPropagation();
+  const f = b.dataset.fold;
+  ctx.innerHTML = `<div class="ctx-title">${esc(f)}</div>
+    <button data-fa="rename">${I('i-edit')}Rename Folder…</button>
+    <hr><button data-fa="delete" class="danger">${I('i-trash')}Delete Folder…</button>`;
+  ctx.classList.add('show');
+  ctx.style.left = Math.min(e.clientX, innerWidth - ctx.offsetWidth - 8) + 'px'; ctx.style.top = Math.min(e.clientY, innerHeight - ctx.offsetHeight - 8) + 'px';
+  $$('[data-fa]', ctx).forEach(x => x.onclick = async ev => {
+    ev.stopPropagation(); hideCtx();
+    if (x.dataset.fa === 'rename') {
+      const nw = await ask('Rename folder', f, 'Rename'); if (!nw || nw === f) return;
+      const r = await api.post('/api/folders', { action: 'rename', name: f, new: nw });
+      if (!r.ok) return toast('A folder with that name already exists', true);
+      if (folderSel === f) folderSel = nw;
+    } else {
+      const ok = await sheet(`Delete “${f}”?`, 'Only the folder is removed. Its clips stay in All clips.', [
+        { label: 'Delete Folder', value: true, primary: true }, { label: 'Cancel', value: false }]);
+      if (!ok) return;
+      await api.post('/api/folders', { action: 'delete', name: f });
+    }
+    loadClips();
+  });
+}, true);
+// drag a clip onto a folder to file it (pointer-based; native drag & drop is off)
+let dragClip = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('#grid .clip'); if (!el || e.button !== 0) return;
+  dragClip = { i: +el.dataset.i, x: e.clientX, y: e.clientY, on: false, ghost: null };
+});
+document.addEventListener('pointermove', e => {
+  if (!dragClip) return;
+  if (!dragClip.on && Math.hypot(e.clientX - dragClip.x, e.clientY - dragClip.y) < 8) return;
+  if (!dragClip.on) {
+    dragClip.on = true;
+    const g = dragClip.ghost = document.createElement('div');
+    g.className = 'drag-ghost'; g.textContent = clips[dragClip.i].title; document.body.appendChild(g);
+  }
+  dragClip.ghost.style.left = e.clientX + 12 + 'px'; dragClip.ghost.style.top = e.clientY + 8 + 'px';
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-fold]');
+  $$('.fchip.drop').forEach(x => x !== over && x.classList.remove('drop'));
+  if (over) over.classList.add('drop');
+});
+document.addEventListener('pointerup', async e => {
+  const d = dragClip; dragClip = null;
+  if (!d || !d.on) return;
+  d.ghost.remove(); $$('.fchip.drop').forEach(x => x.classList.remove('drop'));
+  d.dropped = true; setTimeout(() => d.dropped = false, 0);
+  window.__noClick = Date.now();
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-fold]'); if (!over) return;
+  const c = clips[d.i], f = over.dataset.fold;
+  if ((c.folder || '') === f) return;
+  await api.post('/api/clip/folder', { ids: [c.id], folder: f });
+  toast(f ? `Moved to ${f}` : 'Removed from folder'); loadClips();
+});
+document.addEventListener('dragstart', e => { if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault(); });
 const dayStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000;
 function dateWindow() {
   const v = $('#f-date').value, today = dayStart();
@@ -1260,13 +1405,13 @@ function fillChampions() {
   sel.value = champs.includes(cur) ? cur : '';
 }
 function renderGrid() {
-  fillChampions();
+  fillChampions(); renderFolders();
   const q = ($('#search').value || '').trim().toLowerCase();
   const hay = c => [c.title, c.champion, KIND[c.kind], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
   const [from, to] = dateWindow(), champ = $('#f-champ').value;
   const at = c => c.match_started || c.created || 0;
   const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter) && (!q || q.split(/\s+/).every(w => hay(c).includes(w)))
-    && at(c) >= from && at(c) < to && (!champ || c.champion === champ));
+    && at(c) >= from && at(c) < to && (!champ || c.champion === champ) && (!folderSel || c.folder === folderSel));
   const sort = filter === 'best' && $('#f-sort').value === 'new' ? 'score' : $('#f-sort').value;
   const by = { new: c => -(c.created || 0), old: c => c.created || 0, score: c => -(c.score || 0), long: c => -(c.duration || 0), big: c => -(c.size || 0) }[sort];
   list.sort((a, b) => by(a[0]) - by(b[0]));
@@ -1274,7 +1419,7 @@ function renderGrid() {
   $('#f-reset').style.display = active ? '' : 'none';
   $('#f-count').textContent = clips.length ? `${list.length} of ${clips.length} clip${clips.length === 1 ? '' : 's'}` : '';
   $('#grid').innerHTML = list.length ? list.map(([c, i]) => card(c, i)).join('')
-    : `<div class="list" style="grid-column:1/-1"><div class="empty">${clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
+    : `<div class="list" style="grid-column:1/-1"><div class="empty">${folderSel && !clips.some(c => c.folder === folderSel) ? 'This folder is empty. Drag clips onto it, or right-click a clip → Move to Folder.' : clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
 }
 function renderRecent() {
   $('#recent').innerHTML = clips.length ? clips.slice(0, 4).map(card).join('')
@@ -1283,7 +1428,11 @@ function renderRecent() {
 $$('#filter button').forEach(b => b.onclick = () => {
   filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
 });
-document.addEventListener('click', e => { const c = e.target.closest('.clip'); if (c) openViewer(+c.dataset.i); });
+document.addEventListener('click', e => {
+  const c = e.target.closest('.clip'); if (!c) return;
+  if (window.__noClick && Date.now() - window.__noClick < 300) return; // that was a drag onto a folder
+  openViewer(+c.dataset.i);
+});
 $('#open-folder').onclick = () => api.post('/api/reveal');
 $('#search').addEventListener('input', renderGrid);
 $('#f-date').onchange = () => {
@@ -1443,6 +1592,7 @@ $('#v-name').addEventListener('blur', async e => {
   const c = clips[current]; if (!c || e.target.value.trim() === c.title || !e.target.value.trim()) return;
   c.title = e.target.value.trim(); await api.post('/api/clip/rename', { id: c.id, title: c.title });
 });
+$('#v-editor').onclick = () => editClip(clips[current]);
 $('#v-reveal').onclick = () => api.post('/api/reveal', { id: clips[current].id });
 $('#v-delete').onclick = async e => {
   const b = e.currentTarget;
@@ -1458,7 +1608,7 @@ function setupNativeWindow() {
   const root = document.documentElement;
   root.classList.add('native');
   // drag the window by the sidebar header and the page titles
-  $$('.traffic, .brand, .brand b, .brand img, .nav-h, .title-row, .title-row h1, aside').forEach(el => el.classList.add('drag'));
+  $$('.traffic, .brand, .brand b, .brand .logo, .nav-h, .title-row, .title-row h1, aside').forEach(el => el.classList.add('drag'));
   $$('[data-win]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     const r = await win[b.dataset.win]();
@@ -1468,6 +1618,9 @@ function setupNativeWindow() {
     if (!e.target.classList.contains('drag') || e.target.closest('button')) return;
     root.classList.toggle('zoomed', !!(await win.zoom()));
   });
+  const syncZoom = async () => { try { root.classList.toggle('zoomed', !!(await win.is_zoomed())); } catch (_) { } };
+  let zt; window.addEventListener('resize', () => { clearTimeout(zt); zt = setTimeout(syncZoom, 120); });
+  syncZoom();
   window.addEventListener('blur', () => root.classList.add('inactive'));
   window.addEventListener('focus', () => root.classList.remove('inactive'));
   // resize from the edges and corners (frameless windows have no native border)
@@ -1513,16 +1666,24 @@ const FILTERS = [['all', 'All'], ['picked', 'Picked'], ['kill', 'Kills'], ['figh
   ['escape', 'Escapes'], ['assist', 'Assists'], ['death', 'Deaths'], ['manual', 'Mine']];
 let ED = null; // { game, t0, moments, sel, filter, zoom }
 const edV = () => $('#ed-video');
+{ const v = $('#ed-video'), play = v.play; v.play = function () { return play.call(this).catch(() => {}); }; } // pause() mid-start is fine
 const edDur = () => { const d = edV().duration; return isFinite(d) && d > 0 ? d : Math.max(60, ...(ED ? ED.moments.map(m => m.ve) : [60])); };
 
 async function showEditorHome() {
   ED = null; edV().pause(); edV().removeAttribute('src'); edV().removeAttribute('poster');
   $('#ed-add').classList.remove('recording'); $('#ed-add').textContent = '● Start moment';
+  edV().playbackRate = 1; $('#ed-speed').value = '1';
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
   $('#ed-title').textContent = 'Editor';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
-  const games = gamesCache.filter(g => g.video || g.clips.length);
-  $('#ed-pick').innerHTML = games.length ? `<h2 style="margin-top:0">Recent games</h2><div class="ed-games">${games.map(g => {
+  const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)), edits = gamesCache.filter(g => g.edit_of);
+  const editCards = edits.length ? `<h2>Clips you’re editing</h2><div class="ed-games">${edits.map(g => `<button class="card ed-game" data-open="${esc(g.key)}">
+      <div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
+      <div class="txt"><b>${esc(g.title || 'Clip')}</b><small>${esc(g.champion || '')}${g.started ? ' · ' + esc(when(g.started)) : ''}</small>
+        <small>${(g.moments || []).length} part${(g.moments || []).length === 1 ? '' : 's'}</small></div>
+      <span class="btn primary" style="pointer-events:none">Open</span></button>`).join('')}</div>` : '';
+  const tip = '<p class="foot" style="margin-top:14px">To edit a single clip, right-click it in Clips → Edit in Editor.</p>';
+  $('#ed-pick').innerHTML = (games.length ? `<h2 style="margin-top:0">Recent games</h2><div class="ed-games">${games.map(g => {
     const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Played';
     const n = (g.moments || []).length;
     return `<button class="card ed-game" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded in Clips only mode, so there is no full game to edit"'}>
@@ -1530,7 +1691,7 @@ async function showEditorHome() {
       <div class="txt"><b>${esc(g.champion || 'Match')} · ${res}</b><small>${esc(when(g.started))}${g.game_seconds ? ' · ' + mmss(g.game_seconds) : ''}</small>
         <small>${g.video ? `${n} moment${n === 1 ? '' : 's'}${g.pending ? ' · not kept yet' : ''}` : 'No full recording'}</small></div>
       ${g.video ? '<span class="btn primary" style="pointer-events:none">Open</span>' : ''}</button>`;
-  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game in “Full game + editor” mode and it shows up here.</div></div>';
+  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game in “Full game + editor” mode and it shows up here.</div></div>') + editCards + tip;
   $('#ed-pick').style.display = '';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });
@@ -1542,7 +1703,10 @@ function openEditor(key) {
   ED = { game: g, t0, sel: null, filter: 'all', zoom: 1, moments: (g.moments || []).map(m => ({ ...m, picked: !!m.picked,
     vs: Math.max(0, m.start - t0), ve: Math.max(0.5, m.end - t0), vk: Math.max(0, (m.key ?? m.start) - t0) })) };
   ED.moments.sort((a, b) => a.vs - b.vs);
-  $('#ed-title').textContent = `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
+  $('#ed-title').textContent = g.edit_of ? g.title || 'Clip' : `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
+  $('#ed-export').textContent = g.edit_of ? 'Export video' : 'Export highlight video';
+  ED.undo = []; ED.loop = false;
+  $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
   const first = ED.moments[0];
   edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays
@@ -1552,6 +1716,46 @@ function openEditor(key) {
 }
 $('#ed-back').onclick = showEditorHome;
 
+function edSnap() {
+  if (!ED) return;
+  ED.undo.push(JSON.stringify({ m: ED.moments, sel: ED.sel }));
+  if (ED.undo.length > 80) ED.undo.shift();
+}
+function edUndo() {
+  if (!ED || !ED.undo.length) return toast('Nothing to undo');
+  const st = JSON.parse(ED.undo.pop()); ED.moments = st.m; ED.sel = st.sel; drawEditor(); saveMoments();
+}
+function edAction(a) {
+  if (ED.sel == null) return;
+  const m = ED.moments[ED.sel], v = edV(), t = v.currentTime, D = edDur();
+  if (a === 'play') { v.currentTime = m.vs; ED.playTo = ED.loop ? null : m.ve; v.play(); return; }
+  if (a === 'loop') { ED.loop = !ED.loop; if (ED.loop) { v.currentTime = m.vs; v.play(); } drawInspector(); return; }
+  edSnap();
+  switch (a) {
+    case 'in': if (t >= m.ve - .5) return toast('Move the playhead before the end first', true); m.vs = t; break;
+    case 'out': if (t <= m.vs + .5) return toast('Move the playhead after the start first', true); m.ve = t; break;
+    case 's-': m.vs = Math.max(0, m.vs - .5); break;
+    case 's+': m.vs = Math.min(m.ve - .5, m.vs + .5); break;
+    case 'e-': m.ve = Math.max(m.vs + .5, m.ve - .5); break;
+    case 'e+': m.ve = Math.min(D, m.ve + .5); break;
+    case 'pick': m.picked = !m.picked; break;
+    case 'split': {
+      if (t <= m.vs + .5 || t >= m.ve - .5) { ED.undo.pop(); return toast('Put the playhead inside the selected moment to split it', true); }
+      const b = { ...m, id: Math.random().toString(16).slice(2, 12), vs: t, vk: t, title: m.title + ' (2)' };
+      m.ve = t; ED.moments.splice(ED.sel + 1, 0, b); break;
+    }
+    case 'dup': {
+      const b = { ...m, id: Math.random().toString(16).slice(2, 12), title: m.title + ' (copy)' };
+      ED.moments.splice(ED.sel + 1, 0, b); ED.sel += 1; break;
+    }
+    case 'del': ED.moments.splice(ED.sel, 1); ED.sel = null; break;
+  }
+  if (a === 'in' || a === 's-' || a === 's+') v.currentTime = m.vs;
+  if (a === 'out' || a === 'e-' || a === 'e+') v.currentTime = Math.max(m.vs, m.ve - .05);
+  ED.moments.sort((x, y) => x.vs - y.vs);
+  if (ED.sel != null && a !== 'del') ED.sel = ED.moments.indexOf(m) + (a === 'dup' ? 1 : 0);
+  drawEditor(); saveMoments();
+}
 function saveMoments() {
   clearTimeout(saveMoments.t);
   saveMoments.t = setTimeout(() => api.post('/api/moments', { game: ED.game.key,
@@ -1571,39 +1775,56 @@ function drawEditor() {
     `<button class="chip ${ED.filter === f ? 'on' : ''}" data-filter="${f}" style="--c:${KIND_COLORS[f] || 'var(--graphite)'}">${KIND_COLORS[f] ? `<span style="color:${ED.filter === f ? 'inherit' : KIND_COLORS[f]}">${KICON(f)}</span>` : ''}${label}<small>${count(f)}</small></button>`).join('');
   // ruler: a label every 1/2/5/10 minutes depending on zoom
   const pxPerSec = $('#ed-scroll').clientWidth * ED.zoom / dur;
-  const step = [10, 30, 60, 120, 300, 600].find(st => st * pxPerSec >= 70) || 600;
+  const step = [1, 2, 5, 10, 30, 60, 120, 300, 600].find(st => st * pxPerSec >= 70) || 600;
   let r = '';
   for (let t = 0; t <= dur; t += step) r += `<b style="left:${t / dur * 100}%"></b><span style="left:${t / dur * 100}%${t === 0 ? ';transform:none' : t + step > dur ? ';transform:translateX(-100%)' : ''}">${mmss(t)}</span>`;
   $('#ed-ruler').innerHTML = r;
-  // blocks: overlapping moments go to a second lane
+  // blocks: icon only, packed into as many lanes as needed so none overlap on screen
   const shown = ED.moments.map((m, i) => [m, i]).filter(([m]) => visible(m));
-  let lastEnd = -1, lanes = false;
+  const ends = [], LANE = 36, MINW = 24;
   $('#ed-track').innerHTML = shown.map(([m, i]) => {
-    const lane = m.vs < lastEnd ? 1 : 0; if (!lane) lastEnd = m.ve; else lanes = true;
-    return `<div class="blk ${m.picked ? 'picked' : ''} ${ED.sel === i ? 'cur' : ''} lane${lane}" data-bi="${i}" title="${esc(m.title)}"
-      style="left:${m.vs / dur * 100}%;width:${(m.ve - m.vs) / dur * 100}%;--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">
-      <span class="tick" data-tick="${i}"></span><b>${KICON(m.kind)} ${esc(m.title)}</b><small>${m.game_time != null ? mmss(m.game_time) + ' · ' : ''}${mmss(m.ve - m.vs)}</small>
+    const x = m.vs * pxPerSec, w = Math.max(MINW, (m.ve - m.vs) * pxPerSec);
+    let lane = ends.findIndex(e => e <= x - 3); if (lane < 0) { lane = ends.length; ends.push(0); }
+    ends[lane] = x + w;
+    const tip = `${m.title}${m.game_time != null ? ' · at ' + mmss(m.game_time) : ''} · ${(m.ve - m.vs).toFixed(1)} s${m.picked ? ' · in your video' : ''}`;
+    return `<div class="blk ${m.picked ? 'picked' : ''} ${ED.sel === i ? 'cur' : ''} ${w < 40 ? 'narrow' : ''}" data-bi="${i}" title="${esc(tip)}"
+      style="left:${m.vs / dur * 100}%;width:${(m.ve - m.vs) / dur * 100}%;top:${7 + lane * LANE}px;--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">
+      <span class="tick" data-tick="${i}"></span>${KICON(m.kind)}
       <span class="eh l" data-edge="l"></span><span class="eh r" data-edge="r"></span></div>`;
-  }).join('') || `<div class="ed-hint" style="padding:20px 14px">No ${FILTERS.find(f => f[0] === ED.filter)[1].toLowerCase()} in this game.</div>`;
+  }).join('') || `<div class="ed-hint" style="padding:16px 14px">No ${FILTERS.find(f => f[0] === ED.filter)[1].toLowerCase()} here.</div>`;
   if (ED.rec != null) {
     const a = Math.min(ED.rec, edV().currentTime), b = Math.max(ED.rec, edV().currentTime);
-    $('#ed-track').insertAdjacentHTML('beforeend', `<div class="blk rec" style="left:${a / dur * 100}%;width:${Math.max(.2, (b - a) / dur * 100)}%;--c:var(--red)"><b>● Recording a moment</b><small>${mmss(b - a)}</small></div>`);
+    $('#ed-track').insertAdjacentHTML('beforeend', `<div class="blk rec" style="left:${a / dur * 100}%;width:${Math.max(.2, (b - a) / dur * 100)}%;top:7px">● ${mmss(b - a)}</div>`);
   }
-  $('#ed-track').classList.toggle('lanes', lanes);
+  $('#ed-track').style.height = (14 + Math.max(1, ends.length) * LANE - 6) + 'px';
   drawInspector(); drawSummary(); edTick();
 }
+const mmss1 = t => `${mmss(t)}.${Math.floor(((t || 0) % 1) * 10)}`;
 function drawInspector() {
   const m = ED.sel != null ? ED.moments[ED.sel] : null, box = $('#ed-insp');
-  if (!m) { box.innerHTML = '<span class="ed-hint">Click a moment on the timeline to select it. Tick its circle to put it in your video, drag its edges to trim.</span>'; return; }
+  if (!m) { box.innerHTML = '<span class="ed-hint">Click a moment to edit it, double-click to add it to your video. Drag its edges to trim, or press M to mark your own.</span>'; return; }
   const types = [['kill', 'Kill'], ['fight', 'Teamfight'], ['objective', 'Objective'], ['escape', 'Escape'], ['assist', 'Assist'], ['death', 'Death'], ['manual', 'My moment']];
-  box.innerHTML = `<span class="k" style="--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}"></span>
-    <div class="t"><input class="name" id="ed-name" value="${esc(m.title)}" spellcheck="false" title="Rename this moment">
-      <small>${m.game_time != null ? 'at ' + mmss(m.game_time) + ' in game · ' : ''}${mmss(m.vs)}–${mmss(m.ve)} (${(m.ve - m.vs).toFixed(1)} s)${m.score ? ' · ★' + Math.round(m.score) : ''}</small></div>
-    <select class="pop" id="ed-kind" title="Moment type">${types.map(([k, l]) => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <button class="btn" data-ia="play">▶ Play moment</button>
-    <button class="btn" data-ia="earlier">Start −5 s</button><button class="btn" data-ia="later">End +5 s</button>
-    <button class="btn ${m.picked ? '' : 'primary'}" data-ia="pick">${m.picked ? 'Remove from video' : 'Add to video'}</button>
-    ${m.kind === 'manual' ? '<button class="btn danger" data-ia="del">Delete</button>' : ''}`;
+  const S_ = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  box.innerHTML = `<div class="ins-top">
+      <span class="kbadge" style="--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">${KICON(m.kind)}</span>
+      <input class="name" id="ed-name" value="${esc(m.title)}" spellcheck="false" title="Rename this moment">
+      <select class="pop" id="ed-kind" title="Moment type">${types.map(([k, l]) => `<option value="${k}" ${m.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="meta">${(m.ve - m.vs).toFixed(1)} s${m.game_time != null ? ' · at ' + mmss(m.game_time) + ' in game' : ''}${m.score ? ' · ★' + Math.round(m.score) : ''}</span>
+    </div>
+    <div class="ins-tools">
+      <div class="grp"><button class="tb" data-ia="play" title="Play this moment">${S_('M8 5v14l11-7z')}Play</button>
+        <button class="tb ${ED.loop ? 'on' : ''}" data-ia="loop" title="Loop this moment">${S_('M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4')}Loop</button></div>
+      <div class="grp">
+        <button class="tb" data-ia="in" title="Start at the playhead (I)">${S_('M6 4v16M10 12h10M14 8l-4 4 4 4')}Start here</button>
+        <span class="tc"><button class="tb" data-ia="s-" title="Start 0.5 s earlier">−</button><small>IN</small><b>${mmss1(m.vs)}</b><button class="tb" data-ia="s+" title="Start 0.5 s later">+</button></span>
+        <span class="tc"><button class="tb" data-ia="e-" title="End 0.5 s earlier">−</button><small>OUT</small><b>${mmss1(m.ve)}</b><button class="tb" data-ia="e+" title="End 0.5 s later">+</button></span>
+        <button class="tb" data-ia="out" title="End at the playhead (O)">End here${S_('M18 4v16M4 12h10M10 8l4 4-4 4')}</button></div>
+      <div class="grp"><button class="tb" data-ia="split" title="Split at the playhead (S)">${S_('M6 7a2.6 2.6 0 1 0 0 .01M6 17a2.6 2.6 0 1 0 0 .01M8.2 8.4L20 18M8.2 15.6L20 6')}Split</button>
+        <button class="tb" data-ia="dup" title="Duplicate">${S_('M8 8h11v11H8zM5 16V5h11')}Duplicate</button></div>
+      <span class="spacer"></span>
+      <button class="btn ${m.picked ? '' : 'primary'}" data-ia="pick" title="P">${m.picked ? '✓ In your video' : '＋ Add to video'}</button>
+      <button class="icon-btn" data-ia="del" title="Delete moment (Del)" style="color:var(--red)"><svg class="i"><use href="#i-trash"/></svg></button>
+    </div>`;
 }
 function drawSummary() {
   const picked = ED.moments.filter(m => m.picked);
@@ -1620,12 +1841,22 @@ function edTick() {
   $('#ed-time').textContent = `${mmss(v.currentTime)} / ${mmss(isFinite(v.duration) ? v.duration : 0)}`;
   $('#ed-play').innerHTML = v.paused ? '<svg class="i"><use href="#i-play"/></svg>' : '<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg>';
   if (ED.playTo != null && v.currentTime >= ED.playTo) { v.pause(); ED.playTo = null; }
+  if (ED.loop && ED.sel != null && !v.paused) { const m = ED.moments[ED.sel]; if (m && (v.currentTime >= m.ve || v.currentTime < m.vs - 1)) v.currentTime = m.vs; }
 }
 ['timeupdate', 'play', 'pause'].forEach(ev => edV().addEventListener(ev, edTick));
 edV().addEventListener('durationchange', drawEditor);
 edV().addEventListener('loadedmetadata', () => { if (ED && edV().currentTime === 0) edV().currentTime = ED.moments.length ? ED.moments[0].vs + 0.1 : 0.1; });
 edV().addEventListener('click', () => edV().paused ? edV().play() : edV().pause());
 $('#ed-play').onclick = () => edV().paused ? edV().play() : edV().pause();
+const edSeek = d => { const v = edV(); v.currentTime = Math.max(0, Math.min(edDur(), v.currentTime + d)); edTick(); };
+const FRAME = 1 / 60;
+$('#ed-fb').onclick = () => { edV().pause(); edSeek(-FRAME); };
+$('#ed-ff').onclick = () => { edV().pause(); edSeek(FRAME); };
+$('#ed-back5').onclick = () => edSeek(-5);
+$('#ed-fwd5').onclick = () => edSeek(5);
+$('#ed-speed').onchange = e => { edV().playbackRate = +e.target.value; };
+$('#ed-mute').onclick = () => { const v = edV(); v.muted = !v.muted; $('#ed-mute').classList.toggle('active', v.muted); $('#ed-mute').title = v.muted ? 'Unmute' : 'Mute'; };
+$('#ed-undo').onclick = edUndo;
 $('#ed-zin').onclick = () => { ED.zoom = Math.min(16, ED.zoom * 2); drawEditor(); followHead(); };
 $('#ed-zout').onclick = () => { ED.zoom = Math.max(1, ED.zoom / 2); drawEditor(); };
 $('#ed-scroll').addEventListener('wheel', e => { if (!e.ctrlKey || !ED) return; e.preventDefault(); ED.zoom = Math.min(16, Math.max(1, ED.zoom * (e.deltaY < 0 ? 1.25 : .8))); drawEditor(); }, { passive: false });
@@ -1638,11 +1869,12 @@ function timeAt(x) { const r = $('#ed-inner').getBoundingClientRect(); return Ma
 $('#ed-inner').addEventListener('pointerdown', e => {
   if (!ED) return;
   const v = edV(), blk = e.target.closest('.blk');
-  if (e.target.dataset.tick != null) { const m = ED.moments[+e.target.dataset.tick]; m.picked = !m.picked; drawEditor(); saveMoments(); return; }
+  if (e.target.dataset.tick != null) { edSnap(); const m = ED.moments[+e.target.dataset.tick]; m.picked = !m.picked; drawEditor(); saveMoments(); return; }
   if (blk) {
     const i = +blk.dataset.bi, m = ED.moments[i], edge = e.target.dataset.edge;
-    ED.sel = i;
-    if (!edge) { v.currentTime = m.vs; drawEditor(); return; }
+    const was = ED.sel; ED.sel = i;
+    if (!edge) { if (was !== i || v.paused) v.currentTime = m.vs; drawEditor(); return; }
+    edSnap();
     e.target.setPointerCapture(e.pointerId);
     e.target.onpointermove = ev => {
       const t = timeAt(ev.clientX);
@@ -1657,24 +1889,20 @@ $('#ed-inner').addEventListener('pointerdown', e => {
   seek(e.clientX);
   el.onpointermove = ev => seek(ev.clientX); el.onpointerup = () => { el.onpointermove = null; };
 });
+$('#ed-inner').addEventListener('dblclick', e => {
+  const blk = e.target.closest('.blk'); if (!blk || !ED) return;
+  ED.sel = +blk.dataset.bi; edAction('pick');
+});
 $('#ed-insp').addEventListener('change', e => {
   if (ED.sel == null) return;
   const m = ED.moments[ED.sel];
+  edSnap();
   if (e.target.id === 'ed-name') m.title = e.target.value.trim().slice(0, 120) || m.title;
   if (e.target.id === 'ed-kind') { m.kind = e.target.value; m.kinds = [...new Set([...(m.kinds || []), m.kind])]; }
   drawEditor(); saveMoments();
 });
 $('#ed-insp').addEventListener('keydown', e => { if (e.target.id === 'ed-name' && e.key === 'Enter') e.target.blur(); });
-$('#ed-insp').addEventListener('click', e => {
-  const a = e.target.closest('[data-ia]'); if (!a || ED.sel == null) return;
-  const m = ED.moments[ED.sel], v = edV();
-  if (a.dataset.ia === 'play') { v.currentTime = m.vs; ED.playTo = m.ve; v.play(); return; }
-  if (a.dataset.ia === 'earlier') m.vs = Math.max(0, m.vs - 5);
-  if (a.dataset.ia === 'later') m.ve = Math.min(edDur(), m.ve + 5);
-  if (a.dataset.ia === 'pick') m.picked = !m.picked;
-  if (a.dataset.ia === 'del') { ED.moments.splice(ED.sel, 1); ED.sel = null; }
-  drawEditor(); saveMoments();
-});
+$('#ed-insp').addEventListener('click', e => { const a = e.target.closest('[data-ia]'); if (a) edAction(a.dataset.ia); });
 function markMoment() {
   const t = edV().currentTime || 0, btn = $('#ed-add');
   if (ED.rec == null) {                  // 1st press: the moment starts here
@@ -1682,6 +1910,7 @@ function markMoment() {
     if (edV().paused) edV().play();
     drawEditor(); return;
   }
+  edSnap();
   let a = Math.min(ED.rec, t), b = Math.max(ED.rec, t);   // 2nd press: it ends here
   if (b - a < 1) b = Math.min(edDur(), a + 1);
   ED.rec = null; btn.classList.remove('recording'); btn.textContent = '● Start moment';
@@ -1703,13 +1932,25 @@ function stepMoment(dir) {
 document.addEventListener('keydown', e => {
   if (!ED || !$('#editor').classList.contains('on') || e.target.closest('input, textarea') || current >= 0) return;
   const v = edV();
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); edUndo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest('select')) return;
   if (e.key === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-  else if (e.key === 'ArrowRight') v.currentTime = Math.min(edDur(), v.currentTime + 5);
-  else if (e.key === 'ArrowLeft') v.currentTime = Math.max(0, v.currentTime - 5);
-  else if (e.key.toLowerCase() === 'm') markMoment();
-  else if (e.key.toLowerCase() === 'n') stepMoment(1);
-  else if (e.key.toLowerCase() === 'b') stepMoment(-1);
-  else if (e.key.toLowerCase() === 'p' && ED.sel != null) { ED.moments[ED.sel].picked = !ED.moments[ED.sel].picked; drawEditor(); saveMoments(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); edSeek(e.shiftKey ? 1 : 5); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); edSeek(e.shiftKey ? -1 : -5); }
+  else if (e.key === ',') { v.pause(); edSeek(-FRAME); }
+  else if (e.key === '.') { v.pause(); edSeek(FRAME); }
+  else if (k === 'm') markMoment();
+  else if (k === 'n') stepMoment(1);
+  else if (k === 'b') stepMoment(-1);
+  else if (k === 'p') edAction('pick');
+  else if (k === 'i') edAction('in');
+  else if (k === 'o') edAction('out');
+  else if (k === 's') edAction('split');
+  else if (k === 'l') edAction('loop');
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); edAction('del'); }
+  else if (e.key === 'Escape' && ED.sel != null) { ED.sel = null; ED.loop = false; drawEditor(); }
 });
 $('#ed-export').onclick = async () => {
   // picked moments in game order; overlapping ranges merge so nothing plays twice
@@ -1750,11 +1991,21 @@ function renderKeep(games) {
 const ctx = $('#ctx');
 function hideCtx() { ctx.classList.remove('show'); }
 function whenLoaded(fn) { const p = $('#player'); if (p.readyState >= 1) fn(); else p.addEventListener('loadedmetadata', fn, { once: true }); }
-async function clipAction(c, act) {
+async function editClip(c) {
+  const r = await api.post('/api/clip/edit', { id: c.id });
+  if (!r.ok) return toast('Couldn’t open that clip in the editor', true);
+  gamesCache = await api.get('/api/games'); closeViewer(); openEditor(r.game);
+}
+async function clipAction(c, act, arg) {
   const i = clips.indexOf(c);
   switch (act) {
     case 'play': return openViewer(i);
     case 'editor': return openEditor(c.game);
+    case 'editclip': return editClip(c);
+    case 'folder':
+      await api.post('/api/clip/folder', { ids: [c.id], folder: arg || '' });
+      toast(arg ? `Moved to ${arg}` : 'Removed from folder'); return loadClips();
+    case 'newfolder': return newFolder([c.id]);
     case 'fav':
       c.fav = !c.fav; await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
       toast(c.fav ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
@@ -1783,12 +2034,11 @@ async function clipAction(c, act) {
     }
   }
 }
-const I = id => `<svg class="i"><use href="#${id}"/></svg>`;
 function showCtx(c, x, y) {
   ctx.innerHTML = `
     <div class="ctx-title">${esc(c.title)}</div>
     <button data-a="play">${I('i-play')}Play</button>
-    ${c.kind === 'game' && c.game && (gamesCache.find(g => g.key === c.game) || {}).video === c.id ? `<button data-a="editor">${I('i-cut')}Open in Editor</button>` : ''}
+    <button data-a="editclip">${I('i-cut')}${c.kind === 'game' ? 'Open Match in Editor' : 'Edit in Editor'}</button>
     <button data-a="fav">${I('i-star')}${c.fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>
     <hr>
     <button data-a="rename">${I('i-edit')}Rename…</button>
@@ -1800,6 +2050,12 @@ function showCtx(c, x, y) {
         <button data-a="vertical">${I('i-film')}Vertical for TikTok…</button>
         <button data-a="upload">${I('i-link')}Upload &amp; Copy Link…</button>
       </div></div>
+    <div class="mi has-sub" role="menuitem">${I('i-folder')}Move to Folder<span class="chev">›</span>
+      <div class="ctx sub">
+        ${folders.map(f => `<button data-a="folder" data-f="${esc(f)}" ${c.folder === f ? 'disabled' : ''}>${I('i-folder')}${esc(f)}${c.folder === f ? ' ✓' : ''}</button>`).join('')}
+        ${c.folder ? `<button data-a="folder" data-f="">${I('i-film')}Remove from Folder</button>` : ''}
+        ${folders.length || c.folder ? '<hr>' : ''}<button data-a="newfolder">${I('i-plus')}New Folder…</button>
+      </div></div>
     <hr>
     <button data-a="reveal">${I('i-folder')}Show in Explorer</button>
     <hr>
@@ -1808,14 +2064,20 @@ function showCtx(c, x, y) {
   const w = ctx.offsetWidth, h = ctx.offsetHeight;
   ctx.style.left = Math.min(x, innerWidth - w - 8) + 'px';
   ctx.style.top = Math.min(y, innerHeight - h - 8) + 'px';
-  const share = $('[data-a="share"]', ctx), sub = $('.sub', share);
   const flip = x + w * 2 + 10 > innerWidth;
-  share.onmouseenter = () => { share.classList.add('open'); sub.classList.add('show'); sub.style.left = flip ? 'auto' : ''; sub.style.right = flip ? 'calc(100% + 2px)' : ''; };
-  share.onmouseleave = () => { share.classList.remove('open'); sub.classList.remove('show'); };
-  share.onclick = e => { e.stopPropagation(); share.onmouseenter(); };
+  $$('.has-sub', ctx).forEach(mi => {
+    const sub = $('.sub', mi);
+    mi.onmouseenter = () => {
+      $$('.has-sub', ctx).forEach(o => { if (o !== mi) { o.classList.remove('open'); $('.sub', o).classList.remove('show'); } });
+      mi.classList.add('open'); sub.classList.add('show'); sub.style.left = flip ? 'auto' : ''; sub.style.right = flip ? 'calc(100% + 2px)' : '';
+      const r = sub.getBoundingClientRect(); if (r.bottom > innerHeight - 8) sub.style.top = `${innerHeight - 8 - r.bottom}px`;
+    };
+    mi.onmouseleave = () => { mi.classList.remove('open'); sub.classList.remove('show'); sub.style.top = ''; };
+    mi.onclick = e => { e.stopPropagation(); mi.onmouseenter(); };
+  });
   $$('button[data-a]', ctx).forEach(b => b.onclick = e => {
     e.stopPropagation();
-    hideCtx(); clipAction(c, b.dataset.a);
+    hideCtx(); clipAction(c, b.dataset.a, b.dataset.f);
   });
 }
 document.addEventListener('contextmenu', e => {
@@ -1915,14 +2177,35 @@ function applyLook(appearance, accent) {
   if (previewLook) ({ theme: appearance, accent } = { theme: previewLook.theme || appearance, accent: previewLook.accent || accent });
   const el = document.documentElement;
   if (appearance && appearance !== 'auto') el.dataset.theme = appearance; else delete el.dataset.theme;
-  if (accent && accent !== 'blue') el.dataset.accent = accent; else delete el.dataset.accent;
+  const hex = /^#[0-9a-f]{6}$/i.test(accent || '');
+  if (accent && accent !== 'blue') el.dataset.accent = hex ? 'custom' : accent; else delete el.dataset.accent;
+  if (hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16));
+    el.style.setProperty('--accent', accent);
+    el.style.setProperty('--on-accent', .2126 * r + .7152 * g + .0722 * b > 165 ? '#1d1d1f' : '#ffffff');
+  } else { el.style.removeProperty('--accent'); el.style.removeProperty('--on-accent'); }
 }
+function setAccentHex(v) {
+  v = (v || '').trim(); if (!v.startsWith('#')) v = '#' + v;
+  if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + [...v.slice(1)].map(c => c + c).join('');
+  if (!/^#[0-9a-f]{6}$/i.test(v)) return toast('Use a hex color like #FF66AA', true);
+  v = v.toLowerCase(); applyLook(S.appearance, v); set('accent', v);
+}
+$('#accent-pick').addEventListener('input', e => applyLook(S.appearance, e.target.value));
+$('#accent-pick').addEventListener('change', e => setAccentHex(e.target.value));
+$('#accent-hex').addEventListener('change', e => setAccentHex(e.target.value));
+$('#accent-hex').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
   $('#row-reel').style.display = S.mode === 'clips' ? '' : 'none'; // the editor makes reels by hand
   if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
+  { const hex = /^#[0-9a-f]{6}$/i.test(S.accent || ''), sw = $('#accent-custom');
+    sw.classList.toggle('on', hex); sw.style.setProperty('--c', hex ? S.accent : '');
+    if (!hex) sw.style.removeProperty('--c');
+    if (hex) $('#accent-pick').value = S.accent;
+    if (document.activeElement !== $('#accent-hex')) $('#accent-hex').value = hex ? S.accent.toUpperCase() : ''; }
   $$('input[type=checkbox][data-k]').forEach(i => i.checked = !!S[i.dataset.k]);
   if (document.activeElement !== $('#game-vol')) $('#game-vol').value = S.game_volume;
   $('#game-vol-val').textContent = S.game_volume + '%';
@@ -1974,10 +2257,20 @@ $('#custom-gb-in').addEventListener('change', e => {
   else toast('Pick a size between 1 and 2000 GB', true);
 });
 $('#custom-gb-in').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+// a sheet with a text field; resolves to the typed text, or null when cancelled
+async function ask(title, value = '', ok = 'OK') {
+  const inp = $('#sheet-input');
+  inp.style.display = ''; inp.value = value;
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  inp.onkeydown = e => { if (e.key === 'Enter') $('#sheet-btns button').click(); if (e.key === 'Escape') $$('#sheet-btns button')[1].click(); };
+  const r = await sheet(title, '', [{ label: ok, value: true, primary: true }, { label: 'Cancel', value: false }]);
+  inp.style.display = 'none';
+  return r ? inp.value.trim() : null;
+}
 function sheet(title, text, buttons) {
   return new Promise(resolve => {
     $('#sheet-title').textContent = title; $('#sheet-text').textContent = text;
-    $('#sheet-text').style.display = text === '' ? 'block' : '';
+    $('#sheet-text').style.display = text === '' ? 'none' : '';
     $('#sheet-btns').innerHTML = buttons.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('');
     $$('#sheet-btns button').forEach(el => el.onclick = () => { $('#sheet').classList.remove('show'); resolve(buttons[+el.dataset.i].value); });
     $('#sheet').classList.add('show');

@@ -354,6 +354,10 @@ class Library:
         out = []
         for key, info in games.items():
             ids = [c["id"] for c in clips if c.get("game") == key]
+            if info.get("edit_of"):  # a single clip opened in the editor
+                if info.get("video") and (self.folder / info["video"]).exists():
+                    out.append({"key": key, **info, "clips": []})
+                continue
             if ids or info.get("board") or info.get("kills") is not None:  # stats stay after discarding
                 out.append({"key": key, **info, "clips": ids})
         out.sort(key=lambda g: g.get("started", 0), reverse=True)
@@ -383,6 +387,7 @@ class Library:
                     "fav": bool(m.get("fav")),
                     "game": m.get("game"),
                     "game_time": m.get("game_time"),
+                    "folder": m.get("folder") or "",
                     "match_started": (games.get(m.get("game")) or {}).get("started"),
                 })
             out.sort(key=lambda x: x["created"], reverse=True)
@@ -401,6 +406,56 @@ class Library:
             data = self._load()
             data.pop(p.name, None)
             self._save(data)
+
+    # -- folders (only in CLIPCO: the files stay where they are) -------------------
+    def folders(self) -> list[str]:
+        with self._lock:
+            return list(self._load().get("_folders", []))
+
+    def edit_folder(self, action: str, name: str, new: str = "") -> bool:
+        name, new = name.strip()[:40], new.strip()[:40]
+        with self._lock:
+            data = self._load()
+            folders = data.setdefault("_folders", [])
+            if action == "add":
+                if not name or name.casefold() in (f.casefold() for f in folders):
+                    return False
+                folders.append(name)
+            elif action == "rename":
+                if name not in folders or not new or new.casefold() in (
+                        f.casefold() for f in folders if f != name):
+                    return False
+                folders[folders.index(name)] = new
+                for m in data.values():
+                    if isinstance(m, dict) and m.get("folder") == name:
+                        m["folder"] = new
+            elif action == "delete":  # its clips go back to "no folder"
+                if name not in folders:
+                    return False
+                folders.remove(name)
+                for m in data.values():
+                    if isinstance(m, dict) and m.get("folder") == name:
+                        m.pop("folder", None)
+            else:
+                return False
+            self._save(data)
+            return True
+
+    def set_folder(self, names: list[str], folder: str) -> bool:
+        with self._lock:
+            data = self._load()
+            if folder and folder not in data.get("_folders", []):
+                return False
+            for n in names:
+                n = Path(n).name
+                if not (self.folder / n).exists():
+                    continue
+                if folder:
+                    data.setdefault(n, {})["folder"] = folder
+                elif isinstance(data.get(n), dict):
+                    data[n].pop("folder", None)
+            self._save(data)
+            return True
 
     def rename(self, name: str, title: str) -> None:
         with self._lock:

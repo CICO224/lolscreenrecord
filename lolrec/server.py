@@ -51,8 +51,14 @@ def make_handler(engine: Engine, on_quit):
             attrs = ""
             if look["appearance"] in ("light", "dark"):
                 attrs += f' data-theme="{look["appearance"]}"'
-            if look["accent"] != "blue":
-                attrs += f' data-accent="{look["accent"]}"'
+            accent = look["accent"]
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+                r, g, b = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
+                dark_text = 0.2126 * r + 0.7152 * g + 0.0722 * b > 165
+                attrs += (f' data-accent="custom" style="--accent:{accent};'
+                          f'--on-accent:{"#1d1d1f" if dark_text else "#ffffff"}"')
+            elif accent != "blue":
+                attrs += f' data-accent="{accent}"'
             if look["window_controls"] == "windows":
                 attrs += ' class="winctl"'
             html = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1)
@@ -137,6 +143,8 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"app": "lolrec"})
             if path == "/api/state":
                 return self._json(engine.state())
+            if path == "/api/folders":
+                return self._json(engine.library.folders())
             if path == "/api/clips":
                 return self._json(engine.library.items())
             if path == "/api/games":
@@ -211,6 +219,16 @@ def make_handler(engine: Engine, on_quit):
                 if url:
                     os.startfile(url)  # noqa: S606 -- default browser
                 return self._json({"ok": bool(url)})
+            if path == "/api/folders":
+                ok = engine.library.edit_folder(str(body.get("action", "")), str(body.get("name", "")),
+                                                str(body.get("new", "")))
+                return self._json({"ok": ok, "folders": engine.library.folders()})
+            if path == "/api/clip/folder":
+                ids = [str(i) for i in body.get("ids", []) if isinstance(i, str)][:500]
+                return self._json({"ok": engine.library.set_folder(ids, str(body.get("folder") or ""))})
+            if path == "/api/clip/edit":
+                key = engine.clip_project(str(body.get("id", "")))
+                return self._json({"ok": bool(key), "game": key})
             if path == "/api/clip/favorite":
                 engine.set_favorite(str(body.get("id", "")), bool(body.get("fav")))
                 return self._json({"ok": True})

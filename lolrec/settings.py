@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import sys
 import threading
@@ -138,7 +139,8 @@ class Settings:
                         value = str(value)
                 except (TypeError, ValueError):
                     continue
-                if key in CHOICES and value not in CHOICES[key]:
+                if key in CHOICES and value not in CHOICES[key] and not (
+                        key == "accent" and re.fullmatch(r"#[0-9a-fA-F]{6}", value)):
                     continue
                 if key in RANGES:
                     lo, hi = RANGES[key]
