@@ -353,6 +353,42 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .last .txt { flex: 1; min-width: 0; }
 .last .txt small { display: block; color: var(--text-2); font-size: 12px; }
 
+/* op.gg-style match rows */
+.mrow { display: grid; grid-template-columns: 5px 112px 200px 128px 112px minmax(0, 1fr) 34px; align-items: center;
+  gap: 0 14px; border-radius: 10px; overflow: hidden; margin-bottom: 8px; box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--rc) 9%, var(--card)); min-height: 96px; }
+.mrow.win { --rc: var(--blue); } .mrow.lose { --rc: var(--red); } .mrow.unknown { --rc: var(--graphite); }
+.mrow .mbar { align-self: stretch; background: var(--rc); }
+.mrow .info { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.mrow .info .mode { font-weight: 700; color: var(--rc); font-size: 12.5px; }
+.mrow .info hr { border: 0; border-top: .5px solid var(--hairline); margin: 5px 24px 5px 0; }
+.mrow .info .res { font-weight: 700; color: var(--text); }
+.mrow .me-box { display: grid; gap: 6px; }
+.mrow .me-top { display: flex; align-items: center; gap: 4px; }
+.mrow .me-top .ch { width: 48px; height: 48px; border-radius: 50%; background: var(--fill) center/cover; position: relative; flex: none; margin-right: 2px; }
+.mrow .me-top .ch span { position: absolute; right: -2px; bottom: -2px; font-size: 10px; font-weight: 700; background: var(--card-2); color: var(--text); border-radius: 8px; padding: 0 4px; box-shadow: 0 0 0 .5px var(--hairline); }
+.mrow .me-top .two { display: grid; gap: 2px; }
+.mrow .me-top .two i { width: 22px; height: 22px; border-radius: 5px; background: var(--fill) center/cover; display: block; }
+.mrow .me-top .two i.rune { border-radius: 50%; background-color: #111; }
+.mrow .kda { text-align: center; }
+.mrow .kda b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.mrow .kda b em { font-style: normal; color: var(--red); }
+.mrow .kda small { display: block; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mrow .kda small.great { color: var(--orange); font-weight: 600; } .mrow .kda small.good { color: var(--blue); font-weight: 600; }
+.mrow .nums { font-size: 12px; color: var(--text-2); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.mrow .nums b { color: var(--rc); font-weight: 600; }
+.mrow .ten { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; font-size: 11.5px; color: var(--text-2); min-width: 0; }
+.mrow .ten div { display: flex; gap: 5px; align-items: center; min-width: 0; }
+.mrow .ten i { width: 16px; height: 16px; border-radius: 4px; background: var(--fill) center/cover; flex: none; }
+.mrow .ten span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .ten div.me span { color: var(--text); font-weight: 600; }
+.mrow .chev { align-self: stretch; border: 0; display: grid; place-items: center; color: var(--rc);
+  background: color-mix(in srgb, var(--rc) 16%, transparent); }
+.mrow .chev svg { width: 14px; height: 14px; transition: transform .2s; }
+.mrow.open .chev svg { transform: rotate(180deg); }
+.mdetail { margin: -4px 0 16px; padding: 14px 16px 16px; border-radius: 0 0 10px 10px; background: var(--card); box-shadow: var(--shadow); }
+@media (max-width: 1000px) { .mrow { grid-template-columns: 5px 104px 190px 120px 100px 0 34px; } .mrow .ten { display: none; } }
+
 /* context menu (macOS) */
 .ctx { position: fixed; z-index: 40; min-width: 220px; padding: 5px; border-radius: 8px;
   background: var(--material); backdrop-filter: saturate(180%) blur(30px); box-shadow: var(--shadow-lg);
@@ -867,6 +903,7 @@ function scoreboard(g) {
   const teams = [myTeam, myTeam === 'ORDER' ? 'CHAOS' : 'ORDER'];
   const rate = p => (p.k + p.a) / Math.max(1, p.d);
   const perf = p => rate(p) * 2 + p.cs / mins * 0.3 + p.wards * 0.03 + p.k * 0.4;
+  const hasVision = b.players.some(p => p.wards), hasRunes = b.players.some(p => p.keystone || p.secondary);
   return teams.map((t, idx) => {
     const ps = b.players.filter(p => p.team === t)
       .sort((x, y) => (POS_ORDER.indexOf(x.position) + 9) % 9 - (POS_ORDER.indexOf(y.position) + 9) % 9);
@@ -888,18 +925,18 @@ function scoreboard(g) {
       return `<tr class="${p.me ? 'me' : ''}">
         <td><div class="bc"><div class="ch" ${bg(dd('champion', p.champion_id || p.champion))} title="${esc(p.champion)}"><span>${p.level ?? ''}</span></div>
           <div class="two"><i ${p.spells[0] ? bg(dd('spell', p.spells[0])) : ''}></i><i ${p.spells[1] ? bg(dd('spell', p.spells[1])) : ''}></i></div>
-          <div class="two"><i class="rune" ${p.keystone ? bg(dd('rune', p.keystone)) : ''}></i><i class="rune" ${p.secondary ? bg(dd('rune', p.secondary)) : ''}></i></div></div></td>
+          ${hasRunes ? `<div class="two"><i class="rune" ${p.keystone ? bg(dd('rune', p.keystone)) : ''}></i><i class="rune" ${p.secondary ? bg(dd('rune', p.secondary)) : ''}></i></div>` : ''}</div></td>
         <td class="who-cell"><b>${esc(p.name || p.champion)}${p.bot ? ' (bot)' : ''}${badge}</b><small>${esc(p.champion)}${POS[p.position] ? ' · ' + POS[p.position] : ''}</small></td>
         <td class="kda-cell"><b>${p.k} / ${p.d} / ${p.a}</b><small class="${cls}">${p.d ? r.toFixed(2) + ':1' : 'Perfect'} KDA</small></td>
         <td>${kp}%</td>
         <td class="cs-cell">${p.cs}<small>${(p.cs / mins).toFixed(1)}/min</small></td>
-        <td>${p.wards}</td>
+        ${hasVision ? `<td>${p.wards}</td>` : ''}
         <td><div class="it">${items.map(i => `<i ${i ? bg(dd('item', i)) : ''}></i>`).join('')}<i class="trinket" ${trinket ? bg(dd('item', trinket)) : ''}></i></div></td>
       </tr>`;
     }).join('');
     const label = teamWon == null ? '' : teamWon ? 'Victory' : 'Defeat';
     return `<div class="team ${teamWon === false ? 'lose' : 'win'}"><div class="team-head"><b>${label}</b>${t === 'ORDER' ? 'Blue side' : 'Red side'}<div class="obj">${obj}</div></div>
-      <table class="board"><thead><tr><th>Champion</th><th>Player</th><th>KDA</th><th>KP</th><th>CS</th><th>Vision</th><th>Items</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      <table class="board"><thead><tr><th>Champion</th><th>Player</th><th>KDA</th><th>KP</th><th>CS</th>${hasVision ? '<th>Vision</th>' : ''}<th>Items</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
 const openBoards = new Set();
@@ -931,36 +968,73 @@ function sparkline(tl) {
     <path d="${line(p => p.k + p.a)}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${line(p => p.d)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
 }
+const MODES = { CLASSIC: "Summoner's Rift", ARAM: 'ARAM', CHERRY: 'Arena', URF: 'URF', ARURF: 'ARURF',
+  ONEFORALL: 'One for All', NEXUSBLITZ: 'Nexus Blitz', ULTBOOK: 'Ultimate Spellbook', PRACTICETOOL: 'Practice Tool', TUTORIAL: 'Tutorial' };
+function modeName(g) {
+  if (g.mode) return MODES[g.mode] || g.mode.charAt(0) + g.mode.slice(1).toLowerCase();
+  const ps = (g.board || {}).players || [];
+  if (ps.length && ps.every(p => !p.position || p.position === 'NONE')) return 'ARAM';
+  return ps.length ? "Summoner's Rift" : 'Match';
+}
+const openMatches = new Set();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-match]'); if (!b) return;
+  const key = b.dataset.match, row = b.closest('.mrow'), detail = row.nextElementSibling;
+  const open = !row.classList.contains('open');
+  row.classList.toggle('open', open); detail.style.display = open ? '' : 'none';
+  if (open) openMatches.add(key); else openMatches.delete(key);
+});
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
   const games = gamesCache = await api.get('/api/games');
   renderLastMatch(games);
-  if (games[0] && !openBoards.size) openBoards.add(games[0].key); // newest match: scoreboard open
+  if (games[0] && !openMatches.size) openMatches.add(games[0].key); // newest match starts expanded
+  for (const k of openBoards) openMatches.add(k);                  // "View scoreboard" from Now
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
   $('#match-list').innerHTML = games.length ? games.map(g => {
-    const res = g.result === 'win' ? '<span class="pill win">Victory</span>' : g.result === 'lose' ? '<span class="pill lose">Defeat</span>' : '<span class="pill">Played</span>';
-    const kda = g.kills != null ? `<span class="kda">${g.kills} / ${g.deaths} / ${g.assists}</span>` : '';
-    const when = new Date(g.started * 1000).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const meta = [when, g.game_seconds ? mmss(g.game_seconds) + ' game' : '', g.cs != null ? g.cs + ' CS' : '', `${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    const ps = (g.board || {}).players || [];
+    const me = ps.find(p => p.me) || {};
+    const result = g.result === 'win' ? 'win' : g.result === 'lose' ? 'lose' : 'unknown';
+    const mins = Math.max(1, (g.game_seconds || 0) / 60);
+    const k = me.k ?? g.kills, d = me.d ?? g.deaths, a = me.a ?? g.assists, cs = me.cs ?? g.cs;
+    const ratio = k != null ? (k + a) / Math.max(1, d) : null;
+    const cls = ratio >= 5 ? 'great' : ratio >= 3 ? 'good' : '';
+    const teamKills = me.team ? ps.filter(p => p.team === me.team).reduce((t, p) => t + p.k, 0) : 0;
+    const kp = teamKills ? Math.round((k + a) / teamKills * 100) : null;
+    const slots = me.items && me.items.length === 7 ? me.items : [...(g.items || []).map(i => i.id).slice(0, 6), null];
+    while (slots.length < 7) slots.splice(slots.length - 1, 0, null);
+    const champ = me.champion_id || g.champion_id || me.champion || g.champion;
+    const vision = ps.some(p => p.wards) ? (me.wards ?? g.wards) : null;
+    const teams = ['ORDER', 'CHAOS'].map(t => ps.filter(p => p.team === t));
+    const ten = ps.length ? `<div class="ten">${[0, 1, 2, 3, 4].map(i => teams.map(tp => tp[i] ? `<div class="${tp[i].me ? 'me' : ''}" title="${esc(tp[i].name)} · ${esc(tp[i].champion)}"><i ${bg(dd('champion', tp[i].champion_id || tp[i].champion))}></i><span>${esc(tp[i].name || tp[i].champion)}</span></div>` : '<div></div>').join('')).join('')}</div>` : '<div></div>';
     const strip = g.clips.filter(id => id in index).map(id => card(clips[index[id]], index[id])).join('');
-    const icon = g.champion ? `style="background-image:url('/ddragon/champion/${encodeURIComponent(g.champion_id || g.champion).replace(/'/g, '%27')}')"` : '';
-    const items = (g.items || []).map(it => `<i title="${esc(it.name)}" style="background-image:url('/ddragon/item/${+it.id}')"></i>`).join('');
-    const mins = (g.game_seconds || 0) / 60;
-    const ratio = g.kills != null ? ((g.kills + g.assists) / Math.max(1, g.deaths)).toFixed(1) : null;
-    const stats = [
-      ratio && ['KDA', ratio], g.cs != null && mins && ['CS / min', (g.cs / mins).toFixed(1)],
-      g.level && ['Level', g.level], g.wards != null && ['Vision', g.wards]]
-      .filter(Boolean).map(([k, v]) => `<div class="stat"><small>${k}</small><b>${esc(v)}</b></div>`).join('');
     const reelable = g.clips.filter(id => id in index && !['reel', 'game'].includes(clips[index[id]].kind));
-    return `<div class="card match"><div class="match-head"><div class="champ" ${icon}></div>
-        <div class="who"><div style="display:flex;gap:10px;align-items:center">${res}<b>${esc(g.champion || 'Unknown')}</b>${kda}</div><small>${esc(meta)}</small></div>
-        <span class="spacer"></span>${items ? `<div class="items">${items}</div>` : ''}</div>
-      ${stats || g.timeline ? `<div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
-        ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>`
-        : (reelable.length >= 2 ? `<div class="stats"><span class="spacer"></span><button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button></div>` : '')}
-      ${g.board ? `<button class="disclose ${openBoards.has(g.key) ? 'open' : ''}" data-board="${esc(g.key)}">Scoreboard</button>
-        <div class="boards" style="${openBoards.has(g.key) ? '' : 'display:none'}">${scoreboard(g)}</div>` : ''}
-      <div class="strip">${strip}</div></div>`;
+    const open = openMatches.has(g.key);
+    const stats = [
+      g.level && ['Level', g.level], ratio != null && ['KDA', ratio.toFixed(2)],
+      cs != null && g.game_seconds && ['CS / min', (cs / mins).toFixed(1)], vision != null && ['Vision', vision]]
+      .filter(Boolean).map(([l, v]) => `<div class="stat"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
+    return `<div class="mrow ${result} ${open ? 'open' : ''}">
+        <div class="mbar"></div>
+        <div class="info"><div class="mode">${esc(modeName(g))}</div><div>${esc(ago(g.started))}</div><hr>
+          <div class="res">${result === 'win' ? 'Victory' : result === 'lose' ? 'Defeat' : 'Played'}</div><div>${g.game_seconds ? mmss(g.game_seconds) : '—'}</div></div>
+        <div class="me-box"><div class="me-top">
+            <div class="ch" ${champ ? bg(dd('champion', champ)) : ''} title="${esc(g.champion || '')}"><span>${me.level ?? g.level ?? ''}</span></div>
+            <div class="two"><i ${me.spells && me.spells[0] ? bg(dd('spell', me.spells[0])) : ''}></i><i ${me.spells && me.spells[1] ? bg(dd('spell', me.spells[1])) : ''}></i></div>
+            ${me.keystone || me.secondary ? `<div class="two"><i class="rune" ${me.keystone ? bg(dd('rune', me.keystone)) : ''}></i><i class="rune" ${me.secondary ? bg(dd('rune', me.secondary)) : ''}></i></div>` : ''}
+          </div>
+          <div class="it">${slots.slice(0, 6).map(i => `<i ${i ? bg(dd('item', i)) : ''}></i>`).join('')}<i class="trinket" ${slots[6] ? bg(dd('item', slots[6])) : ''}></i></div></div>
+        <div class="kda">${k != null ? `<b>${k} / <em>${d}</em> / ${a}</b><small class="${cls}">${d ? ratio.toFixed(2) + ':1' : 'Perfect'} KDA</small>` : '<small>No stats</small>'}</div>
+        <div class="nums">${kp != null ? `<div>P/Kill <b>${kp}%</b></div>` : ''}${cs != null ? `<div>CS ${cs} (${(cs / mins).toFixed(1)})</div>` : ''}${vision != null ? `<div>Vision ${vision}</div>` : ''}<div>${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}</div></div>
+        ${ten}
+        <button class="chev" data-match="${esc(g.key)}" title="Details"><svg class="i"><use href="#i-down"/></svg></button>
+      </div>
+      <div class="mdetail" style="${open ? '' : 'display:none'}">
+        ${stats || g.timeline || reelable.length >= 2 ? `<div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
+          ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>` : ''}
+        ${g.board ? `<div class="boards">${scoreboard(g)}</div>` : ''}
+        <div class="strip">${strip}</div>
+      </div>`;
   }).join('') : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
 const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
