@@ -657,7 +657,8 @@ class Engine:
                 "sub": "  ·  ".join(bits) or "CLIPCO", "art": art}
 
     # -- music for highlight videos ----------------------------------------------
-    BUILTIN_MUSIC = {"rise": "Rise · upbeat", "glide": "Glide · chill", "clutch": "Clutch · heavy"}
+    BUILTIN_MUSIC = {"rise": "Rise · upbeat", "glide": "Glide · chill", "clutch": "Clutch · heavy",
+                     "knowmyname": "Know My Name"}
 
     @staticmethod
     def _music_dir() -> Path:

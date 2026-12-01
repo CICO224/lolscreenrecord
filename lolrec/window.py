@@ -93,6 +93,14 @@ class Api:
         self._zoomed = target
         return target
 
+    def fullscreen(self, on):
+        """Fill the screen (the editor's fullscreen view) or go back."""
+        on = bool(on)
+        if on != getattr(self, "_full", False):
+            self._window.toggle_fullscreen()
+            self._full = on
+        return on
+
     def bounds(self):
         r = wintypes.RECT()
         user32.GetWindowRect(wintypes.HWND(self._hwnd()), ctypes.byref(r))
