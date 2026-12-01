@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3a3a40"/>
-      <stop offset="1" stop-color="#141416"/>
+      <stop offset="0" stop-color="#1E1A35"/>
+      <stop offset="1" stop-color="#0C0A15"/>
     </linearGradient>
-    <radialGradient id="dot" cx="0.4" cy="0.35" r="0.75">
-      <stop offset="0" stop-color="#ff6b5e"/>
-      <stop offset="1" stop-color="#e0241a"/>
-    </radialGradient>
+    <linearGradient id="arc" x1="40" y1="40" x2="216" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8B5CF6"/>
+      <stop offset="0.55" stop-color="#EC4899"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
   </defs>
   <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
-  <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/>
-  <circle cx="128" cy="128" r="68" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="12"/>
-  <circle cx="128" cy="128" r="44" fill="url(#dot)"/>
+  <path d="M183.15 81.72 A72 72 0 1 0 183.15 174.28" fill="none" stroke="url(#arc)" stroke-width="28" stroke-linecap="round"/>
+  <path d="M110 96 L110 160 L164 128 Z" fill="#fff"/>
 </svg>

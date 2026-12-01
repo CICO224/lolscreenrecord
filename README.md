@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# LoL Recorder
+# CLIPCO
 
 Automatically records your League of Legends highlights: kills, multikills, deaths
 and instant replays. It can also record full games. Runs quietly in the background
@@ -20,7 +20,7 @@ and only captures while a match is live.
 ## Install
 
 1. Python 3.10+ and FFmpeg: `winget install Gyan.FFmpeg`
-2. `python tools/install.py` creates **LoL Recorder** shortcuts in the Start Menu and on the Desktop.
+2. `python tools/install.py` creates **CLIPCO** shortcuts in the Start Menu and on the Desktop.
 3. Open the app and play. Use **Borderless** or **Windowed** mode in League,
    because exclusive fullscreen can't be captured.
 
@@ -50,7 +50,7 @@ python -m lolrec --background  # start hidden
 python -m lolrec events        # just print the live kill feed
 ```
 
-Settings live in `%APPDATA%\LoL Recorder`, logs in `%LOCALAPPDATA%\LoL Recorder\app.log`,
-and videos in `Videos\LoL Recorder` by default.
+Settings live in `%APPDATA%\CLIPCO`, logs in `%LOCALAPPDATA%\CLIPCO\app.log`,
+and videos in `Videos\CLIPCO` by default.
 
 Tests: `python -m unittest discover tests`

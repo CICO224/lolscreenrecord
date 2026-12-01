@@ -1,4 +1,4 @@
-"""Render the app's icons and sounds using only the standard library.
+"""Render CLIPCO's icons and sounds using only the standard library.
 
     assets/icon.ico, lolrec/ui/icon.png   app icon (same design as icon.svg)
     lolrec/ui/tray_idle.ico               tray: waiting for a game (grey dot)
@@ -35,21 +35,46 @@ def hexc(h, a=1.0):
     return tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)) + (a,)
 
 
-def make_sampler(dot_from, dot_to, dot=True, tray=False):
+def make_sampler(style: str = "color", tray: bool = False):
+    """CLIPCO logo: a gradient "C" wrapped around a play button.
+    style: color | idle (grey) | paused (grey C + pause bars)."""
+    violet, pink, amber = hexc("#8B5CF6"), hexc("#EC4899"), hexc("#F59E0B")
+    light, mid = hexc("#F2F2F7"), hexc("#8E8E93")
+    gap = math.radians(40)
+    r_mid, half = 72, 14
+    caps = [(128 + r_mid * math.cos(a), 128 - r_mid * math.sin(a)) for a in (gap, -gap)]
+    tri = [(110, 96), (110, 160), (164, 128)]
+
+    def in_tri(x, y):
+        (x1, y1), (x2, y2), (x3, y3) = tri
+        d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+        a = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / d
+        b = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / d
+        return a >= 0 and b >= 0 and a + b <= 1
+
     def sample(x, y):
         px = (0, 0, 0, 0)
-        lo, hi, r = (8, 248, 56) if not tray else (4, 252, 64)
+        lo, hi, r = (8, 248, 56) if not tray else (2, 254, 60)
         cx = min(max(x, lo + r), hi - r)
         cy = min(max(y, lo + r), hi - r)
         if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
-            px = lerp(hexc("#3a3a40"), hexc("#141416"), (y - lo) / (hi - lo))
+            px = lerp(hexc("#1E1A35"), hexc("#0C0A15"), (y - lo) / (hi - lo))
         d = math.hypot(x - 128, y - 128)
-        ring = (58, 78) if tray else (62, 74)
-        if ring[0] <= d <= ring[1]:
-            px = over(px, (1, 1, 1, 0.92))
-        if dot and d <= (48 if tray else 44):
-            t = min(1.0, math.hypot(x - 110, y - 113) / 66)
-            px = over(px, lerp(hexc(dot_from), hexc(dot_to), t))
+        ang = math.atan2(-(y - 128), x - 128)
+        on_arc = abs(d - r_mid) <= half and abs(ang) >= gap
+        on_cap = any(math.hypot(x - cx2, y - cy2) <= half for cx2, cy2 in caps)
+        if on_arc or on_cap:
+            t = min(1.0, max(0.0, ((x - 40) + (y - 40)) / 352))
+            if style == "color":
+                c = lerp(violet, pink, t / 0.55) if t < 0.55 else lerp(pink, amber, (t - 0.55) / 0.45)
+            else:
+                c = lerp(light, mid, t) if style == "idle" else mid
+            px = over(px, c)
+        if style == "paused":
+            if 100 <= y <= 156 and (106 <= x <= 122 or 134 <= x <= 150):
+                px = over(px, light)
+        elif in_tri(x, y):
+            px = over(px, (1, 1, 1, 1))
         return px
     return sample
 
@@ -115,13 +140,12 @@ def write_chime(path: Path) -> None:
 
 
 def main():
-    app = make_sampler("#ff6b5e", "#e0241a")
-    pngs = write_ico(ROOT / "assets" / "icon.ico", app, [256, 64, 48, 32, 24, 16])
+    pngs = write_ico(ROOT / "assets" / "icon.ico", make_sampler("color"), [256, 64, 48, 32, 24, 16])
     (UI / "icon.png").write_bytes(pngs[256])
     tray = [32, 24, 20, 16]
-    write_ico(UI / "tray_rec.ico", make_sampler("#ff6b5e", "#e0241a", tray=True), tray)
-    write_ico(UI / "tray_idle.ico", make_sampler("#c7c7cc", "#8e8e93", tray=True), tray)
-    write_ico(UI / "tray_paused.ico", make_sampler("#000000", "#000000", dot=False, tray=True), tray)
+    write_ico(UI / "tray_rec.ico", make_sampler("color", tray=True), tray)
+    write_ico(UI / "tray_idle.ico", make_sampler("idle", tray=True), tray)
+    write_ico(UI / "tray_paused.ico", make_sampler("paused", tray=True), tray)
     write_chime(UI / "saved.wav")
     print("wrote icons and chime")
 

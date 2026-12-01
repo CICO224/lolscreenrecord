@@ -1,4 +1,4 @@
-"""Persistent settings stored in %APPDATA%\\LoL Recorder\\settings.json."""
+"""Persistent settings stored in %APPDATA%\\CLIPCO\\settings.json."""
 
 from __future__ import annotations
 
@@ -8,13 +8,25 @@ import sys
 import threading
 from pathlib import Path
 
-APP_NAME = "LoL Recorder"
+APP_NAME = "CLIPCO"
+OLD_NAME = "LoL Recorder"  # the app's previous name; data is migrated on first start
 CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
 
 
 def default_output() -> str:
     return str(Path.home() / "Videos" / APP_NAME)
+
+
+def migrate_old_name() -> None:
+    """Move settings/data from the old "LoL Recorder" folders to "CLIPCO"."""
+    for new in (CONFIG_DIR, DATA_DIR):
+        old = new.with_name(OLD_NAME)
+        if old.exists() and not new.exists():
+            try:
+                old.rename(new)
+            except OSError:
+                pass  # in use; the old folder keeps working for videos
 
 
 DEFAULTS = {
@@ -63,6 +75,8 @@ RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10
 
 class Settings:
     def __init__(self, path: Path = CONFIG_DIR / "settings.json"):
+        if path == CONFIG_DIR / "settings.json":
+            migrate_old_name()
         self.path = path
         self._lock = threading.Lock()
         self.data = dict(DEFAULTS)
@@ -71,8 +85,17 @@ class Settings:
             self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
         except (OSError, ValueError):
             pass
+        old_videos = Path.home() / "Videos" / OLD_NAME
         if not self.data["output_dir"]:
-            self.data["output_dir"] = default_output()
+            self.data["output_dir"] = str(old_videos) if old_videos.exists() else default_output()
+        # Videos\LoL Recorder -> Videos\CLIPCO (only the default folder, never a custom one).
+        if Path(self.data["output_dir"]) == old_videos and old_videos.exists() \
+                and not Path(default_output()).exists():
+            try:
+                old_videos.rename(default_output())
+                self.update({"output_dir": default_output()})
+            except OSError:
+                pass  # folder in use (e.g. open in Explorer); keep using the old one
         # The installer may have set "start at sign-in"; reflect the real state.
         self.data["launch_at_login"] = get_launch_at_login()
 
@@ -121,11 +144,11 @@ class Settings:
 
 
 def launcher_command(background: bool) -> str:
-    if getattr(sys, "frozen", False):  # installed LoL Recorder.exe
+    if getattr(sys, "frozen", False):  # installed CLIPCO.exe
         return f'"{sys.executable}"' + (" --background" if background else "")
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
-    script = Path(__file__).resolve().parent.parent / "LoL Recorder.pyw"
+    script = Path(__file__).resolve().parent.parent / "CLIPCO.pyw"
     cmd = f'"{pyw if pyw.exists() else exe}" "{script}"'
     return cmd + (" --background" if background else "")
 

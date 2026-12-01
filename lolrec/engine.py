@@ -58,6 +58,7 @@ class Engine:
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
         self.game_key: str | None = None
+        self._clock: tuple[float, float] | None = None  # (wall time, game seconds)
         self._game_id = 0
         self._force_screen = False
         self.feed: collections.deque = collections.deque(maxlen=40)
@@ -281,6 +282,8 @@ class Engine:
                 self.game_key = time.strftime("%Y%m%d-%H%M%S")
                 self.library.set_game(self.game_key, started=now, champion=self.champion,
                                       player=(self.player or "").split("#")[0])
+                self._clock = None
+                self._sync_clock()
                 self._snapshot_scores()
                 self._game_id += 1
                 self.feed.clear()
@@ -349,10 +352,23 @@ class Engine:
             won = str(ev.get("Result")).lower() == "win"
             self._feed("Victory" if won else "Defeat", "info", t)
 
+    def _sync_clock(self, game_seconds: float | None = None) -> None:
+        """Map wall-clock time to the in-game clock (for "at 23:41" on clips)."""
+        if game_seconds is None:
+            game_seconds = self.client.game_time()
+        if game_seconds is not None:
+            self._clock = (time.time(), float(game_seconds))
+
+    def game_clock(self, wall: float) -> float | None:
+        if not self._clock:
+            return None
+        return max(0.0, self._clock[1] + (wall - self._clock[0]))
+
     def _snapshot_scores(self) -> None:
         """Remember your KDA/CS for the match page (the API vanishes after the game)."""
         if not self.game_key:
             return
+        self._sync_clock()
         for p in self.client.players():
             if same_player(p.get("riotId") or p.get("summonerName"), self.player):
                 sc = p.get("scores") or {}
@@ -388,7 +404,7 @@ class Engine:
         self.notice = {"id": time.time(), "text": text, "error": error}
         if toast and self.notify_hook and self.settings["notifications"]:
             try:
-                self.notify_hook("LoL Recorder", text)
+                self.notify_hook("CLIPCO", text)
             except Exception:  # noqa: BLE001 -- notifications must never break recording
                 log.exception("notification failed")
 
@@ -430,7 +446,8 @@ class Engine:
         make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                        min(max(key_at - clip_start, 0.5), dur - 0.2))
         self.library.add(out, title=title, kind=kind, champion=champ, duration=dur,
-                         score=score, tags=tags or [], game=self.game_key)
+                         score=score, tags=tags or [], game=self.game_key,
+                         game_time=self.game_clock(key_at))
         self.game_clips.append({"path": out, "score": score if score is not None else 5,
                                 "at": start})
         self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
@@ -526,6 +543,26 @@ class Engine:
             self.last_export = str(out)
 
         self._job("Exporting for Discord…" if preset == "discord" else "Making vertical video…", work)
+        return True
+
+    def change_output(self, path: str, move: bool) -> bool:
+        """Save future clips to `path`; optionally move the existing library there."""
+        target = Path(path)
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return False
+        old = self.library
+        if target.resolve() == old.folder.resolve():
+            return True
+        self.apply_settings({"output_dir": str(target)})
+        if move:
+            def work():
+                n = old.move_to(target)
+                self.library = Library(target)
+                self.library.version = old.version + 1  # make open windows reload
+                self._notify(f"Moved {n} video{'s' if n != 1 else ''} to {target}")
+            self._job("Moving your clips…", work)
         return True
 
     def set_favorite(self, name: str, fav: bool) -> None:

@@ -25,8 +25,8 @@ from .server import PORT, UI_DIR, serve
 from .winutil import force_foreground, reveal, set_app_id, single_instance_mutex, top_windows
 
 URL = f"http://127.0.0.1:{PORT}/"
-APP_ID = "LoLRecorder.App"
-MUTEX = "LoLRecorderSingleInstance"  # also used by the installer (AppMutex)
+APP_ID = "Clipco.App"
+MUTEX = "ClipcoSingleInstance"  # also used by the installer (AppMutex)
 
 
 def app_icon() -> Path:

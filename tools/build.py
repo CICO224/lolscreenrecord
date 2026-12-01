@@ -1,9 +1,9 @@
-"""Build LoL Recorder.exe and the installer.
+"""Build CLIPCO.exe and the installer.
 
     python tools/build.py --ffmpeg-dir <folder containing ffmpeg.exe>
 
 Needs PyInstaller (pip install pyinstaller) and Inno Setup 6.
-Output: dist/LoL-Recorder-Setup-<version>.exe
+Output: dist/CLIPCO-Setup-<version>.exe
 """
 
 import argparse
@@ -14,9 +14,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 BUILD = ROOT / "build"
-APP_DIR = BUILD / "dist" / "LoL Recorder"
+APP_DIR = BUILD / "dist" / "CLIPCO"
 
 VERSION_INFO = f"""
 VSVersionInfo(
@@ -24,12 +24,12 @@ VSVersionInfo(
                     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'LoL Recorder'),
-      StringStruct('FileDescription', 'LoL Recorder'),
+      StringStruct('CompanyName', 'CLIPCO'),
+      StringStruct('FileDescription', 'CLIPCO'),
       StringStruct('FileVersion', '{VERSION}'),
-      StringStruct('InternalName', 'LoL Recorder'),
-      StringStruct('OriginalFilename', 'LoL Recorder.exe'),
-      StringStruct('ProductName', 'LoL Recorder'),
+      StringStruct('InternalName', 'CLIPCO'),
+      StringStruct('OriginalFilename', 'CLIPCO.exe'),
+      StringStruct('ProductName', 'CLIPCO'),
       StringStruct('ProductVersion', '{VERSION}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -61,13 +61,13 @@ def main() -> None:
 
     subprocess.run([
         args.pyinstaller, "--noconfirm", "--clean", "--windowed",
-        "--name", "LoL Recorder",
+        "--name", "CLIPCO",
         "--icon", str(ROOT / "assets/icon.ico"),
         "--version-file", str(BUILD / "version_info.txt"),
         "--add-data", f"{ROOT / 'lolrec/ui'}{os.pathsep}lolrec/ui",
         "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work"),
         "--specpath", str(BUILD),
-        str(ROOT / "LoL Recorder.pyw"),
+        str(ROOT / "CLIPCO.pyw"),
     ], check=True)
 
     # Next to the exe: app icon (tray/notifications) and the bundled FFmpeg.
@@ -79,9 +79,9 @@ def main() -> None:
             shutil.copy2(lic, APP_DIR / "ffmpeg" / "LICENSE.txt")
             break
 
-    subprocess.run([find_iscc(), f"/DAppVersion={VERSION}", str(ROOT / "installer/LoLRecorder.iss")],
+    subprocess.run([find_iscc(), f"/DAppVersion={VERSION}", str(ROOT / "installer/CLIPCO.iss")],
                    check=True)
-    out = ROOT / "dist" / f"LoL-Recorder-Setup-{VERSION}.exe"
+    out = ROOT / "dist" / f"CLIPCO-Setup-{VERSION}.exe"
     print(f"\nInstaller: {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 

@@ -249,6 +249,7 @@ class Library:
         clips = self.items()
         with self._lock:
             games = self._load().get("_games", {})
+        games = {k: v for k, v in games.items() if isinstance(v, dict)}
         out = []
         for key, info in games.items():
             ids = [c["id"] for c in clips if c.get("game") == key]
@@ -260,6 +261,7 @@ class Library:
     def items(self) -> list[dict]:
         with self._lock:
             data = self._load()
+            games = data.get("_games", {})
             out = []
             for p in self.folder.glob("*.mp4"):
                 if p.name.endswith(".part.mp4"):
@@ -279,6 +281,8 @@ class Library:
                     "thumb": (self.thumbs / f"{p.stem}.jpg").exists(),
                     "fav": bool(m.get("fav")),
                     "game": m.get("game"),
+                    "game_time": m.get("game_time"),
+                    "match_started": (games.get(m.get("game")) or {}).get("started"),
                 })
             out.sort(key=lambda x: x["created"], reverse=True)
             return out
@@ -301,6 +305,42 @@ class Library:
             data = self._load()
             data.setdefault(Path(name).name, {})["title"] = title.strip()[:120]
             self._save(data)
+
+    def move_to(self, target: Path) -> int:
+        """Move every video, thumbnail, export and the index into `target`
+        (merging with anything already there). Returns how many videos moved."""
+        import shutil
+        target.mkdir(parents=True, exist_ok=True)
+        moved = 0
+        with self._lock:
+            data = self._load()
+            try:
+                other = json.loads((target / ".library.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                other = {}
+            games = {**other.get("_games", {}), **data.get("_games", {})}
+            merged = {**other, **data, "_games": games}
+            for p in list(self.folder.glob("*.mp4")):
+                dest = target / p.name
+                if dest.exists():
+                    continue
+                shutil.move(str(p), str(dest))
+                moved += 1
+            for sub in (".thumbs", "Exports"):
+                src = self.folder / sub
+                if src.is_dir():
+                    (target / sub).mkdir(exist_ok=True)
+                    for f in src.iterdir():
+                        if not (target / sub / f.name).exists():
+                            shutil.move(str(f), str(target / sub / f.name))
+            (target / ".library.json").write_text(json.dumps(merged, indent=1), encoding="utf-8")
+            self.index_path.unlink(missing_ok=True)
+            for sub in (".thumbs", "Exports"):
+                try:
+                    (self.folder / sub).rmdir()
+                except OSError:
+                    pass
+        return moved
 
     def _favorites(self) -> set[str]:
         with self._lock:
