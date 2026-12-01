@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import logging
 import mimetypes
 import os
 import subprocess
 import threading
+import time
+from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -18,6 +21,66 @@ from .ffmpeg import NO_WINDOW
 log = logging.getLogger(__name__)
 UI_DIR = Path(__file__).resolve().parent / "ui"
 PORT = int(os.environ.get("LOLREC_PORT", "47321"))  # override only for testing
+
+
+def _explorer_windows() -> list[tuple[int, str]]:
+    """Visible File Explorer windows as (hwnd, title)."""
+    user32 = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(hwnd, _):
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, cls, 64)
+        if cls.value == "CabinetWClass" and user32.IsWindowVisible(hwnd):
+            title = ctypes.create_unicode_buffer(512)
+            user32.GetWindowTextW(hwnd, title, 512)
+            found.append((hwnd, title.value))
+        return True
+
+    user32.EnumWindows(collect, 0)
+    return found
+
+
+def _force_foreground(hwnd: int) -> None:
+    """Bring a window to the front. Windows only lets the foreground process
+    do that, so briefly attach to the foreground thread's input first."""
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    fg_thread = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+    me = kernel32.GetCurrentThreadId()
+    attached = bool(fg_thread and fg_thread != me and user32.AttachThreadInput(me, fg_thread, True))
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(me, fg_thread, False)
+
+
+def reveal(folder: Path, file: Path | None = None) -> None:
+    """Open the folder in Explorer (selecting `file`) and bring it to the front."""
+    before = {h for h, _ in _explorer_windows()}
+    subprocess.Popen(["explorer", "/select,", str(file)] if file else ["explorer", str(folder)])
+
+    def shows_folder(title: str) -> bool:
+        # Windows 11 titles it "<folder> - File Explorer" (or the full path).
+        base = title.split(" - ")[0].strip()
+        return base in (folder.name, str(folder))
+
+    def raise_when_ready():
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            wins = [h for h, t in _explorer_windows() if shows_folder(t)]
+            new = [h for h in wins if h not in before]
+            if new or (wins and time.time() > deadline - 4):  # reused window
+                _force_foreground((new or wins)[0])
+                return
+            time.sleep(0.1)
+
+    threading.Thread(target=raise_when_ready, daemon=True).start()
 
 
 def pick_folder(initial: str) -> str | None:
@@ -159,11 +222,8 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"ok": True})
             if path == "/api/reveal":
                 p = engine.library.path(str(body.get("id", ""))) if body.get("id") else None
-                if p:
-                    subprocess.Popen(["explorer", "/select,", str(p)])
-                else:
-                    engine.settings.output_dir.mkdir(parents=True, exist_ok=True)
-                    os.startfile(engine.settings.output_dir)  # noqa: S606
+                engine.settings.output_dir.mkdir(parents=True, exist_ok=True)
+                reveal(engine.settings.output_dir, p)
                 return self._json({"ok": True})
             if path == "/api/pick-folder":
                 chosen = pick_folder(str(engine.settings.output_dir))
