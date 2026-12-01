@@ -54,6 +54,11 @@ class LiveClient:
         name = self._get("activeplayername")
         return name if isinstance(name, str) else None
 
+    def game_mode(self) -> str | None:
+        """CLASSIC (Summoner's Rift), ARAM, CHERRY (Arena), URF, ..."""
+        stats = self._get("gamestats")
+        return stats.get("gameMode") if isinstance(stats, dict) else None
+
     def game_time(self) -> float | None:
         """Seconds on the in-game clock."""
         stats = self._get("gamestats")

@@ -295,7 +295,8 @@ class Engine:
                 self._force_screen = False
                 self.game_key = time.strftime("%Y%m%d-%H%M%S")
                 self.library.set_game(self.game_key, started=now, champion=self.champion,
-                                      player=(self.player or "").split("#")[0])
+                                      player=(self.player or "").split("#")[0],
+                                      mode=self.client.game_mode())
                 self._clock = None
                 self._sync_clock()
                 self._snapshot_scores()
@@ -401,6 +402,11 @@ class Engine:
             tag = str(ev.get("TurretKilled") or ev.get("InhibKilled") or "")
             owner = "ORDER" if "_T1_" in tag else "CHAOS" if "_T2_" in tag else None
             team = other.get(owner)
+            if team is None:  # unfamiliar structure name (e.g. other maps): credit the killer's side
+                killer = str(ev.get("KillerName") or "")
+                team = self._team_of(killer) or ("ORDER" if "T100" in killer else "CHAOS" if "T200" in killer else None)
+            if team is None:
+                log.info("objective with unknown team: %s", ev)
         elif name == "ChampionKill":
             team = self._team_of(ev.get("KillerName")) or other.get(self._team_of(ev.get("VictimName")))
         else:

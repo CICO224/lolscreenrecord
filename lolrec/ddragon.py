@@ -107,6 +107,9 @@ class DataDragon:
             data = self._fetch(f"{CDN}/cdn/img/{rel}") if rel else None
         else:
             data = self._fetch(f"{CDN}/cdn/{ver}/img/{kind}/{key}.png")
+            if not data and kind == "item" and len(key) > 4:
+                # mode variants (ARAM/Arena) use prefixed ids, e.g. 223069 -> 3069
+                data = self._fetch(f"{CDN}/cdn/{ver}/img/item/{int(key) % 10000}.png")
         if not data:
             return None
         path.parent.mkdir(parents=True, exist_ok=True)
