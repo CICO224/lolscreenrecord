@@ -156,6 +156,15 @@ def copy_file_to_clipboard(path: Path) -> bool:
     return r.returncode == 0
 
 
+def copy_text_to_clipboard(text: str) -> bool:
+    import os
+    env = {**os.environ, "CLIPCO_CLIP_TEXT": text}
+    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command",
+                        "Set-Clipboard -Value $env:CLIPCO_CLIP_TEXT"],
+                       capture_output=True, creationflags=NO_WINDOW, env=env)
+    return r.returncode == 0
+
+
 def play_sound(wav: Path) -> None:
     """Play a short sound without blocking."""
     import winsound

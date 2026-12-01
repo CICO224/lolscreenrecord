@@ -270,6 +270,48 @@ select.pop option { background: var(--card); }
 .match-head b { font-size: 16px; font-weight: 600; }
 .match-head .kda { font-variant-numeric: tabular-nums; font-weight: 600; }
 .match-head .meta { color: var(--text-2); font-size: 12px; }
+/* search */
+.search { display: flex; align-items: center; gap: 6px; background: var(--seg); border-radius: 8px; padding: 0 10px; height: 30px; min-width: 220px; }
+.search input { border: 0; background: none; outline: none; width: 100%; font-size: 13px; }
+.search svg { color: var(--text-3); width: 14px; height: 14px; }
+
+/* match card extras */
+.champ { width: 44px; height: 44px; border-radius: 10px; background: var(--seg) center/cover; flex: none; display: grid; place-items: center; font-weight: 700; color: var(--text-2); box-shadow: 0 0 0 1px var(--hairline); }
+.match-head .who { display: grid; gap: 2px; }
+.match-head .who small { color: var(--text-2); font-size: 12px; }
+.items { display: flex; gap: 4px; }
+.items i { width: 26px; height: 26px; border-radius: 6px; background: var(--seg) center/cover; box-shadow: 0 0 0 1px var(--hairline); }
+.stats { display: flex; gap: 18px; margin: 0 0 14px; flex-wrap: wrap; align-items: center; }
+.stat small { display: block; color: var(--text-2); font-size: 11px; }
+.stat b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.spark { width: 160px; height: 34px; }
+
+/* reel editor */
+.reel-list { display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; margin: 4px 0 14px; text-align: left; }
+.reel-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: var(--card-2); }
+.reel-row .t { width: 72px; aspect-ratio: 16/9; border-radius: 6px; background: var(--thumb) center/cover; flex: none; }
+.reel-row .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reel-row .n small { display: block; color: var(--text-2); font-size: 11px; }
+.reel-row.off { opacity: .45; }
+.sheet .box.wide { width: min(560px, 100%); text-align: left; }
+
+/* vertical framing */
+.frame-wrap { position: relative; }
+.framer { position: absolute; inset: 0; display: none; pointer-events: none; }
+.framer.show { display: block; }
+.framer .shade { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.6); }
+.framer .win { position: absolute; top: 0; bottom: 0; border: 3px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: auto; cursor: grab; }
+.framer .win:active { cursor: grabbing; }
+
+/* storage */
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--seg); margin: 4px 0 10px; }
+.bar i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.storage-box { padding: 12px 16px 14px; }
+.banner.update { background: var(--accent-soft); }
+.banner.update svg { color: var(--accent); }
+
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 200px; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
 .clip .thumb .fav { position: absolute; left: 7px; bottom: 7px; font-size: 13px; color: #ffd60a; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 
@@ -306,6 +348,10 @@ select.pop option { background: var(--card); }
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 18M8.2 15.6L20 6"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5"/></symbol>
 </svg>
 
@@ -336,6 +382,7 @@ select.pop option { background: var(--card); }
       </button>
     </div>
     <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
+    <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span id="update-text" style="flex:1"></span><button class="btn primary" id="update-now">Update now</button></div>
     <div class="tiles">
       <div class="card tile"><small>CPU usage</small><b id="t-cpu">—</b></div>
       <div class="card tile"><small>Memory</small><b id="t-mem">—</b></div>
@@ -370,6 +417,7 @@ select.pop option { background: var(--card); }
         <button data-f="other">More</button>
         <button data-f="game">Games</button>
       </div>
+      <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search clips, champions, dates…" spellcheck="false"></label>
       <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
     </div>
     <div class="grid" id="grid"></div>
@@ -446,6 +494,23 @@ select.pop option { background: var(--card); }
         <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
     </div>
 
+    <div class="list storage-box" id="storage" style="margin-top:12px">
+      <div style="display:flex;align-items:baseline;gap:8px"><b>Storage used</b><span class="spacer"></span><small id="storage-free" style="color:var(--text-2)"></small></div>
+      <div class="bar" id="storage-bar"></div>
+      <div class="legend" id="storage-legend"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn" data-clean="game">Delete full games</button>
+        <button class="btn" data-clean="reel">Delete reels</button>
+        <button class="btn" data-clean="exports">Clear exports</button>
+      </div>
+    </div>
+    <p class="foot">Cleanup never touches clips you've starred as favorites.</p>
+
+    <h2>Updates</h2>
+    <div class="list">
+      <div class="item"><div class="label">CLIPCO <span id="app-version"></span><small id="update-status">Checks for updates automatically</small></div><button class="btn" id="update-check">Check for updates</button></div>
+    </div>
+
     <h2>General</h2>
     <div class="list">
       <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
@@ -459,7 +524,10 @@ select.pop option { background: var(--card); }
 
 <div class="viewer" id="viewer">
   <div class="panel">
-    <video id="player" controls autoplay playsinline></video>
+    <div class="frame-wrap"><video id="player" controls autoplay playsinline></video>
+      <div class="framer" id="framer"><div class="shade" id="shade-l"></div><div class="win" id="frame-win"></div><div class="shade" id="shade-r"></div></div></div>
+    <div class="trim" id="vert-bar"><div class="row" style="margin-top:0"><span>Drag the white frame to choose what stays in the vertical video.</span><span class="spacer"></span>
+      <button class="btn" id="vert-cancel">Cancel</button><button class="btn primary" id="vert-go">Export vertical</button></div></div>
     <div class="trim" id="trim">
       <div class="track" id="track"><div class="sel" id="sel"><div class="h a" data-h="a"></div><div class="h b" data-h="b"></div></div><div class="ph" id="ph"></div></div>
       <div class="row"><span id="trim-info"></span><span class="spacer"></span>
@@ -475,7 +543,8 @@ select.pop option { background: var(--card); }
         <div class="menu" id="share-menu">
           <button data-preset="copy"><svg class="i"><use href="#i-share"/></svg><span>Copy clip<small>Paste it straight into Discord or a chat</small></span></button>
           <button data-preset="discord"><svg class="i"><use href="#i-save"/></svg><span>Discord-ready (under 10 MB)<small>Shrinks the clip so it uploads without Nitro</small></span></button>
-          <button data-preset="vertical"><svg class="i"><use href="#i-film"/></svg><span>Vertical for TikTok / Shorts<small>1080×1920, cropped to the center</small></span></button>
+          <button data-preset="vertical"><svg class="i"><use href="#i-film"/></svg><span>Vertical for TikTok / Shorts<small>Drag the frame to choose what stays in view</small></span></button>
+          <button data-preset="upload"><svg class="i"><use href="#i-link"/></svg><span>Upload &amp; copy link<small>Get a link to share anywhere (catbox.moe)</small></span></button>
         </div>
       </div>
       <button class="icon-btn" id="v-reveal" title="Show in Explorer"><svg class="i"><use href="#i-folder"/></svg></button>
@@ -527,7 +596,7 @@ function go(page) {
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
   if (page === 'library') loadClips();
   if (page === 'matches') loadMatches();
-  if (page === 'settings') loadSettings();
+  if (page === 'settings') { loadSettings(); loadStorage(); checkUpdates(false); }
 }
 
 /* ---------- toast ---------- */
@@ -562,6 +631,9 @@ function render(s) {
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
 
+  $('#update-banner').classList.toggle('show', !!s.update);
+  if (s.update) $('#update-text').textContent = `CLIPCO ${s.update.version} is available.`;
+  if (s.version) $('#app-version').textContent = s.version;
   const banner = s.error || s.busy;
   $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';
 
@@ -607,9 +679,20 @@ async function loadClips() {
 }
 
 /* ---------- matches ---------- */
+let gamesCache = [];
+// Kill participation (green) and deaths (red) over the game, from 30 s snapshots.
+function sparkline(tl) {
+  if (!tl || tl.length < 2) return '';
+  const W = 160, H = 34, minT = tl[0].t, spanT = Math.max(1, tl[tl.length - 1].t - minT);
+  const maxY = Math.max(1, ...tl.map(p => p.k + p.a), ...tl.map(p => p.d));
+  const line = f => tl.map((p, i) => `${i ? 'L' : 'M'}${((p.t - minT) / spanT * (W - 2) + 1).toFixed(1)} ${(H - 2 - f(p) / maxY * (H - 4)).toFixed(1)}`).join(' ');
+  return `<div class="stat"><small>Kills + assists / deaths</small><svg class="spark" viewBox="0 0 ${W} ${H}">
+    <path d="${line(p => p.k + p.a)}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${line(p => p.d)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
+}
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
-  const games = await api.get('/api/games');
+  const games = gamesCache = await api.get('/api/games');
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
   $('#match-list').innerHTML = games.length ? games.map(g => {
     const res = g.result === 'win' ? '<span class="pill win">Victory</span>' : g.result === 'lose' ? '<span class="pill lose">Defeat</span>' : '<span class="pill">Played</span>';
@@ -617,7 +700,22 @@ async function loadMatches(refreshClips = true) {
     const when = new Date(g.started * 1000).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const meta = [when, g.game_seconds ? mmss(g.game_seconds) + ' game' : '', g.cs != null ? g.cs + ' CS' : '', `${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
     const strip = g.clips.filter(id => id in index).map(id => card(clips[index[id]], index[id])).join('');
-    return `<div class="card match"><div class="match-head">${res}<b>${esc(g.champion || 'Unknown')}</b>${kda}<span class="spacer"></span><span class="meta">${esc(meta)}</span></div><div class="strip">${strip}</div></div>`;
+    const icon = g.champion ? `style="background-image:url('/ddragon/champion/${encodeURIComponent(g.champion_id || g.champion).replace(/'/g, '%27')}')"` : '';
+    const items = (g.items || []).map(it => `<i title="${esc(it.name)}" style="background-image:url('/ddragon/item/${+it.id}')"></i>`).join('');
+    const mins = (g.game_seconds || 0) / 60;
+    const ratio = g.kills != null ? ((g.kills + g.assists) / Math.max(1, g.deaths)).toFixed(1) : null;
+    const stats = [
+      ratio && ['KDA', ratio], g.cs != null && mins && ['CS / min', (g.cs / mins).toFixed(1)],
+      g.level && ['Level', g.level], g.wards != null && ['Vision', g.wards]]
+      .filter(Boolean).map(([k, v]) => `<div class="stat"><small>${k}</small><b>${esc(v)}</b></div>`).join('');
+    const reelable = g.clips.filter(id => id in index && !['reel', 'game'].includes(clips[index[id]].kind));
+    return `<div class="card match"><div class="match-head"><div class="champ" ${icon}></div>
+        <div class="who"><div style="display:flex;gap:10px;align-items:center">${res}<b>${esc(g.champion || 'Unknown')}</b>${kda}</div><small>${esc(meta)}</small></div>
+        <span class="spacer"></span>${items ? `<div class="items">${items}</div>` : ''}</div>
+      ${stats || g.timeline ? `<div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
+        ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>`
+        : (reelable.length >= 2 ? `<div class="stats"><span class="spacer"></span><button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button></div>` : '')}
+      <div class="strip">${strip}</div></div>`;
   }).join('') : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
 const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
@@ -632,7 +730,9 @@ function card(c, i) {
       <small class="when">${esc(dates(c))}</small></div></div>`;
 }
 function renderGrid() {
-  const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter));
+  const q = ($('#search').value || '').trim().toLowerCase();
+  const hay = c => [c.title, c.champion, KIND[c.kind], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
+  const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter) && (!q || q.split(/\s+/).every(w => hay(c).includes(w))));
   if (filter === 'best') list.sort((a, b) => (b[0].score || 0) - (a[0].score || 0));
   $('#grid').innerHTML = list.length ? list.map(([c, i]) => card(c, i)).join('')
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
@@ -646,6 +746,7 @@ $$('#filter button').forEach(b => b.onclick = () => {
 });
 document.addEventListener('click', e => { const c = e.target.closest('.clip'); if (c) openViewer(+c.dataset.i); });
 $('#open-folder').onclick = () => api.post('/api/reveal');
+$('#search').addEventListener('input', renderGrid);
 
 /* ---------- viewer ---------- */
 function openViewer(i) {
@@ -660,7 +761,7 @@ function openViewer(i) {
   endTrim(); $('#share-menu').classList.remove('show');
   $('#viewer').classList.add('show');
 }
-function closeViewer() { endTrim(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+function closeViewer() { endTrim(); endFraming(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
 
 /* favorite */
 $('#v-fav').onclick = async () => {
@@ -723,9 +824,59 @@ document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) $
 $$('#share-menu button').forEach(b => b.onclick = async () => {
   $('#share-menu').classList.remove('show');
   const c = clips[current]; if (!c) return;
-  const r = await api.post('/api/clip/export', { id: c.id, preset: b.dataset.preset });
-  if (b.dataset.preset !== 'copy') toast(r.ok ? 'Working on it — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
+  const preset = b.dataset.preset;
+  if (preset === 'vertical') return startFraming();
+  if (preset === 'upload') {
+    if (c.size > 200e6) return toast('Over 200 MB — make a Discord-ready copy and upload that', true);
+    const ok = await sheet('Upload this clip?', 'It goes to catbox.moe, a free file host. Anyone with the link can watch it, and the link doesn’t expire.', [
+      { label: 'Upload and copy link', value: true, primary: true }, { label: 'Cancel', value: false }]);
+    if (!ok) return;
+    const r = await api.post('/api/clip/upload', { id: c.id });
+    return toast(r.ok ? 'Uploading — the link will be copied when it’s done' : 'Couldn’t start the upload', !r.ok);
+  }
+  const r = await api.post('/api/clip/export', { id: c.id, preset });
+  if (preset !== 'copy') toast(r.ok ? 'Working on it — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
 });
+
+/* vertical framing: drag a 9:16 window over the video */
+let focus = 0.5;
+function drawFrame() {
+  const v = player, box = v.getBoundingClientRect();
+  if (!v.videoWidth) return;
+  // the displayed video area inside the element (object-fit: contain)
+  const scale = Math.min(box.width / v.videoWidth, box.height / v.videoHeight);
+  const vw = v.videoWidth * scale, vh = v.videoHeight * scale, ox = (box.width - vw) / 2, oy = (box.height - vh) / 2;
+  const fw = Math.min(vw, vh * 9 / 16);
+  const left = Math.max(0, Math.min(vw - fw, focus * vw - fw / 2));
+  const win = $('#frame-win');
+  Object.assign(win.style, { left: ox + left + 'px', width: fw + 'px', top: oy + 'px', bottom: (box.height - oy - vh) + 'px' });
+  Object.assign($('#shade-l').style, { left: ox + 'px', width: left + 'px', top: oy + 'px', bottom: (box.height - oy - vh) + 'px' });
+  Object.assign($('#shade-r').style, { left: ox + left + fw + 'px', width: (vw - left - fw) + 'px', top: oy + 'px', bottom: (box.height - oy - vh) + 'px' });
+  win._geom = { ox, vw, fw };
+}
+function startFraming() {
+  endTrim(); focus = 0.5;
+  $('#framer').classList.add('show'); $('#vert-bar').classList.add('show'); drawFrame();
+}
+function endFraming() { $('#framer').classList.remove('show'); $('#vert-bar').classList.remove('show'); }
+$('#frame-win').addEventListener('pointerdown', e => {
+  const win = $('#frame-win'), g = win._geom; if (!g) return;
+  const box = player.getBoundingClientRect(), grab = e.clientX - (box.left + parseFloat(win.style.left));
+  win.setPointerCapture(e.pointerId);
+  win.onpointermove = ev => {
+    const left = Math.max(0, Math.min(g.vw - g.fw, ev.clientX - box.left - g.ox - grab));
+    focus = (left + g.fw / 2) / g.vw; drawFrame();
+  };
+  win.onpointerup = () => { win.onpointermove = null; };
+});
+window.addEventListener('resize', () => { if ($('#framer').classList.contains('show')) drawFrame(); });
+$('#vert-cancel').onclick = endFraming;
+$('#vert-go').onclick = async () => {
+  const c = clips[current]; if (!c) return;
+  const r = await api.post('/api/clip/export', { id: c.id, preset: 'vertical', focus });
+  endFraming();
+  toast(r.ok ? 'Making your vertical video…' : 'Couldn’t start the export', !r.ok);
+};
 $('#v-close').onclick = closeViewer;
 $('#viewer').onclick = e => { if (e.target.id === 'viewer') closeViewer(); };
 document.addEventListener('keydown', e => {
@@ -745,6 +896,78 @@ $('#v-delete').onclick = async e => {
   if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.style.color = 'var(--red)'; b.title = 'Click again to delete'; toast('Click delete again to confirm'); return; }
   const id = clips[current].id; closeViewer();
   await api.post('/api/clip/delete', { id }); toast('Deleted'); loadClips();
+};
+
+/* ---------- reel editor ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-reel]'); if (!b) return;
+  e.stopPropagation();
+  const g = gamesCache.find(x => x.key === b.dataset.reel); if (!g) return;
+  const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
+  let rows = g.clips.filter(id => id in index).map(id => clips[index[id]])
+    .filter(c => !['reel', 'game'].includes(c.kind))
+    .sort((a, b) => (a.game_time ?? a.created) - (b.game_time ?? b.created))
+    .map(c => ({ c, on: true }));
+  const draw = () => {
+    $('#sheet-text').innerHTML = `<span style="display:block;margin-bottom:8px">Untick plays to leave them out; use the arrows to change the order.</span>
+      <div class="reel-list">${rows.map((r, i) => `<div class="reel-row ${r.on ? '' : 'off'}">
+        <input type="checkbox" data-on="${i}" ${r.on ? 'checked' : ''}><div class="t" ${thumbStyle(r.c)}></div>
+        <div class="n">${esc(r.c.title)}<small>${[r.c.game_time != null ? 'at ' + mmss(r.c.game_time) : '', mmss(r.c.duration)].filter(Boolean).join(' · ')}</small></div>
+        <button class="icon-btn" data-mv="${i}:-1" title="Move up"><svg class="i"><use href="#i-up"/></svg></button>
+        <button class="icon-btn" data-mv="${i}:1" title="Move down"><svg class="i"><use href="#i-down"/></svg></button></div>`).join('')}</div>
+      <label style="display:flex;align-items:center;gap:10px"><span class="switch"><input type="checkbox" id="reel-intro" checked><i></i></span>Start with a title card (${esc(g.champion || '')} · result · KDA · date)</label>`;
+    $$('[data-on]').forEach(x => x.onchange = () => { rows[+x.dataset.on].on = x.checked; draw(); });
+    $$('[data-mv]').forEach(x => x.onclick = () => {
+      const [i, d] = x.dataset.mv.split(':').map(Number), j = i + d;
+      if (j < 0 || j >= rows.length) return;
+      [rows[i], rows[j]] = [rows[j], rows[i]]; draw();
+    });
+  };
+  $('#sheet .box').classList.add('wide');
+  const result = sheet('Make a highlight reel', '', [
+    { label: 'Make reel', value: 'go', primary: true }, { label: 'Cancel', value: null }]);
+  draw();
+  const go = await result;
+  $('#sheet .box').classList.remove('wide');
+  if (go !== 'go') return;
+  const ids = rows.filter(r => r.on).map(r => r.c.id);
+  if (ids.length < 1) return toast('Pick at least one play', true);
+  const r = await api.post('/api/reel', { game: g.key, ids, intro: $('#reel-intro')?.checked ?? true });
+  toast(r.ok ? 'Making your reel — you’ll get a notification' : 'Couldn’t start the reel', !r.ok);
+});
+
+/* ---------- storage overview ---------- */
+const STORE_COLORS = { 'Clips': 'var(--accent)', 'Reels': 'var(--purple)', 'Full games': 'var(--orange)', 'Exports': 'var(--teal)' };
+async function loadStorage() {
+  const st = await api.get('/api/storage');
+  const used = st.categories.reduce((a, c) => a + c.bytes, 0);
+  const total = Math.max(used + st.free, 1);
+  $('#storage-bar').innerHTML = st.categories.map(c => `<i style="width:${c.bytes / total * 100}%;background:${STORE_COLORS[c.name]}" title="${c.name}"></i>`).join('');
+  $('#storage-legend').innerHTML = st.categories.map(c => `<span style="--c:${STORE_COLORS[c.name]}">${c.name} · ${size(c.bytes)} (${c.count})</span>`).join('') + `<span style="--c:var(--seg)">Free on disk · ${size(st.free)}</span>`;
+  $('#storage-free').textContent = `${size(used)} used` + (st.limit_gb ? ` of your ${st.limit_gb} GB limit` : '');
+}
+$$('[data-clean]').forEach(b => b.onclick = async () => {
+  const what = b.dataset.clean;
+  const label = { game: 'all full-game recordings', reel: 'all highlight reels', exports: 'all Discord/vertical exports' }[what];
+  const ok = await sheet(`Delete ${label}?`, 'Favorites are kept. This can’t be undone.', [
+    { label: 'Delete', value: true, primary: true }, { label: 'Cancel', value: false }]);
+  if (!ok) return;
+  const r = await api.post('/api/storage/clean', { what });
+  toast(`Deleted ${r.removed} file${r.removed === 1 ? '' : 's'}`); loadStorage(); loadClips();
+});
+
+/* ---------- updates ---------- */
+async function checkUpdates(manual) {
+  $('#update-status').textContent = 'Checking…';
+  const r = await api.post('/api/update/check');
+  if (!r.enabled) { $('#update-status').textContent = 'Automatic updates turn on once CLIPCO is published online'; return; }
+  $('#update-status').textContent = r.update ? `Version ${r.update.version} is available` : 'You’re up to date';
+  if (manual && !r.update) toast('You’re on the latest version');
+}
+$('#update-check').onclick = () => checkUpdates(true);
+$('#update-now').onclick = async () => {
+  const r = await api.post('/api/update/install');
+  toast(r.ok ? 'Downloading the update — CLIPCO will restart' : 'Can’t update during a game', !r.ok);
 };
 
 /* ---------- settings ---------- */
@@ -786,6 +1009,7 @@ $$('select[data-k]').forEach(s => s.onchange = () => set(s.dataset.k, ['monitor'
 function sheet(title, text, buttons) {
   return new Promise(resolve => {
     $('#sheet-title').textContent = title; $('#sheet-text').textContent = text;
+    $('#sheet-text').style.display = text === '' ? 'block' : '';
     $('#sheet-btns').innerHTML = buttons.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('');
     $$('#sheet-btns button').forEach(el => el.onclick = () => { $('#sheet').classList.remove('show'); resolve(buttons[+el.dataset.i].value); });
     $('#sheet').classList.add('show');

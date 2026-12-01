@@ -244,6 +244,16 @@ class Library:
             data.setdefault("_games", {}).setdefault(key, {}).update(info)
             self._save(data)
 
+    def add_game_point(self, key: str, point: dict) -> None:
+        """Append a KDA/CS sample to a match's timeline (for the trend chart)."""
+        with self._lock:
+            data = self._load()
+            g = data.setdefault("_games", {}).setdefault(key, {})
+            tl = g.setdefault("timeline", [])
+            if not tl or tl[-1].get("t") != point.get("t"):
+                tl.append(point)
+            self._save(data)
+
     def games(self) -> list[dict]:
         """Matches (newest first) with the ids of their clips."""
         clips = self.items()

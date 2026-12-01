@@ -17,12 +17,13 @@ from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
-from . import edit
+from . import __version__, edit, share, updater
+from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
 from .replay import CaptureSession, Library, concat, make_thumbnail, probe_duration
 from .settings import DATA_DIR, Settings
-from .winutil import copy_file_to_clipboard, play_sound
+from .winutil import copy_file_to_clipboard, copy_text_to_clipboard, play_sound
 
 SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
 
@@ -40,6 +41,8 @@ class Engine:
         self.settings = settings
         self.client = client or LiveClient()
         self.library = Library(settings.output_dir)
+        self.ddragon = DataDragon(DATA_DIR / "ddragon")
+        self.update: dict | None = None  # newer version available
         self.hotkey = Hotkey(self.save_manual)
         self.stats = ProcessStats()
         self._self_handle = ctypes.windll.kernel32.GetCurrentProcess()
@@ -98,6 +101,7 @@ class Engine:
     def start(self) -> None:
         threading.Thread(target=self._prepare_and_run, daemon=True, name="engine").start()
         threading.Thread(target=self._watchdog, daemon=True, name="watchdog").start()
+        threading.Thread(target=self._update_loop, daemon=True, name="updates").start()
 
     def _prepare_and_run(self) -> None:
         self.ffmpeg = find_ffmpeg()
@@ -197,7 +201,8 @@ class Engine:
                                    min(60, dur / 2))
                     self.library.add(out, title=title, kind="game", champion=champ,
                                      duration=dur, game=game_key)
-                    self._notify(f"Saved {title.lower()} ({int(dur // 60)} min)")
+                    self._notify(f"Saved {title.lower()} ({int(dur // 60)}:{int(dur % 60):02d})",
+                                 toast=False)  # the post-game summary is the notification
                     self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
                 else:
                     self._notify("Couldn't save the full game", error=True)
@@ -303,6 +308,7 @@ class Engine:
                     threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
                                      daemon=True).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
+                self._session_summary(clips)
                 return
 
             if name == "GameEnd" and self.game_key:
@@ -372,9 +378,25 @@ class Engine:
         for p in self.client.players():
             if same_player(p.get("riotId") or p.get("summonerName"), self.player):
                 sc = p.get("scores") or {}
-                self.library.set_game(self.game_key, kills=sc.get("kills", 0),
-                                      deaths=sc.get("deaths", 0), assists=sc.get("assists", 0),
-                                      cs=sc.get("creepScore", 0), champion=p.get("championName"))
+                raw = str(p.get("rawChampionName") or "")
+                items = [{"id": it.get("itemID"), "name": it.get("displayName"), "slot": it.get("slot")}
+                         for it in sorted(p.get("items") or [], key=lambda i: i.get("slot", 0))
+                         if it.get("itemID")]
+                self.library.set_game(
+                    self.game_key, kills=sc.get("kills", 0), deaths=sc.get("deaths", 0),
+                    assists=sc.get("assists", 0), cs=sc.get("creepScore", 0),
+                    wards=round(sc.get("wardScore", 0) or 0), level=p.get("level"),
+                    champion=p.get("championName"), items=items,
+                    champion_id=raw.rsplit("_", 1)[-1] if raw.startswith("game_character") else None)
+                # warm the icon cache so the Matches page shows them instantly (and offline)
+                keys = [("champion", p.get("championName") or "")] + [("item", str(i["id"])) for i in items]
+                threading.Thread(target=lambda: [self.ddragon.icon(k, v) for k, v in keys],
+                                 daemon=True).start()
+                gt = self.game_clock(time.time())
+                if gt is not None:
+                    self.library.add_game_point(self.game_key, {
+                        "t": round(gt), "k": sc.get("kills", 0), "d": sc.get("deaths", 0),
+                        "a": sc.get("assists", 0), "cs": sc.get("creepScore", 0)})
                 return
 
     def _poll_health(self, game_id: int) -> None:
@@ -448,7 +470,8 @@ class Engine:
         self.library.add(out, title=title, kind=kind, champion=champ, duration=dur,
                          score=score, tags=tags or [], game=self.game_key,
                          game_time=self.game_clock(key_at))
-        self.game_clips.append({"path": out, "score": score if score is not None else 5,
+        self.game_clips.append({"path": out, "title": title, "kind": kind,
+                                "score": score if score is not None else 5,
                                 "at": start})
         self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
         self._notify(f"Saved: {title}")
@@ -511,7 +534,7 @@ class Engine:
         self._job("Trimming…", work)
         return True
 
-    def export_clip(self, name: str, preset: str) -> bool:
+    def export_clip(self, name: str, preset: str, focus: float = 0.5) -> bool:
         src = self.library.path(name)
         if not src or not self.ffmpeg:
             return False
@@ -533,7 +556,7 @@ class Engine:
                 dur = self.library.meta(name).get("duration") or probe_duration(self.ffmpeg, src)
                 ok = edit.export_discord(cfg, src, out, dur)
             else:
-                ok = edit.export_vertical(cfg, src, out)
+                ok = edit.export_vertical(cfg, src, out, focus)
             if not ok:
                 raise RuntimeError("export failed")
             copied = copy_file_to_clipboard(out)
@@ -576,6 +599,146 @@ class Engine:
             self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
         except Exception:  # noqa: BLE001
             log.exception("cleanup failed")
+
+    def _session_summary(self, clips: list[dict]) -> None:
+        """One notification after each game: result, how many highlights, the best one."""
+        info = {}
+        if self.game_key:
+            info = next((g for g in self.library.games() if g.get("key") == self.game_key), {}) or {}
+        result = {"win": "Victory", "lose": "Defeat"}.get(info.get("result"), "Game over")
+        kda = (f" · {info['kills']}/{info['deaths']}/{info['assists']}"
+               if info.get("kills") is not None else "")
+        highlights = [c for c in clips if c.get("kind") != "manual"]
+        if highlights:
+            best = max(highlights, key=lambda c: c["score"])
+            text = (f"{result}{kda} · {len(highlights)} highlight{'s' if len(highlights) != 1 else ''}"
+                    f" · best: {best['title']}")
+        else:
+            text = f"{result}{kda} · no highlights this time"
+        self._notify(text)
+
+    # -- reels, uploads, storage, updates ---------------------------------------
+    def custom_reel(self, game_key: str, ids: list[str], intro: bool) -> bool:
+        paths = [self.library.path(i) for i in ids]
+        paths = [p for p in paths if p]
+        if not paths or not self.ffmpeg:
+            return False
+        game = next((g for g in self.library.games() if g.get("key") == game_key), {}) or {}
+
+        def work():
+            champ = game.get("champion")
+            card = None
+            if intro:
+                result = {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights")
+                title = f"{champ} · {result}" if champ else result
+                bits = []
+                if game.get("kills") is not None:
+                    bits.append(f"{game['kills']} / {game['deaths']} / {game['assists']}")
+                if game.get("started"):
+                    bits.append(time.strftime("%a %d %b %Y", time.localtime(game["started"])))
+                card = (title, "  ·  ".join(bits) or "CLIPCO")
+            stamp = time.strftime("%Y-%m-%d %H.%M.%S")
+            out = self.settings.output_dir / _safe(f"{stamp} Highlight reel{' - ' + champ if champ else ''}.mp4")
+            if not edit.build_reel(self._edit_cfg(), paths, out, DATA_DIR / "reel", card):
+                raise RuntimeError("reel failed")
+            dur = probe_duration(self.ffmpeg, out)
+            first = self.library.thumbs / f"{paths[0].stem}.jpg"
+            if first.exists():
+                shutil.copyfile(first, self.library.thumbs / f"{out.stem}.jpg")
+            self.library.add(out, title=f"Highlight reel ({len(paths)} plays)", kind="reel",
+                             champion=champ, duration=dur, game=game_key or None)
+            self._notify("Your highlight reel is ready")
+
+        self._job("Making highlight reel…", work)
+        return True
+
+    def upload_clip(self, name: str) -> bool:
+        src = self.library.path(name)
+        if not src:
+            return False
+
+        def work():
+            try:
+                link = share.upload(src)
+            except ValueError as exc:  # too big
+                self._notify(str(exc), error=True)
+                return
+            self.library.set_meta(name, share_url=link)
+            copied = copy_text_to_clipboard(link)
+            self._notify(f"Link {'copied' if copied else 'ready'}: {link}")
+
+        self._job(f"Uploading to {share.SERVICE}…", work)
+        return True
+
+    CATEGORIES = {"game": "Full games", "reel": "Reels"}
+
+    def storage(self) -> dict:
+        lib = self.library
+        cats = {"Clips": 0, "Reels": 0, "Full games": 0, "Exports": 0}
+        counts = dict.fromkeys(cats, 0)
+        for c in lib.items():
+            cat = self.CATEGORIES.get(c["kind"], "Clips")
+            cats[cat] += c["size"]
+            counts[cat] += 1
+        exports = lib.folder / "Exports"
+        if exports.is_dir():
+            for f in exports.glob("*.mp4"):
+                cats["Exports"] += f.stat().st_size
+                counts["Exports"] += 1
+        try:
+            free = shutil.disk_usage(lib.folder if lib.folder.exists() else lib.folder.anchor).free
+        except OSError:
+            free = 0
+        return {"categories": [{"name": k, "bytes": v, "count": counts[k]} for k, v in cats.items()],
+                "free": free, "limit": int(self.settings["storage_limit_gb"] * 1024**3),
+                "limit_gb": self.settings["storage_limit_gb"],
+                "folder": str(lib.folder)}
+
+    def clean(self, what: str) -> int:
+        """Delete full games or reels (favorites kept), or all exports."""
+        removed = 0
+        if what in ("game", "reel"):
+            for c in self.library.items():
+                if c["kind"] == what and not c["fav"]:
+                    self.library.delete(c["id"])
+                    removed += 1
+        elif what == "exports":
+            exports = self.library.folder / "Exports"
+            for f in exports.glob("*.mp4") if exports.is_dir() else []:
+                try:
+                    f.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+        self.library.version += 1
+        return removed
+
+    def check_update(self) -> dict | None:
+        try:
+            self.update = updater.check()
+        except Exception as exc:  # noqa: BLE001 -- offline etc.
+            log.info("update check failed: %s", exc)
+        return self.update
+
+    def _update_loop(self) -> None:
+        while True:
+            if updater.feed_url():
+                was = self.update
+                if self.check_update() and not was:
+                    self._notify(f"CLIPCO {self.update['version']} is available — open CLIPCO to update")
+            time.sleep(6 * 3600)
+
+    def install_update(self, quit_fn) -> bool:
+        info = self.update
+        if not info or self.in_game:
+            return False
+
+        def work():
+            updater.download_and_launch(info, DATA_DIR / "update")
+            quit_fn()  # the installer waits for CLIPCO to close, then restarts it
+
+        self._job(f"Downloading CLIPCO {info['version']}…", work)
+        return True
 
     # -- settings / state for the UI -------------------------------------------
     def apply_settings(self, changes: dict) -> dict:
@@ -637,6 +800,8 @@ class Engine:
             "hotkey_ok": self.hotkey.ok,
             "library_version": self.library.version,
             "nav": self.nav,
+            "update": self.update,
+            "version": __version__,
         }
 
     def state_light(self) -> dict:

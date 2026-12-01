@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlparse
 
 from .engine import Engine
 from .ffmpeg import NO_WINDOW
+from . import updater
 from .settings import APP_NAME
 from .winutil import pick_folder, reveal
 
@@ -112,6 +113,8 @@ def make_handler(engine: Engine, on_quit):
                 return self._json(engine.library.items())
             if path == "/api/games":
                 return self._json(engine.library.games())
+            if path == "/api/storage":
+                return self._json(engine.storage())
             if path == "/api/settings":
                 return self._json({"settings": engine.settings.data, "options": engine.options()})
             if path.startswith("/media/"):
@@ -120,6 +123,10 @@ def make_handler(engine: Engine, on_quit):
             if path.startswith("/thumb/"):
                 p = engine.library.thumbs / Path(path[7:]).name
                 return self._file(p, cache=True)
+            if path.startswith("/ddragon/"):  # /ddragon/champion/Ahri, /ddragon/item/3157
+                parts = path.split("/")
+                p = engine.ddragon.icon(parts[2], parts[3]) if len(parts) == 4 else None
+                return self._file(p, cache=True) if p else self._json({"error": "not found"}, 404)
             self._json({"error": "not found"}, 404)
 
         def do_POST(self):
@@ -148,8 +155,25 @@ def make_handler(engine: Engine, on_quit):
                     ok = False
                 return self._json({"ok": ok})
             if path == "/api/clip/export":
+                try:
+                    focus = float(body.get("focus", 0.5))
+                except (TypeError, ValueError):
+                    focus = 0.5
                 return self._json({"ok": engine.export_clip(str(body.get("id", "")),
-                                                            str(body.get("preset", "")))})
+                                                            str(body.get("preset", "")), focus)})
+            if path == "/api/clip/upload":
+                return self._json({"ok": engine.upload_clip(str(body.get("id", "")))})
+            if path == "/api/reel":
+                ids = [str(i) for i in body.get("ids", []) if isinstance(i, str)]
+                return self._json({"ok": engine.custom_reel(str(body.get("game") or ""), ids,
+                                                            bool(body.get("intro")))})
+            if path == "/api/storage/clean":
+                return self._json({"removed": engine.clean(str(body.get("what", "")))})
+            if path == "/api/update/check":
+                return self._json({"update": engine.check_update(),
+                                   "enabled": bool(updater.feed_url())})
+            if path == "/api/update/install":
+                return self._json({"ok": engine.install_update(on_quit)})
             if path == "/api/navigate":
                 engine.navigate(str(body.get("page", "")))
                 return self._json({"ok": True})
@@ -183,6 +207,12 @@ def make_handler(engine: Engine, on_quit):
 
 
 def serve(engine: Engine, on_quit) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(engine, on_quit))
+    class Server(ThreadingHTTPServer):
+        def handle_error(self, request, client_address):
+            import sys
+            if not isinstance(sys.exc_info()[1], ConnectionError):  # window closed mid-request
+                log.exception("request from %s failed", client_address)
+
+    server = Server(("127.0.0.1", PORT), make_handler(engine, on_quit))
     server.daemon_threads = True
     return server
