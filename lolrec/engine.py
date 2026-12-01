@@ -17,7 +17,7 @@ from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
-from . import __version__, edit, share, updater
+from . import __version__, edit, lcu, share, updater
 from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
@@ -327,6 +327,8 @@ class Engine:
                 self._game_id += 1
                 self.feed.clear()
                 self._feed("Game started", "info")
+                threading.Thread(target=self._label_game, args=(self.game_key,), daemon=True,
+                                 name="queue").start()
                 self._start_capture()
                 threading.Thread(target=self._poll_health, args=(self._game_id,),
                                  daemon=True, name="health").start()
@@ -342,6 +344,7 @@ class Engine:
                     threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
                                      daemon=True).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
+                threading.Thread(target=self._backfill_queues, args=(self.game_key,), daemon=True).start()
                 if self.settings["keep_games"] == "ask" and self.game_key:
                     self.library.set_game(self.game_key, pending=True)
                 self._session_summary(clips)
@@ -567,7 +570,48 @@ class Engine:
                                 "score": m["score"] if m["score"] is not None else 5})
         self._notify(f"Key moment: {m['title']}", toast=False)
 
+    def _label_game(self, key: str) -> None:
+        """Queue (Ranked Solo/Duo, ARAM, ...) and mode of the game that just started.
+        The in-game stats can take a moment to answer, so keep asking briefly."""
+        try:
+            q = lcu.current_queue()
+            if q:
+                self.library.set_game(key, **q)
+            self._backfill_queues()  # the client is surely open now: label older matches too
+            for _ in range(30):
+                mode = self.client.game_mode()
+                if mode:
+                    self.library.set_game(key, mode=mode)
+                    return
+                time.sleep(2)
+        except Exception:  # noqa: BLE001
+            log.exception("labelling the game failed")
+
+    def _backfill_queues(self, wait_for: str | None = None) -> None:
+        """Fill in the queue of recorded matches from the League client's history.
+        After a game (`wait_for` = its key), retry until that game shows up there."""
+        for attempt in range(4 if wait_for else 1):
+            if wait_for:
+                time.sleep(20 + attempt * 40)  # the client adds the game a little after it ends
+            try:
+                history = lcu.recent_games()
+                if not history:
+                    continue
+                games = {g["key"]: g for g in self.library.games_all()}
+                found = lcu.match_history(games, history)
+                for key, info in found.items():
+                    self.library.set_game(key, **info)
+                if found:
+                    log.info("labelled %d matches from the League client", len(found))
+                    self.library.version += 1
+                if not wait_for or wait_for in found or (games.get(wait_for) or {}).get("queue") is not None:
+                    return
+            except Exception:  # noqa: BLE001
+                log.exception("queue backfill failed")
+                return
+
     def _upgrade_library(self) -> None:
+        threading.Thread(target=self._backfill_queues, daemon=True, name="queues").start()
         try:
             added = self.library.import_sidecars()
             upgraded = self.library.upgrade_old_games()

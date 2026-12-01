@@ -161,6 +161,15 @@ def make_handler(engine: Engine, on_quit):
             if path.startswith("/music/"):  # preview a highlight-video track
                 p = engine.music_path(path[7:])
                 return self._file(p) if p else self._json({"error": "not found"}, 404)
+            if path.startswith("/skins/"):  # /skins/<champion>: skins for the title-card picker
+                return self._json(engine.ddragon.skins(path[7:]))
+            if path.startswith("/splash/"):  # /splash/<champion>/<skin>.jpg
+                parts = path.split("/")
+                try:
+                    p = engine.ddragon.splash(parts[2], int(parts[3].removesuffix(".jpg"))) if len(parts) == 4 else None
+                except ValueError:
+                    p = None
+                return self._file(p, cache=True) if p else self._json({"error": "not found"}, 404)
             if path.startswith("/thumb/"):
                 p = engine.library.thumbs / Path(path[7:]).name
                 return self._file(p, cache=True)
@@ -236,6 +245,16 @@ def make_handler(engine: Engine, on_quit):
                 ok = engine.library.edit_folder(str(body.get("action", "")), str(body.get("name", "")),
                                                 str(body.get("new", "")))
                 return self._json({"ok": ok, "folders": engine.library.folders()})
+            if path == "/api/game/skin":
+                try:
+                    skin = max(0, int(body.get("skin", 0)))
+                except (TypeError, ValueError):
+                    return self._json({"ok": False})
+                key = str(body.get("game", ""))
+                ok = any(g.get("key") == key for g in engine.library.games_all())
+                if ok:
+                    engine.library.set_game(key, skin_id=skin, skin_chosen=True)
+                return self._json({"ok": ok})
             if path == "/api/clip/folder":
                 ids = [str(i) for i in body.get("ids", []) if isinstance(i, str)][:500]
                 return self._json({"ok": engine.library.set_folder(ids, str(body.get("folder") or ""))})

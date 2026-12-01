@@ -231,6 +231,7 @@ class Collector:
         self._recent: collections.deque = collections.deque()
         self._win: dict | None = None
         self._timer: threading.Timer | None = None
+        self._pending: dict[int, tuple] = {}  # closed windows waiting to be saved
         self._lock = threading.Lock()
 
     def add(self, m: Moment) -> None:
@@ -238,12 +239,15 @@ class Collector:
             self._recent.append(m)
             while self._recent and m.at - self._recent[0].at > 15:
                 self._recent.popleft()
+            if self._is_death(m):
+                # Your death is always its own moment: close what was open (the fight
+                # stays a clip of its own) and give the death a window nobody joins.
+                self._close_open()
+                m.used = True
+                self._later({"moments": [m], "first": m.at, "last": m.at})
+                return
             if self._win and self._separate(m):
-                w, self._win = self._win, None  # a new, unrelated play: its own clip
-                if self._timer:
-                    self._timer.cancel()
-                    self._timer = None
-                threading.Thread(target=self._finish, args=(w,), daemon=True).start()
+                self._close_open()  # a new, unrelated play: its own clip
             if not self._win:
                 if not m.involved:
                     return
@@ -253,6 +257,32 @@ class Collector:
                         self._absorb(c)
             self._absorb(m)
             self._arm()
+
+    @staticmethod
+    def _is_death(m: Moment) -> bool:
+        return bool(m.tags) and all(t[2] == "death" for t in m.tags)
+
+    def _close_open(self) -> None:
+        """Finish the open window (caller holds the lock), after the usual gap so
+        the seconds after its last moment are recorded too."""
+        if self._win:
+            w, self._win = self._win, None
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            self._later(w)
+
+    def _later(self, w: dict) -> None:
+        t = threading.Timer(self.merge_gap, self._finish_pending, args=(w,))
+        t.daemon = True
+        self._pending[id(w)] = (t, w)
+        t.start()
+
+    def _finish_pending(self, w: dict) -> None:
+        with self._lock:
+            if self._pending.pop(id(w), None) is None:
+                return  # already flushed
+        self._finish(w)
 
     SAME_PLAY = 4.0  # seconds: closer than this is always one play
 
@@ -326,5 +356,10 @@ class Collector:
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
+            pending = sorted(self._pending.values(), key=lambda p: p[1]["first"])
+            self._pending.clear()
+        for t, pw in pending:
+            t.cancel()
+            self._finish(pw)
         if w:
             self._finish(w)

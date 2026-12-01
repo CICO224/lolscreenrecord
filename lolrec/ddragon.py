@@ -108,6 +108,22 @@ class DataDragon:
                 return base
         return skin
 
+    def skins(self, champion: str) -> list[dict]:
+        """A champion's skins that have their own splash art (no chromas)."""
+        ver = self.version()
+        cid = self.champion_id(champion or "") if ver else None
+        if not cid or not re.fullmatch(r"[A-Za-z0-9]+", cid):
+            return []
+        skins = self._skins(ver, cid)
+        names = set(skins.values())
+        out = []
+        for num, name in sorted(skins.items()):
+            m = re.fullmatch(r"(.+) \([^)]*\)", name)
+            if m and m[1] in names:
+                continue  # a chroma of another skin
+            out.append({"num": num, "name": "Default" if num == 0 else name})
+        return out
+
     def splash(self, champion: str, skin: int | None = 0) -> Path | None:
         """Local JPG of a champion's splash art for a skin (for title cards).
         Chromas and unknown skins fall back to their base skin, then the default."""
