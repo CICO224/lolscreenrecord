@@ -153,7 +153,8 @@ function pvDrawSong() {
     c.fillStyle = '#fff'; c.globalAlpha = .45;  // your plays, as thin white lines
     for (const k of pvKeys()) c.fillRect(Math.round(k.t * pps), 0, 1, h);
     c.globalAlpha = 1; c.fillStyle = '#ffd60a'; c.font = '600 10px system-ui'; c.textAlign = 'center';
-    for (const d of songDrops()) {
+    const near = d => PV.segs.some(sg => Math.abs(sg.from - (d + off)) < .08 || Math.abs(sg.from + sg.len - (d + off)) < .08);
+    for (const d of new Set([...songDrops(), ...songDrops(40, 1.5).filter(near)])) {  // big drops + the ones your cuts land on
       const x = (d + off) * pps; if (x < 0 || x > w) continue;
       c.globalAlpha = d + off >= s.at ? 1 : .35;
       c.fillRect(Math.round(x), 4, 1.5, h - 8); c.fillText('⚡', x, 12);
@@ -411,9 +412,10 @@ for (const [id, k] of [['#pv-at', 'at'], ['#pv-from', 'from']]) {
 $('#pv-duck').checked = MSET.duck ?? true;
 $('#pv-duck').onchange = e => { MSET.duck = e.target.checked; saveMSet(); e.target.blur(); };
 // the song's drops: where it suddenly gets much louder (the beat or chorus coming in)
-function songDrops() {
+function songDrops(max = 6, gap = 4) {
   const w = PV.wave; if (!w) return [];
-  if (w.drops) return w.drops;
+  const ck = max + ':' + gap; w.dropsBy = w.dropsBy || {};
+  if (w.dropsBy[ck]) return w.dropsBy[ck];
   const r = w.rate, n = w.peaks.length, sum = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + w.peaks[i] * w.peaks[i];
   const avg = (a, b) => (sum[b] - sum[a]) / (b - a);
@@ -424,8 +426,57 @@ function songDrops() {
   }
   cand.sort((a, b) => b[1] - a[1]);
   const picked = [];
-  for (const [t, sc] of cand) { if (sc <= 0.02 || picked.length >= 6) break; if (picked.every(p => Math.abs(p - t) > 4)) picked.push(t); }
-  return w.drops = picked;
+  for (const [t, sc] of cand) { if (sc <= 0.02 || picked.length >= max) break; if (picked.every(p => Math.abs(p - t) > gap)) picked.push(t); }
+  return w.dropsBy[ck] = picked;
+}
+/* Beat sync (beta): cut your moments on the song's drops. Every drop is tried as the one the first
+   moment starts on; the start whose cuts land on the most drops wins, preferring moments that already
+   fit from one drop to another. Then each moment is trimmed or lengthened (keeping its key second in
+   view) so it ends right on its drop. */
+function beatSync() {
+  const drops = songDrops(40, 1.5).slice().sort((a, b) => a - b);
+  const picked = edOut().slice().sort((a, b) => a.vs - b.vs);
+  if (drops.length < 2 || !picked.length) return null;
+  const groups = [];  // overlapping moments play as one, like in the export
+  for (const m of picked) { const g = groups[groups.length - 1]; if (g && m.vs <= g.b + 1) { g.ms.push(m); g.b = Math.max(g.b, m.ve); } else groups.push({ ms: [m], a: m.vs, b: m.ve }); }
+  const dur = edDur(), card = $('#ed-intro').checked ? 3 : 0;
+  for (const [i, g] of groups.entries()) {
+    const k0 = Math.min(...g.ms.map(m => m.vk)), k1 = Math.max(...g.ms.map(m => m.vk));
+    g.L = g.b - g.a;
+    g.min = Math.max(3, Math.min(g.L, (k1 + 2) - Math.max(g.a, k0 - 3)));                  // keep the play itself
+    const roomL = Math.max(0, g.a - (i ? groups[i - 1].b + 1.5 : 0)), roomR = Math.max(0, (groups[i + 1] ? groups[i + 1].a - 1.5 : dur) - g.b);
+    g.max = g.L + Math.min(12, roomR + Math.min(roomL, 4));                                // a little more of the fight
+    g.k0 = k0; g.k1 = k1;
+  }
+  let best = null;
+  for (const d0 of drops) {
+    const off = card - d0, at = d => d + off;  // the song's time -> the video's
+    let t = card, hits = 0, cost = 0; const lens = [];
+    for (const g of groups) {
+      let pick = null;
+      for (const d of drops) { const v = at(d) - t; if (v >= g.min - 1e-6 && v <= g.max + 1e-6 && (!pick || Math.abs(v - g.L) < Math.abs(pick - g.L))) pick = v; }
+      if (pick != null) { hits++; cost += Math.abs(pick - g.L); lens.push(pick); t += pick; } else { lens.push(g.L); t += g.L; }
+    }
+    const score = hits * 10 - cost * .4;
+    if (!best || score > best.score) best = { score, d0, off, lens, hits };
+  }
+  if (!best || !best.hits) return { hits: 0, cuts: groups.length };
+  edSnap();
+  groups.forEach((g, i) => {
+    let delta = best.lens[i] - g.L; if (Math.abs(delta) < 0.02) return;
+    const first = g.ms.reduce((x, m) => m.vs < x.vs ? m : x), last = g.ms.reduce((x, m) => m.ve > x.ve ? m : x);
+    if (delta < 0) {  // shorter: take it from the build-up first, then from the end
+      const fromStart = Math.min(-delta, Math.max(0, (g.k0 - 3) - g.a));
+      const a = g.a + fromStart, b = g.b - (-delta - fromStart);
+      for (const m of g.ms) { m.vs = Math.max(m.vs, a); m.ve = Math.max(m.vs + 0.5, Math.min(m.ve, b)); }
+    } else {          // longer: more after the play first, then a little more build-up
+      const roomR = Math.max(0, (groups[i + 1] ? groups[i + 1].a - 1.5 : dur) - g.b), addR = Math.min(delta, roomR);
+      last.ve += addR; first.vs = Math.max(0, first.vs - (delta - addR));
+    }
+  });
+  const sync = pvSync(); sync.at = Math.max(0, best.off); sync.from = Math.max(0, -best.off);
+  saveMSet(); drawEditor(); saveMoments();
+  return { hits: best.hits, cuts: groups.length };
 }
 // your best play: the picked moment with the highest score, at its key second in the video
 function bestPlay() {
@@ -440,6 +491,16 @@ function bestPlay() {
   if (!best) { const s = PV.segs.find(x => !x.card); if (s) best = { m: null, t: s.from + Math.min(s.len / 2, 3) }; }
   return best;
 }
+$('#pv-beat').onclick = () => {
+  if (!$('#ed-music').value) return toast('Pick a song first');
+  if (!edOut().length) return toast('Add moments to your video first');
+  if (!PV.wave) return toast('Still reading the song, try again in a second');
+  const r = beatSync();
+  if (!r) return toast('This song has no clear drops to cut on', true);
+  if (!r.hits) return toast('None of your moments could be cut on a drop. Try another song', true);
+  toast(`${r.hits} of ${r.cuts} cut${r.cuts > 1 ? 's' : ''} now land on a drop · Ctrl+Z to undo`);
+  pvSeek(0); if (!PV.playing) pvPlay(); else { pvAudio.pause(); pvMusic(); }
+};
 $('#pv-drop').onclick = () => {
   if (!$('#ed-music').value) return toast('Pick a song first');
   if (!PV.segs.length) return toast('Add moments to your video first');

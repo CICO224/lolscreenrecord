@@ -7,10 +7,16 @@ async function loadClips() {
   [clips, folders] = await Promise.all([api.get('/api/clips'), api.get('/api/folders')]);
   if (folderSel && !folders.includes(folderSel)) folderSel = '';
   renderGrid(); renderRecent();
-  api.get('/api/games').then(g => { gamesCache = g; renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
+  api.get('/api/games').then(g => { gamesCache = g; if (clips.some(c => c.kind === 'game')) renderGrid(); renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
+// a full game is called "Full game · ARAM · Lucian" unless you renamed it
+function clipName(c) {
+  if (c.kind !== 'game' || c.title !== 'Full game') return c.title;
+  const g = c.game && gamesCache.find(x => x.key === c.game);
+  return ['Full game', g ? queueLabel(g) : '', c.champion].filter(Boolean).join(' · ');
+}
 const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
 function card(c, i) {
   return `<div class="clip" data-i="${i}">
@@ -19,7 +25,7 @@ function card(c, i) {
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
-    <div><b>${esc(c.title)}</b><small>${[c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
+    <div><b>${esc(clipName(c))}</b><small>${[c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
       <small class="when">${esc(dates(c))}</small></div></div>`;
 }
 let folders = [], folderSel = '';
@@ -127,7 +133,7 @@ function fillChampions() {
 function renderGrid() {
   fillChampions(); renderFolders();
   const q = ($('#search').value || '').trim().toLowerCase();
-  const hay = c => [c.title, c.champion, KIND[c.kind], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
+  const hay = c => [clipName(c), c.champion, KIND[c.kind], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
   const [from, to] = dateWindow(), champ = $('#f-champ').value;
   const at = c => c.match_started || c.created || 0;
   const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter) && (!q || q.split(/\s+/).every(w => hay(c).includes(w)))
@@ -175,7 +181,7 @@ function openViewer(i) {
   const c = clips[i]; if (!c) return;
   current = i;
   $('#player').src = '/media/' + encodeURIComponent(c.id);
-  $('#v-name').value = c.title;
+  $('#v-name').value = clipName(c);
   $('#v-meta').textContent = [c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', dates(c), size(c.size)].filter(Boolean).join(' · ');
   $('#v-delete').dataset.confirm = '';
   $('#v-delete').style.color = '';
@@ -310,7 +316,7 @@ document.addEventListener('keydown', e => {
 });
 $('#v-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = clips[current].title; e.target.blur(); } });
 $('#v-name').addEventListener('blur', async e => {
-  const c = clips[current]; if (!c || e.target.value.trim() === c.title || !e.target.value.trim()) return;
+  const c = clips[current]; if (!c || e.target.value.trim() === clipName(c) || !e.target.value.trim()) return;
   c.title = e.target.value.trim(); await api.post('/api/clip/rename', { id: c.id, title: c.title });
 });
 $('#v-editor').onclick = () => editClip(clips[current]);
@@ -334,13 +340,13 @@ function renameInPlace(c, i) {
   const b = el && $('b', el);
   if (!b) { openViewer(i); const n = $('#v-name'); n.focus(); n.select(); return; }
   const inp = document.createElement('input');
-  inp.className = 'rn'; inp.value = c.title; inp.maxLength = 120; inp.spellcheck = false;
+  inp.className = 'rn'; inp.value = clipName(c); inp.maxLength = 120; inp.spellcheck = false;
   b.replaceWith(inp); inp.focus(); inp.select();
   let finished = false;
   const finish = async save => {
     if (finished) return; finished = true;
     const v = inp.value.trim();
-    if (save && v && v !== c.title) {
+    if (save && v && v !== clipName(c)) {
       await api.post('/api/clip/rename', { id: c.id, title: v });
       c.title = v; toast('Renamed');
     }
@@ -391,7 +397,7 @@ async function clipAction(c, act, arg) {
     }
     case 'reveal': return api.post('/api/reveal', { id: c.id });
     case 'delete': {
-      const ok = await sheet(`Delete “${c.title}”?`, 'The video is deleted from your PC. This can’t be undone.', [
+      const ok = await sheet(`Delete “${clipName(c)}”?`, 'The video is deleted from your PC. This can’t be undone.', [
         { label: 'Delete', value: true, primary: true }, { label: 'Cancel', value: false }]);
       if (!ok) return;
       await api.post('/api/clip/delete', { id: c.id }); toast('Deleted'); return loadClips();
@@ -400,7 +406,7 @@ async function clipAction(c, act, arg) {
 }
 function showCtx(c, x, y) {
   ctx.innerHTML = `
-    <div class="ctx-title">${esc(c.title)}</div>
+    <div class="ctx-title">${esc(clipName(c))}</div>
     <button data-a="play">${I('i-play')}Play</button>
     <button data-a="editclip">${I('i-cut')}${c.kind === 'game' ? 'Open Match in Editor' : 'Edit in Editor'}</button>
     <button data-a="fav">${I('i-star')}${c.fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>

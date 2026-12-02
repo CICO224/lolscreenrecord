@@ -40,8 +40,10 @@ body:has(.ed-fs.full) .caption, body:has(.ed-fs.full) .rz { display: none !impor
 .blk:hover { background: color-mix(in srgb, var(--c) 32%, var(--card)); }
 .blk.picked { background: var(--c); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .blk.cur { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); z-index: 2; }
-.blk.rec { background: color-mix(in srgb, var(--red) 25%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--red); color: var(--red); font-size: 11px; font-weight: 600; animation: recpulse 1.2s ease-in-out infinite; pointer-events: none; }
-@keyframes recpulse { 50% { box-shadow: inset 0 0 0 1.5px var(--red), 0 0 0 3px color-mix(in srgb, var(--red) 30%, transparent); } }
+.blk.rec { background: color-mix(in srgb, var(--red) 28%, transparent); box-shadow: inset 2px 0 0 var(--red); overflow: visible; min-width: 2px; border-radius: 3px; pointer-events: none; }
+.blk.rec span { position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; color: #fff; background: var(--red); padding: 2px 7px 2px 6px; border-radius: 99px; box-shadow: 0 1px 4px rgba(0,0,0,.3); z-index: 3; font-variant-numeric: tabular-nums; }
+.blk.rec span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #fff; vertical-align: 0; animation: recdot 1.2s ease-in-out infinite; }
+@keyframes recdot { 50% { opacity: .25; } }
 .btn.recording { background: var(--red); color: #fff; }
 .ed-insp input.name { border: 0; background: var(--fill); border-radius: 6px; padding: 3px 8px; font-size: 14px; font-weight: 600; width: min(340px, 100%); outline: none; }
 .ed-insp input.name:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -136,7 +138,8 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .pv-big svg { width: 22px; height: 22px; fill: currentColor; stroke: none; margin-left: 3px; }
 .pv-screen.playing .pv-big, .pv-screen.empty .pv-big { opacity: 0; pointer-events: none; }
 .pv-side { display: grid; gap: 10px; align-content: start; min-width: 0; }
-.pv-ctl { display: flex; align-items: center; gap: 8px; }
+.pv-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv-ctl .btn, .pv-ctl .time { white-space: nowrap; }
 .pv-ctl .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); }
 .pv-ctl .icon-btn svg { width: 15px; height: 15px; }
 .pv-tl { position: relative; display: grid; gap: 6px; padding-top: 2px; cursor: ew-resize; user-select: none; }
@@ -197,3 +200,5 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .ed-hint.keys-link:hover { color: var(--accent); }
 .ed-q { display: inline-flex; gap: 8px; margin-left: auto; }
 .ed-foot .sum .qtag { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn .beta { margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  background: color-mix(in srgb, currentColor 18%, transparent); vertical-align: 1px; }

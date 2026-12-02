@@ -241,7 +241,7 @@ async function openCleanup(sort) {
     ? `Your videos are ${size(storageOver)} over your ${S.storage_limit_gb} GB limit. The ones ticked would bring you back under it — change them however you like. Favorites aren’t listed.`
     : 'You’re within your storage limit. Tick anything you don’t need anymore. Favorites aren’t listed.';
   $('#clean-list').innerHTML = list.length ? list.map(c => `<label class="clean-row"><input type="checkbox" data-del="${esc(c.id)}" ${pick.has(c.id) ? 'checked' : ''}>
-      <div class="t" ${thumbStyle(c)}></div><span class="txt"><b>${esc(c.title)}</b><small>${KIND_NAMES[c.kind] || 'Clip'} · ${esc(when(c.created))}</small></span>
+      <div class="t" ${thumbStyle(c)}></div><span class="txt"><b>${esc(clipName(c))}</b><small>${KIND_NAMES[c.kind] || 'Clip'} · ${esc(when(c.created))}</small></span>
       <span class="sz">${size(c.size)}</span></label>`).join('') : '<div class="empty">Nothing to delete here.</div>';
   const sum = () => {
     const chosen = list.filter(c => $(`[data-del="${CSS.escape(c.id)}"]`).checked), bytes = chosen.reduce((a, c) => a + c.size, 0);

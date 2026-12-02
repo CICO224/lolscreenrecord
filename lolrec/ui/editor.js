@@ -147,7 +147,7 @@ function drawEditor() {
   }).join('') || `<div class="ed-hint" style="padding:16px 14px">No ${FILTERS.find(f => f[0] === ED.filter)[1].toLowerCase()} here.</div>`;
   if (ED.rec != null) {
     const a = Math.min(ED.rec, edV().currentTime), b = Math.max(ED.rec, edV().currentTime);
-    $('#ed-track').insertAdjacentHTML('beforeend', `<div class="blk rec" style="left:${a / dur * 100}%;width:${Math.max(.2, (b - a) / dur * 100)}%;top:7px">● ${mmss(b - a)}</div>`);
+    $('#ed-track').insertAdjacentHTML('beforeend', `<div class="blk rec" style="left:${a / dur * 100}%;width:${Math.max(.2, (b - a) / dur * 100)}%;top:7px"><span>${mmss(b - a)}</span></div>`);
   }
   $('#ed-track').style.height = (14 + Math.max(1, ends.length) * LANE - 6) + 'px';
   drawInspector(); drawSummary(); edTick();
