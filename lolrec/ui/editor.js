@@ -38,7 +38,7 @@ async function showEditorHome() {
       <div class="txt"><b>${esc(g.champion || 'Match')} · ${res}</b><small>${esc(when(g.started))}${g.game_seconds ? ' · ' + mmss(g.game_seconds) : ''}</small>
         <small>${g.video ? `${n} moment${n === 1 ? '' : 's'}${g.pending ? ' · not kept yet' : ''}` : 'No full recording'}</small></div>
       ${g.video ? '<span class="btn primary" style="pointer-events:none">Open</span>' : ''}</button>`;
-  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game with Full game on (Settings › Modes) and it shows up here.</div></div>') + editCards + tip;
+  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>') + editCards + tip;
   $('#ed-pick').style.display = '';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });

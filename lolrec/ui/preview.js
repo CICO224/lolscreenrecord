@@ -15,7 +15,7 @@ async function loadMusic(select) {
   $('#ed-music').value = MUSIC.some(m => m.id === cur) ? cur : '';
   syncMusic();
 }
-// each new video starts from Settings › Highlight videos: the song, both volumes and the rank
+// each new video starts from Settings › Editor: the song, both volumes and the rank
 function edDefaults() {
   MSET.volume = S.editor_music_volume ?? 60; MSET.game = S.editor_game_volume ?? 70; MSET.rank = S.editor_rank ?? true;
   $('#ed-rank').checked = MSET.rank;

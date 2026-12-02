@@ -73,10 +73,8 @@ $('#accent-hex').addEventListener('keydown', e => { if (e.key === 'Enter') e.tar
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
-  $('#row-reel').style.display = S.rec_auto ? '' : 'none'; // reels are made from the Smart clipper's clips
-  { const ed = S.rec_full && !S.rec_auto; // the editor marks every assist and death anyway, so you can filter them
-    $('#ad-note-a').textContent = ed ? 'The editor already marks every assist. This saves them as clips when Smart clipper is on' : 'Every assist gets its own clip, even when it isn’t exciting';
-    $('#ad-note-d').textContent = ed ? 'The editor already marks every death. This saves them as clips when Smart clipper is on' : 'Every death gets its own clip, to look back at what went wrong'; }
+  // the Smart clipper's own settings: dimmed (still editable) while it's off
+  $('#smart-list').classList.toggle('off', !S.rec_auto);
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
     sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
@@ -110,11 +108,11 @@ function renderSettings() {
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
   $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
-  $('#sens-foot').textContent = {
+  $('#sens-foot').textContent = (S.rec_auto ? '' : 'Smart clipper is off, turn it on under Recording. ') + {
     best: 'Only standout plays: multikills, shutdowns, outplays, steals and won teamfights.',
     balanced: 'Every kill plus anything exciting. Quiet moments are skipped.',
     everything: 'Anything you were part of, including assists in fights and your team’s objectives.',
-  }[S.sensitivity];
+  }[S.sensitivity] + (S.rec_full ? ' In the editor, moments at this level come pre-picked.' : '');
   $('#region-auto').textContent = O.detected_region ? `Automatic (${O.regions[O.detected_region] || O.detected_region})` : 'Automatic';
   $('#full-note').textContent = {
     ask: 'Nothing is deleted. After the game, CLIPCO asks you what to delete',

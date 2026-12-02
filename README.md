@@ -44,14 +44,15 @@ each recording.
 
 ## Features
 
-**Three modes, use any mix** (Settings → Modes): **Full game** records the whole match for the
+**Three modes, use any mix** (Settings → Recording): **Full game** records the whole match for the
 editor, **Clips** saves a clip when you press the shortcut, and **Smart clipper** saves your
-highlights as clips by itself. All three are on by default.
+highlights as clips by itself. All three are on by default. The Smart clipper has its own settings:
+which plays it keeps (for example **only kills**), how picky it is, and the highlight reel.
 
 **🎙️ Voice clipping (beta):** say **"clip that"** or **"ClipCo, clip that"** in game and it saves a
 clip, like the shortcut. Speech is recognized on your PC by [Vosk](https://alphacephei.com/vosk),
 which only knows a few phrases, so other talk (and sound-alikes like "flip that") is ignored. It
-only listens to your microphone and only during games. Turn it on in Settings → Shortcut; the
+only listens to your microphone and only during games. Turn it on in Settings → Shortcut & voice; the
 recognizer (about 70 MB) downloads the first time.
 
 ### 🎬 Full game + highlight editor
@@ -74,7 +75,7 @@ The best moments come pre-picked. **Pick nothing and you still have the full gam
   card instead, so they never cost you frames.)
 - **Title card** with your champion's splash art in the **skin you played** (or pick another), the
   **game mode**, result, KDA and date, and, if you want, your **rank** (*Show rank*, ranked games only).
-  Pick the default song, music and game volume, and whether your rank shows, in Settings → Highlight videos.
+  Pick the default song, music and game volume, and whether your rank shows, in Settings → Editor.
 
 <img src="docs/screenshots/editor.png" alt="Highlight editor" width="860">
 
@@ -167,7 +168,7 @@ happens when it's full: by default CLIPCO deletes nothing and, after the game, *
 delete** (it suggests the oldest, biggest or clips-only videos that would bring you back under the
 limit). Or let it delete automatically: **oldest first**, **biggest first**, or **clips only**.
 Favorites are never deleted.
-Prefer tiny files? Turn off **Full game** in Settings → Modes; CLIPCO then only keeps short clips.
+Prefer tiny files? Turn off **Full game** in Settings → Recording; CLIPCO then only keeps short clips.
 </details>
 
 <details>

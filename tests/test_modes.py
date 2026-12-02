@@ -74,6 +74,14 @@ class Windows(unittest.TestCase):
     def test_full_game_only(self):
         self.assertEqual(self.run_window({"score": 9}, auto=False), (["kill"], []))
 
+    def test_only_kills(self):
+        only = dict(clip_kills=True, clip_fights=False, clip_objectives=False, clip_escapes=False)
+        self.assertEqual(self.run_window({"score": 9, "kinds": ["kill"]}, **only), (["kill"], ["kill"]))
+        # a teamfight where you got kills counts; one without your kills, or a Baron, doesn't
+        self.assertEqual(self.run_window({"kind": "fight", "score": 9, "kinds": ["fight", "kill"]}, **only)[1], ["fight"])
+        self.assertEqual(self.run_window({"kind": "fight", "score": 9, "kinds": ["fight"]}, **only), (["fight"], []))
+        self.assertEqual(self.run_window({"kind": "objective", "score": 9, "kinds": ["objective"]}, **only), (["objective"], []))
+
     def test_smart_clipper_only(self):
         self.assertEqual(self.run_window({"score": 9}, full=False), ([], ["kill"]))
 

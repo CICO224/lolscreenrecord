@@ -41,6 +41,11 @@ def _safe(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*]+', "", name).strip()
 
 
+# The Smart clipper's "Save as clips" switches, per kind of moment.
+SMART_KINDS = {"kill": "clip_kills", "fight": "clip_fights", "objective": "clip_objectives",
+               "escape": "clip_escapes", "assist": "clip_assists", "death": "clip_deaths"}
+
+
 class Engine:
     def __init__(self, settings: Settings, client: LiveClient | None = None):
         self.settings = settings
@@ -186,7 +191,7 @@ class Engine:
         self.collector = Collector(self._on_window, s["pre_seconds"], s["post_seconds"],
                                    THRESHOLDS["everything" if ring is None else s["sensitivity"]],
                                    RING_SECONDS - 10,
-                                   fights=s["clip_fights"])
+                                   fights=s["clip_fights"] or ring is None)
         self.error = self.session.audio_note
         if s["capture_target"] == "game" and not window:
             self.error = "League window not found — recording the whole screen"
@@ -342,8 +347,9 @@ class Engine:
                         if p.get(key) and p.get("championName"):
                             self.champions[p[key].split("#")[0].casefold()] = p["championName"]
                 opts = self.settings.data
-                if opts["rec_full"]:  # the editor shows every moment and lets you filter
-                    opts = {**opts, "clip_deaths": True, "clip_assists": True}
+                if opts["rec_full"]:  # the editor marks every kind of moment and lets you filter;
+                    # the Smart clipper's own switches then decide which become clip files
+                    opts = {**opts, **dict.fromkeys(SMART_KINDS.values(), True)}
                 self.detector = Detector(self.player, players, opts)
                 self.detector.prime(ev.get("Backlog") or [])
                 self._teams = {}
@@ -927,9 +933,10 @@ class Engine:
         if not s["rec_auto"] or not session:
             return
         kind = meta["kind"]
-        if kind == "death" and not s["clip_deaths"] or kind == "assist" and not s["clip_assists"]:
-            return  # the editor marks these to filter; only save them when you asked to
-        if kind in ("death", "assist") or meta.get("score", 0) >= THRESHOLDS[s["sensitivity"]]                 or (meta.get("force") and session.mode != "editor"):
+        if not any(s[SMART_KINDS[k]] for k in meta.get("kinds") or [kind] if k in SMART_KINDS):
+            return  # not a kind of play the Smart clipper saves (e.g. "only kills")
+        exciting = meta.get("score", 0) >= THRESHOLDS[s["sensitivity"]]
+        if kind in ("death", "assist") or exciting or (meta.get("force") and session.mode != "editor"):
             self._save_auto(start, end, meta)
 
     def _save_auto(self, start: float, end: float, meta: dict) -> None:
@@ -1335,7 +1342,7 @@ class Engine:
         if self.collector:
             if "sensitivity" in applied and not (self.session and self.session.mode == "editor"):
                 self.collector.threshold = THRESHOLDS[applied["sensitivity"]]
-            if "clip_fights" in applied:
+            if "clip_fights" in applied and not (self.session and self.session.mode == "editor"):
                 self.collector.fights = applied["clip_fights"]
         return applied
 

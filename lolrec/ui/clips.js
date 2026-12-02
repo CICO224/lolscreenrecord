@@ -17,15 +17,32 @@ function clipName(c) {
   const g = c.game && gamesCache.find(x => x.key === c.game);
   return ['Full game', g ? queueLabel(g) : '', c.champion].filter(Boolean).join(' · ');
 }
-const thumbStyle = c => c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
+const clipGame = c => (c.game && gamesCache.find(x => x.key === c.game)) || null;
+const thumbStyle = c => {
+  // full games show the champion you played (your skin's splash art) instead of a frame of the video
+  if (c.kind === 'game' && c.champion) {
+    const g = clipGame(c);
+    return `style="background-image:url('/splash/${encodeURIComponent(c.champion).replace(/'/g, '%27')}/${(g && g.skin_id) || 0}.jpg')${c.thumb ? `, url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')` : ''}" data-splash="1"`;
+  }
+  return c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
+};
+// on a full game's card: the result, game mode and your KDA
+function gameBadge(c) {
+  const g = c.kind === 'game' && clipGame(c); if (!g) return '';
+  const res = g.result === 'win' ? '<b class="win">Victory</b>' : g.result === 'lose' ? '<b class="lose">Defeat</b>' : '';
+  const kda = g.kills != null && (g.kills || g.deaths || g.assists) ? `${g.kills} / ${g.deaths} / ${g.assists}` : '';
+  const mode = queueLabel(g);
+  return res || kda || mode ? `<div class="gbadge">${res}<span>${[mode, kda].filter(Boolean).map(esc).join(' · ')}</span></div>` : '';
+}
 function card(c, i) {
+  const g = clipGame(c);
   return `<div class="clip" data-i="${i}">
-    <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KICON(c.kind)}${KIND[c.kind] || 'Clip'}</span>
+    <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KICON(c.kind)}${KIND[c.kind] || 'Clip'}</span>${gameBadge(c)}
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
-    <div><b>${esc(clipName(c))}</b><small>${[c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
+    <div><b>${esc(clipName(c))}</b><small>${[c.champion, g ? queueLabel(g) : '', c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
       <small class="when">${esc(dates(c))}</small></div></div>`;
 }
 let folders = [], folderSel = '';

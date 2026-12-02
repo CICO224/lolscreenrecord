@@ -74,3 +74,10 @@
 .framer .shade { position: absolute; top: 0; bottom: 0; background: rgba(0,0,0,.6); }
 .framer .win { position: absolute; top: 0; bottom: 0; border: 3px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: auto; cursor: grab; }
 .framer .win:active { cursor: grabbing; }
+.clip .thumb[data-splash] { background-size: cover; background-position: center 18%; }
+.clip .thumb[data-splash]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.78), rgba(0,0,0,0) 55%); pointer-events: none; }
+.clip .thumb .gbadge { position: absolute; left: 9px; bottom: 7px; right: 64px; z-index: 1; display: grid; gap: 1px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+.clip .thumb .gbadge b { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.clip .thumb .gbadge b.win { color: #5bd67a; } .clip .thumb .gbadge b.lose { color: #ff6b6b; }
+.clip .thumb .gbadge span { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.clip .thumb .dur, .clip .thumb .kind { z-index: 1; }

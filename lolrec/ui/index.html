@@ -265,74 +265,52 @@
   <section id="settings">
     <div class="title-row"><h1>Settings</h1></div>
 
-    <h2 style="margin-top:0">Appearance</h2>
-    <div class="list">
-      <div class="item"><div class="label">Appearance</div>
-        <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-      <div class="item"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
-        <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
-      <div class="item"><div class="label">Accent color</div>
-        <div class="swatches" id="accents">
-          <button data-accent="blue" style="--c:#007aff" title="Blue"></button>
-          <button data-accent="purple" style="--c:#af52de" title="Purple"></button>
-          <button data-accent="pink" style="--c:#ff2d55" title="Pink"></button>
-          <button data-accent="red" style="--c:#ff3b30" title="Red"></button>
-          <button data-accent="orange" style="--c:#ff9500" title="Orange"></button>
-          <button data-accent="yellow" style="--c:#ffcc00" title="Yellow"></button>
-          <button data-accent="green" style="--c:#34c759" title="Green"></button>
-          <button data-accent="graphite" style="--c:#8e8e93" title="Graphite"></button>
-          <label class="sw-custom" id="accent-custom" title="Custom color"><input type="color" id="accent-pick"></label>
-          <input id="accent-hex" class="hexin" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Type a hex color">
-        </div></div>
-    </div>
-
-    <h2>Capture</h2>
+    <h2 style="margin-top:0">Recording</h2>
     <div class="list">
       <div class="item"><div class="label">Record games automatically<small>Starts when a match loads, stops when it ends</small></div><label class="switch"><input type="checkbox" data-k="enabled"><i></i></label></div>
       <div class="item"><div class="label">After each game<small>Ask lets you decide whether a game's recording is worth keeping</small></div>
         <div class="seg" data-k="keep_games"><button data-v="auto">Keep automatically</button><button data-v="ask">Ask me</button></div></div>
-    </div>
-
-    <h2>Modes</h2>
-    <div class="list">
       <div class="item"><div class="label">Full game<small>Records the whole match and marks the key moments, so you can make a highlight video in the editor</small></div><label class="switch"><input type="checkbox" data-k="rec_full"><i></i></label></div>
       <div class="item"><div class="label">Clips<small>The save-clip shortcut saves what just happened as its own clip</small></div><label class="switch"><input type="checkbox" data-k="rec_clips"><i></i></label></div>
       <div class="item"><div class="label">Smart clipper<small>Your highlights are saved as clips by themselves, no button needed</small></div><label class="switch"><input type="checkbox" data-k="rec_auto"><i></i></label></div>
     </div>
     <p class="foot" id="mode-foot"></p>
 
-    <h2>What to clip</h2>
-    <div class="list">
+    <h2 id="smart-h">Smart clipper</h2>
+    <div class="list" id="smart-list">
       <div class="item"><div class="label">What to keep</div>
         <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
+      <div class="item sub-h"><div class="label">Save as clips<small>Pick the kinds of plays the Smart clipper keeps, e.g. only kills</small></div></div>
       <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
       <div class="item"><div class="label">Teamfights<small>Fights you took part in, start to finish, including aces</small></div><label class="switch"><input type="checkbox" data-k="clip_fights"><i></i></label></div>
       <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="clip_objectives"><i></i></label></div>
       <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="clip_escapes"><i></i></label></div>
-      <div class="item"><div class="label">Always keep my assists<small id="ad-note-a">Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
-      <div class="item"><div class="label">Always keep my deaths<small id="ad-note-d">Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
+      <div class="item"><div class="label">My assists<small id="ad-note-a">Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
+      <div class="item"><div class="label">My deaths<small id="ad-note-d">Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
       <div class="item" id="row-reel"><div class="label">Highlight reel<small>After each game, the best clips stitched into one video</small></div><label class="switch"><input type="checkbox" data-k="highlight_reel"><i></i></label></div>
     </div>
     <p class="foot" id="sens-foot"></p>
 
-    <h2>Clip length</h2>
+    <h2>Highlight length</h2>
     <div class="list">
       <div class="item"><div class="label">Before a highlight<small>How much of the build-up each highlight keeps</small></div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">After a highlight</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
-      <div class="item"><div class="label">Saved with the shortcut<small>The last this-many seconds when you press the shortcut</small></div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
     </div>
+    <p class="foot">Used for Smart clipper clips and for the moments marked in the editor.</p>
 
-    <h2>Shortcut</h2>
+    <h2>Shortcut &amp; voice</h2>
     <div class="list">
       <div class="item"><div class="label">Save clip<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
+      <div class="item"><div class="label">Saved with the shortcut<small>The last this-many seconds when you press the shortcut</small></div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
+      <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
       <div class="item"><div class="label">Voice clipping<span class="beta-tag">Beta</span><small id="voice-note">Say “clip that” or “ClipCo, clip that” in game to save a clip</small></div><label class="switch"><input type="checkbox" data-k="voice_clip"><i></i></label></div>
       <div class="item" id="row-vmic"><div class="label">Listen to<small>Only your microphone, only during games. Nothing leaves your PC</small></div><select class="pop" data-k="voice_mic" id="sel-vmic"></select></div>
     </div>
     <p class="foot" id="voice-foot" style="display:none">The first time you turn it on, CLIPCO downloads the free Vosk speech recognizer and its English model (about 70 MB). It runs entirely on your PC and only knows a few phrases, so other talk is ignored.</p>
 
-    <h2>Highlight videos</h2>
+    <h2>Editor</h2>
     <div class="list">
-      <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
+    <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
       <div class="item"><div class="label">Music volume</div>
         <input type="range" class="range" id="def-mvol" data-rk="editor_music_volume" min="0" max="100" step="5"><span class="range-val" id="def-mvol-val"></span></div>
       <div class="item"><div class="label">Game volume<small>How loud the game is under the music</small></div>
@@ -388,6 +366,37 @@
     </div>
     <p class="foot">Cleanup never touches clips you've starred as favorites.</p>
 
+    <h2>General</h2>
+    <div class="list">
+      <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
+      <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
+      <div class="item"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
+        <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
+      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
+    </div>
+    <p class="foot">Video and audio changes take effect from the next game.</p>
+
+    <h2>Appearance</h2>
+    <div class="list">
+      <div class="item"><div class="label">Appearance</div>
+        <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+      <div class="item"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
+        <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
+      <div class="item"><div class="label">Accent color</div>
+        <div class="swatches" id="accents">
+          <button data-accent="blue" style="--c:#007aff" title="Blue"></button>
+          <button data-accent="purple" style="--c:#af52de" title="Purple"></button>
+          <button data-accent="pink" style="--c:#ff2d55" title="Pink"></button>
+          <button data-accent="red" style="--c:#ff3b30" title="Red"></button>
+          <button data-accent="orange" style="--c:#ff9500" title="Orange"></button>
+          <button data-accent="yellow" style="--c:#ffcc00" title="Yellow"></button>
+          <button data-accent="green" style="--c:#34c759" title="Green"></button>
+          <button data-accent="graphite" style="--c:#8e8e93" title="Graphite"></button>
+          <label class="sw-custom" id="accent-custom" title="Custom color"><input type="color" id="accent-pick"></label>
+          <input id="accent-hex" class="hexin" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Type a hex color">
+        </div></div>
+    </div>
+
     <h2>About</h2>
     <div class="list">
       <div class="item"><span class="logo" style="--s:44px"><svg viewBox="0 0 256 256" aria-hidden="true"><g fill="#fff" stroke="#fff"><path d="M181.62 83.00 A70 70 0 1 0 181.62 173.00" fill="none" stroke-width="30" stroke-linecap="round"/><path d="M116 103 L116 153 L157 128 Z" stroke-width="14" stroke-linejoin="round"/></g></svg></span><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
@@ -399,20 +408,6 @@
     </div>
     <p class="foot">MIT License. Bundles FFmpeg (GPL v3). CLIPCO isn't endorsed by Riot Games.</p>
 
-    <h2>Profiles</h2>
-    <div class="list">
-      <div class="item"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
-        <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
-    </div>
-
-    <h2>General</h2>
-    <div class="list">
-      <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
-      <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
-      <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
-      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
-    </div>
-    <p class="foot">Video and audio changes take effect from the next game.</p>
   </section>
 </main>
 
