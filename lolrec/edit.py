@@ -28,9 +28,40 @@ def _bitrate_args(encoder: str, kbps: int) -> list[str]:
             "-pix_fmt", "yuv420p"]
 
 
+def export_kbps(w: int, h: int, fps: int) -> int:
+    """Bitrate for GPU-encoded exports: ~0.15 bits per pixel per frame (about 19 Mb/s for
+    1080p60). GPU encoders need far more bits than x264 for the same picture."""
+    return int(min(40000, max(2500, w * h * max(fps, 24) * 0.15 / 1000)))
+
+
+def _export_args(cfg: CaptureConfig, w: int, h: int) -> list[str]:
+    """Encoder settings for exported videos (highlights, reels, trims). Out of game the engine
+    asks for x264: on busy League footage, x264 "medium" at CRF 20 measured SSIM 0.977
+    against the recording at about a third of the old export size (a 955 MB, 3:18 highlight
+    becomes ~350 MB), where AMF needed ~30 Mb/s for the same. In game, the GPU encoder
+    is kept (so exporting never costs frames) with a bitrate target and peaks of 1.5x.
+    (Recording keeps its own fast constant-quality settings in CaptureConfig.video_encode.)"""
+    if cfg.encoder == "libx264":
+        return ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                "-g", str(max(cfg.fps, 24) * 2)]
+    k = export_kbps(w, h, cfg.fps)
+    b, peak, buf = f"{k}k", f"{int(k * 1.5)}k", f"{k * 2}k"
+    if cfg.encoder == "h264_amf":
+        v = ["-c:v", "h264_amf", "-usage", "transcoding", "-quality", "quality", "-rc", "vbr_peak",
+             "-b:v", b, "-maxrate", peak, "-bufsize", buf]
+    elif cfg.encoder == "h264_nvenc":
+        v = ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", b, "-maxrate", peak,
+             "-bufsize", buf]
+    elif cfg.encoder == "h264_qsv":
+        v = ["-c:v", "h264_qsv", "-preset", "medium", "-b:v", b, "-maxrate", peak, "-bufsize", buf]
+    else:
+        v = ["-c:v", cfg.encoder, "-b:v", b, "-maxrate", peak, "-bufsize", buf]
+    return v + ["-g", str(max(cfg.fps, 24) * 2)]
+
+
 def _run(args: list[str], out: Path) -> bool:
     tmp = out.with_suffix(".part.mp4")
-    r = run_quiet([*args[:-1], str(tmp)], timeout=900)
+    r = run_quiet([*args[:-1], str(tmp)], timeout=1800, low_priority=True)  # keep the PC responsive
     if r.returncode != 0 or not tmp.exists():
         log.error("ffmpeg failed: %s", r.stderr.strip()[-500:])
         tmp.unlink(missing_ok=True)
@@ -41,9 +72,10 @@ def _run(args: list[str], out: Path) -> bool:
 
 def trim(cfg: CaptureConfig, src: Path, out: Path, start: float, end: float) -> bool:
     """Frame-accurate cut (re-encoded on the GPU, so it takes a moment)."""
+    info = probe(cfg.ffmpeg, src)
     return _run([cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                  "-ss", f"{start:.3f}", "-i", str(src), "-t", f"{max(0.1, end - start):.3f}",
-                 *cfg.video_encode(), "-c:a", "aac", "-b:a", "160k",
+                 *_export_args(cfg, info["w"], info["h"]), "-c:a", "aac", "-b:a", "160k",
                  "-movflags", "+faststart", str(out)], out)
 
 
@@ -302,5 +334,5 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
     graph += f";[{last}]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]"
     (work / "reel_graph.txt").write_text(graph, encoding="utf-8")
     return _run([*args, "-/filter_complex", str(work / "reel_graph.txt"),
-                 "-map", "[v]", "-map", "[a]", *cfg.video_encode(), "-c:a", "aac", "-b:a", "192k",
+                 "-map", "[v]", "-map", "[a]", *_export_args(cfg, w, h), "-c:a", "aac", "-b:a", "192k",
                  "-movflags", "+faststart", str(out)], out)

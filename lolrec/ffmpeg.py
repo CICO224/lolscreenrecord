@@ -56,9 +56,13 @@ def find_ffmpeg() -> str | None:
     return None
 
 
-def run_quiet(args: list[str], timeout: float = 60) -> subprocess.CompletedProcess:
+BELOW_NORMAL_PRIORITY = 0x00004000
+
+
+def run_quiet(args: list[str], timeout: float = 60, low_priority: bool = False) -> subprocess.CompletedProcess:
+    flags = NO_WINDOW | (BELOW_NORMAL_PRIORITY if low_priority else 0)
     return subprocess.run(args, capture_output=True, text=True, errors="replace",
-                          timeout=timeout, creationflags=NO_WINDOW)
+                          timeout=timeout, creationflags=flags)
 
 
 def detect_encoders(ffmpeg: str) -> list[str]:

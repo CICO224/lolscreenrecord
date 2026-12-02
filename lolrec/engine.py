@@ -926,8 +926,10 @@ class Engine:
 
     # -- editing & sharing ------------------------------------------------------
     def _edit_cfg(self):
-        return CaptureConfig(ffmpeg=self.ffmpeg, encoder=self._encoder(), fps=self.settings["fps"],
-                             quality="high")
+        # Exports use x264 (much smaller files at the same quality) unless a game is running,
+        # where the GPU encoder keeps exporting from costing frames.
+        return CaptureConfig(ffmpeg=self.ffmpeg, encoder=self._encoder() if self.in_game else "libx264",
+                             fps=self.settings["fps"], quality="high")
 
     def _job(self, label: str, fn) -> None:
         def run():

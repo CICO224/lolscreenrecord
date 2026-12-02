@@ -55,6 +55,9 @@ The best moments come pre-picked. **Pick nothing and you still have the full gam
   slow down to 0.25×, loop, split, duplicate, rename, re-categorize, and undo anything
   (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Keyboard shortcuts for all of it, and a fullscreen mode.
 - **Edit any clip:** right-click a clip in Clips → *Edit in Editor*.
+- **Compact exports:** finished videos are encoded for quality per megabyte, about a third of the
+  recording's size with no visible difference. (While a game is running, exports use the graphics
+  card instead, so they never cost you frames.)
 - **Title card** with your champion's splash art in the **skin you played** (or pick another), the
   **game mode**, result, KDA and date, and, if you want, your **rank** (*Show rank*, ranked games only).
 
