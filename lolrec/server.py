@@ -227,7 +227,10 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"ok": engine.export_highlights(
                     str(body.get("game", "")), ranges, bool(body.get("intro")), str(body.get("title") or ""),
                     body.get("music") if isinstance(body.get("music"), dict) else None,
-                    float(body["vertical"]) if isinstance(body.get("vertical"), (int, float)) else None)})
+                    float(body["vertical"]) if isinstance(body.get("vertical"), (int, float)) else None,
+                    str(body.get("mode") or ""), bool(body.get("rank")))})
+            if path == "/api/rank":
+                return self._json({"rank": engine.rank(str(body.get("game", "")))})
             if path == "/api/loudness":
                 ranges = body.get("ranges") if isinstance(body.get("ranges"), list) else []
                 return self._json({"db": engine.loudness(str(body.get("game", "")), ranges)})

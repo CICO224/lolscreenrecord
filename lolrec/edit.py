@@ -101,6 +101,9 @@ FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")
 
 
 CARD_SECONDS = 3.0
+TIER_COLORS = {"IRON": "0xA19D94", "BRONZE": "0xCD8B5A", "SILVER": "0xC3CCD6", "GOLD": "0xF0C04A",
+               "PLATINUM": "0x4FD1C5", "EMERALD": "0x3DDC84", "DIAMOND": "0x7CB2FF", "MASTER": "0xC77DFF",
+               "GRANDMASTER": "0xFF6B6B", "CHALLENGER": "0xFFE07A"}
 
 
 def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list, str]:
@@ -108,7 +111,8 @@ def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list
     push-in, darkened toward the bottom-left, with the result, the champion's name
     in large type, an accent bar and the KDA / date line."""
     d = CARD_SECONDS
-    texts = {"result": intro.get("result", "").upper(), "name": intro.get("name", ""), "sub": intro.get("sub", "")}
+    texts = {"result": intro.get("result", "").upper(), "name": intro.get("name", ""), "sub": intro.get("sub", ""),
+             "mode": intro.get("mode", "").upper(), "rank": intro.get("rank", "")}
     for k, v in texts.items():
         (work / f"card_{k}.txt").write_text(v, encoding="utf-8")
     tf = lambda k: _filter_path(work / f"card_{k}.txt")
@@ -130,16 +134,28 @@ def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list
     name_size, small = min(h // 7, w // 8), min(h // 28, w // 24)  # min(): portrait frames are narrow
     name_y = h - h // 4 - name_size
     bar_y = name_y + int(name_size * 1.12)
+    sub_y = bar_y + h // 30
+    result_y = name_y - small - h // 40
+    extra = ""
+    if texts["mode"]:  # game mode, quietly above the result
+        extra += (f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('mode')}':fontcolor=0xFFFFFF@0.72"
+                  f":fontsize={small}:x={x}:y={result_y - int(small * 1.45)}:alpha='min(1,max(0,(t-0.1)/0.4))',")
+    if texts["rank"]:  # rank in its tier's color, under the KDA / date line
+        tc = TIER_COLORS.get(intro.get("tier", "").upper(), "0xE5E5EA")
+        extra += (f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('rank')}':fontcolor={tc}"
+                  f":fontsize={int(small * 1.2)}:x={x}:y={sub_y + int(small * 1.7)}:alpha='min(1,max(0,(t-0.65)/0.4))'"
+                  f":shadowcolor=black@0.5:shadowx=0:shadowy=2,")
     chain = (
         f"{bg},"
         f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('result')}':fontcolor={color}"
-        f":fontsize={small}:x={x}:y={name_y - small - h // 40}:alpha='min(1,max(0,(t-0.15)/0.4))',"
+        f":fontsize={small}:x={x}:y={result_y}:alpha='min(1,max(0,(t-0.15)/0.4))',"
+        f"{extra}"
         f"drawtext=fontfile='{_filter_path(FONT_BOLD)}':textfile='{tf('name')}':fontcolor=white"
         f":fontsize={name_size}:x='{x}-(1-min(1,t/0.6))*{w // 40}':y={name_y}:alpha='min(1,t/0.5)'"
         f":shadowcolor=black@0.5:shadowx=0:shadowy={max(2, h // 300)},"
         f"drawbox=x={x}:y={bar_y}:w='{w // 6}*min(1,max(0,(t-0.3)/0.5))':h={max(4, h // 150)}:color=0xEC4899:t=fill,"
         f"drawtext=fontfile='{_filter_path(FONT)}':textfile='{tf('sub')}':fontcolor=0xE5E5EA"
-        f":fontsize={small}:x={x}:y={bar_y + h // 30}:alpha='min(1,max(0,(t-0.5)/0.4))',"
+        f":fontsize={small}:x={x}:y={sub_y}:alpha='min(1,max(0,(t-0.5)/0.4))',"
         f"fade=t=in:st=0:d=0.35,fade=t=out:st={d - 0.5}:d=0.5,format=yuv420p,setsar=1")
     return inputs, chain
 

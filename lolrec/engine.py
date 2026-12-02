@@ -577,6 +577,9 @@ class Engine:
             q = lcu.current_queue()
             if q:
                 self.library.set_game(key, **q)
+                rank = lcu.current_rank(q.get("queue_group", ""))  # the rank you played this game at
+                if rank:
+                    self.library.set_game(key, rank=rank)
             self._backfill_queues()  # the client is surely open now: label older matches too
             for _ in range(30):
                 mode = self.client.game_mode()
@@ -683,8 +686,21 @@ class Engine:
         self.library.set_game(game_key, moments=clean)
         return True
 
-    def _title_card(self, game: dict) -> dict:
-        """Champion name + splash art, result, KDA and date for a reel's intro."""
+    def rank(self, game_key: str) -> dict | None:
+        """Rank for a ranked game's title card: the one saved when it was played, or (for
+        games from before CLIPCO saved ranks) the account's rank now, if the client is open."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        if not game or game.get("queue_group") not in lcu.RANK_QUEUES:
+            return None
+        if game.get("rank"):
+            return game["rank"]
+        rank = lcu.current_rank(game["queue_group"])
+        if rank:
+            self.library.set_game(game_key, rank=rank)
+        return rank
+
+    def _title_card(self, game: dict, mode: str = "", show_rank: bool = False) -> dict:
+        """Champion name + splash art, game mode, result, KDA, date and (if wanted) rank for a reel's intro."""
         champ = game.get("champion")
         bits = []
         if game.get("kills") is not None:
@@ -697,9 +713,12 @@ class Engine:
                 art = self.ddragon.splash(champ, game.get("skin_id"))
             except Exception:  # the card still works without art
                 log.exception("splash art")
+        rank = self.rank(game["key"]) if show_rank and game.get("key") else None
         return {"name": champ or "Highlights",
                 "result": {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights" if champ else ""),
-                "sub": "  ·  ".join(bits) or "CLIPCO", "art": art}
+                "sub": "  ·  ".join(bits) or "CLIPCO", "art": art,
+                "mode": (mode or game.get("queue_name") or "").strip()[:40],
+                "rank": lcu.rank_text(rank), "tier": (rank or {}).get("tier", "")}
 
     # -- music for highlight videos ----------------------------------------------
     BUILTIN_MUSIC = {"rise": "Rise · upbeat", "glide": "Glide · chill", "clutch": "Clutch · heavy",
@@ -784,7 +803,8 @@ class Engine:
         return edit.game_loudness(self.ffmpeg, parts) if parts else None
 
     def export_highlights(self, game_key: str, ranges: list, intro: bool, title: str = "",
-                          music: dict | None = None, vertical: float | None = None) -> bool:
+                          music: dict | None = None, vertical: float | None = None,
+                          mode: str = "", show_rank: bool = False) -> bool:
         """Cut the picked moments (seconds into the full-game video) into one video."""
         game, parts = self._parts(game_key, ranges)
         if not parts:
@@ -792,7 +812,7 @@ class Engine:
 
         def work():
             champ = game.get("champion")
-            card = self._title_card(game) if intro else None
+            card = self._title_card(game, mode, show_rank) if intro else None
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
             name = title.strip()[:100]
             out = self.settings.output_dir / _safe(f"{stamp} {name or 'Highlights'}{' - ' + champ if champ else ''}.mp4")

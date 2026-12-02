@@ -512,7 +512,7 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
   --nm: 8cqw; --sm: 2cqw; }
 .pv-screen.vert { aspect-ratio: 9/16; width: auto; height: min(440px, 62vh); justify-self: center; cursor: ew-resize; --nm: 12.5cqw; --sm: 4.2cqw; }
 .pv-screen.vert video { object-fit: cover; }
-.pv-crop { display: none; } .pv-crop.on { display: flex; }
+.pv-fields.pv-crop:not(.on) { display: none; }
 .pv-crop input.range { width: 180px; }
 .fld.duck { gap: 6px; }
 .switch.sm { transform: scale(.78); margin: -3px -4px; }
@@ -525,6 +525,11 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .pv-card small.win { color: #5bd67a; } .pv-card small.lose { color: #ff6b6b; }
 .pv-card b { font-size: var(--nm); line-height: 1.05; font-weight: 800; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
 .pv-card i { width: 16%; height: 3px; background: #ec4899; margin: 6px 0; }
+.pv-card em { font-style: normal; font-size: var(--sm); font-weight: 700; color: rgba(255,255,255,.72); margin-bottom: .45em; }
+.pv-card em:empty, .pv-card u:empty { display: none; }
+.pv-card u { text-decoration: none; font-size: calc(var(--sm) * 1.2); font-weight: 700; margin-top: .5em; color: var(--tc, #e5e5ea); text-shadow: 0 2px 3px rgba(0,0,0,.5); }
+.rank-pick { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); }
+.rank-pick small { font-size: 12px; font-weight: 600; color: var(--tc, var(--text-3)); }
 .pv-card span { font-size: var(--sm); color: #e5e5ea; }
 .pv-empty { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; color: #aeaeb2; font-size: 12px; }
 .pv-screen.empty .pv-empty { display: grid; } .pv-screen.empty video { visibility: hidden; }
@@ -626,6 +631,7 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
   background: color-mix(in srgb, var(--rc) 16%, transparent); }
 .mrow .chev svg { width: 14px; height: 14px; transition: transform .2s; }
 .mrow.open .chev svg { transform: rotate(180deg); }
+.mrow { cursor: pointer; } .mrow .plink { cursor: pointer; }
 .mdetail { margin: -4px 0 16px; padding: 14px 16px 16px; border-radius: 0 0 10px 10px; background: var(--card); box-shadow: var(--shadow); }
 @media (max-width: 1000px) { .mrow { grid-template-columns: 5px 104px 190px 120px 100px 0 34px; } .mrow .ten { display: none; } }
 
@@ -981,7 +987,7 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         <div class="pv-body" id="pv-body">
           <div class="pv-screen" id="pv-screen">
             <video id="pv-video" preload="auto"></video>
-            <div class="pv-card" id="pv-card"><small></small><b></b><i></i><span></span></div>
+            <div class="pv-card" id="pv-card"><em></em><small></small><b></b><i></i><span></span><u></u></div>
             <div class="pv-empty" id="pv-empty">Add moments to your video to preview it here</div>
             <button class="pv-big" id="pv-big" title="Play the preview"><svg class="i"><use href="#i-play"/></svg></button>
           </div>
@@ -1018,6 +1024,7 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         <label style="display:flex;align-items:center;gap:8px;color:var(--text-2)"><span class="switch"><input type="checkbox" id="ed-intro" checked><i></i></span>Title card</label>
         <span class="skin-pick" id="ed-skin" style="display:none" title="The splash art on your title card">
           <span class="skin-img" id="ed-skin-img"></span><select class="pop" id="ed-skin-sel"></select></span>
+        <label class="rank-pick" id="ed-rank-wrap" style="display:none" title="Put your rank on the title card"><span class="switch"><input type="checkbox" id="ed-rank"><i></i></span>Show rank<small id="ed-rank-txt"></small></label>
         <select class="pop" id="ed-format" title="Shape of the exported video">
           <option value="landscape">▭ Landscape 16:9</option><option value="vertical">▯ Vertical 9:16 · TikTok, Shorts</option></select>
         <button class="btn primary" id="ed-export">Export highlight video</button>
@@ -1248,7 +1255,7 @@ function go(page, keepEditor) {
   $('main').scrollTop = 0; $('main').classList.remove('scrolled');
   if (page !== 'editor' && $('#ed-video')) { $('#ed-video').pause(); if (edIsFull()) edFull(false); }
   if (page === 'library') loadClips();
-  if (page === 'matches') loadMatches();
+  if (page === 'matches') { if (!matchToOpen) openMatches.clear(); loadMatches(); } // every visit starts collapsed
   if (page === 'editor' && !keepEditor && !ED) showEditorHome();
   if (page === 'settings') { loadSettings(); loadStorage(); checkUpdates(false); }
 }
@@ -1423,7 +1430,7 @@ function renderLastMatch(games) {
       <small>${esc(g.champion || '')}${g.kills != null ? ` · ${g.kills} / ${g.deaths} / ${g.assists}` : ''} · ${g.clips.length} clip${g.clips.length === 1 ? '' : 's'} · ${esc(when(g.started))}</small></div>
     ${g.video ? `<button class="btn" data-editor="${esc(g.key)}">Open editor</button>` : ''}
     ${g.board ? '<button class="btn" id="see-board">View scoreboard</button>' : ''}`;
-  const btn = $('#see-board'); if (btn) btn.onclick = () => { openBoards.add(g.key); go('matches'); };
+  const btn = $('#see-board'); if (btn) btn.onclick = () => { matchToOpen = g.key; go('matches'); };
 }
 // Kill participation (green) and deaths (red) over the game, from 30 s snapshots.
 function sparkline(tl) {
@@ -1486,20 +1493,31 @@ function modeName(g) {
   return ps.length ? "Summoner's Rift" : 'Match';
 }
 const openMatches = new Set();
+let matchToOpen = null; // "View scoreboard" on Now opens that match
+function collapseMatches(except) {
+  $$('#match-list .mrow.open').forEach(r => { if (r === except) return; r.classList.remove('open'); r.nextElementSibling.style.display = 'none'; });
+  openMatches.clear();
+}
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-match]'); if (!b) return;
-  const key = b.dataset.match, row = b.closest('.mrow'), detail = row.nextElementSibling;
-  const open = !row.classList.contains('open');
-  row.classList.toggle('open', open); detail.style.display = open ? '' : 'none';
-  if (open) openMatches.add(key); else openMatches.delete(key);
+  if (!$('#matches').classList.contains('on')) return;
+  const row = e.target.closest('#match-list .mrow');
+  // a click on a row (not on a player link or button inside it) opens it and closes the rest
+  if (row && (e.target.closest('[data-match]') || !e.target.closest('button, a, input, select'))) {
+    const key = row.querySelector('[data-match]').dataset.match, open = !row.classList.contains('open');
+    collapseMatches(row);
+    row.classList.toggle('open', open); row.nextElementSibling.style.display = open ? '' : 'none';
+    if (open) openMatches.add(key);
+    return;
+  }
+  // a click anywhere outside the open match closes it (menus, dialogs and the clip player don't count)
+  if (!e.target.closest('#match-list .mdetail, .ctx, .sheet, #viewer, #askbox, .menu, #toast')) collapseMatches();
 });
 async function loadMatches(refreshClips = true) {
   if (refreshClips) clips = await api.get('/api/clips');
   const all = (gamesCache = await api.get('/api/games')).filter(isMatch);
   renderLastMatch(all); renderMatchFilters(all);
   const games = all.filter(matchVisible);
-  if (games[0] && !openMatches.size) openMatches.add(games[0].key); // newest match starts expanded
-  for (const k of openBoards) openMatches.add(k);                  // "View scoreboard" from Now
+  if (matchToOpen) { openMatches.clear(); openMatches.add(matchToOpen); matchToOpen = null; }
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
   $('#match-list').innerHTML = games.length ? games.map(g => {
     const ps = (g.board || {}).players || [];
@@ -1967,7 +1985,7 @@ function openEditor(key) {
   ED.moments.sort((a, b) => a.vs - b.vs);
   $('#ed-title').textContent = g.edit_of ? g.title || 'Clip' : `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
   $('#ed-export').textContent = (g.edit_of ? 'Export video' : 'Export highlight video') + (isVert() ? ' · 9:16' : '');
-  loadSkins();
+  loadSkins(); loadRank();
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
@@ -2391,6 +2409,9 @@ function drawPreview() {
   card.querySelector('small').textContent = res === 'win' ? 'VICTORY' : res === 'lose' ? 'DEFEAT' : 'HIGHLIGHTS';
   card.querySelector('small').className = res;
   card.querySelector('b').textContent = g.champion || 'Highlights';
+  card.querySelector('em').textContent = queueLabel(g).toUpperCase();
+  const rk = showRank() ? rankText(g.rank) : '';
+  card.querySelector('u').textContent = rk; card.style.setProperty('--tc', TIER_CSS[(g.rank || {}).tier?.toUpperCase()] || '#e5e5ea');
   card.querySelector('span').textContent = [g.kills != null ? `${g.kills} / ${g.deaths} / ${g.assists}` : '',
     g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'CLIPCO';
   card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
@@ -2693,6 +2714,28 @@ function outName() {
   const picked = ED ? ED.moments.filter(m => m.picked) : [];
   return picked.length === 1 ? picked[0].title : ED && ED.game.edit_of ? (ED.game.title || 'Clip') : 'Highlights';
 }
+// rank on the title card: only for ranked games, and only if you want it there
+const TIER_CSS = { IRON: '#a19d94', BRONZE: '#cd8b5a', SILVER: '#c3ccd6', GOLD: '#f0c04a', PLATINUM: '#4fd1c5', EMERALD: '#3ddc84',
+  DIAMOND: '#7cb2ff', MASTER: '#c77dff', GRANDMASTER: '#ff6b6b', CHALLENGER: '#ffe07a' };
+const isRanked = g => !!g && ['solo', 'flex'].includes(g.queue_group);
+const rankText = r => r && r.tier ? `${r.tier.toUpperCase()}${r.division ? ' ' + r.division : ''}  ·  ${r.lp || 0} LP` : '';
+const showRank = () => !!ED && isRanked(ED.game) && $('#ed-intro').checked && $('#ed-rank').checked;
+$('#ed-rank').checked = MSET.rank ?? true;
+async function loadRank() {
+  const g = ED && ED.game, wrap = $('#ed-rank-wrap');
+  wrap.style.display = isRanked(g) && $('#ed-intro').checked ? 'inline-flex' : 'none';
+  if (!isRanked(g)) return;
+  if (!g.rank && $('#ed-rank').checked) {
+    const r = await api.post('/api/rank', { game: g.key }).catch(() => null);
+    if (r && r.rank && ED && ED.game === g) g.rank = r.rank;
+  }
+  const t = $('#ed-rank-txt');
+  t.textContent = !$('#ed-rank').checked ? '' : g.rank ? rankText(g.rank).replace(/ {2}/g, ' ') : '· open League to read your rank';
+  wrap.style.setProperty('--tc', g.rank ? TIER_CSS[g.rank.tier.toUpperCase()] || '' : '');
+  if (ED && ED.game === g) drawPreview();
+}
+$('#ed-rank').onchange = e => { MSET.rank = e.target.checked; saveMSet(); e.target.blur(); loadRank(); };
+$('#ed-intro').addEventListener('change', loadRank);
 // which skin's splash art the title card uses (detected in game, or chosen here)
 async function loadSkins() {
   const box = $('#ed-skin'), g = ED && ED.game, champ = g && g.champion;
@@ -2723,7 +2766,8 @@ $('#ed-export').onclick = async () => {
   const music = $('#ed-music').value ? { id: $('#ed-music').value, volume: (MSET.volume ?? 60) / 100, game: (MSET.game ?? 70) / 100,
     at: sync.at, start: sync.from, duck: $('#pv-duck').checked } : null;
   const r = await api.post('/api/highlights', { game: ED.game.key, ranges: merged, intro: $('#ed-intro').checked,
-    title: $('#ed-out-name').value.trim() || outName(), music, vertical: isVert() ? (sync.focus ?? 0.5) : null });
+    title: $('#ed-out-name').value.trim() || outName(), music, vertical: isVert() ? (sync.focus ?? 0.5) : null,
+    mode: queueLabel(ED.game), rank: showRank() });
   toast(r.ok ? 'Making your highlight video — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-editor]'); if (b) { e.stopPropagation(); openEditor(b.dataset.editor); } });

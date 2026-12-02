@@ -75,6 +75,30 @@ def current_queue() -> dict:
     return queue_info(q.get("id")) if q.get("id") is not None else {}
 
 
+RANK_QUEUES = {"solo": "RANKED_SOLO_5x5", "flex": "RANKED_FLEX_SR"}
+
+
+def current_rank(group: str) -> dict | None:
+    """This account's rank in a ranked queue right now: {'tier': 'Gold', 'division': 'II', 'lp': 45}."""
+    q = RANK_QUEUES.get(group)
+    stats = _get("/lol-ranked/v1/current-ranked-stats") if q else None
+    r = ((stats or {}).get("queueMap") or {}).get(q) or {}
+    tier = str(r.get("tier") or "").strip().upper()
+    if not tier or tier in ("NONE", "UNRANKED"):
+        return None
+    div = str(r.get("division") or "").strip().upper()
+    return {"tier": tier.title(), "division": "" if div in ("NA", "NONE") else div,
+            "lp": int(r.get("leaguePoints") or 0)}
+
+
+def rank_text(rank: dict | None) -> str:
+    """'GOLD II · 45 LP' (apex tiers have no division)."""
+    if not isinstance(rank, dict) or not rank.get("tier"):
+        return ""
+    tier = " ".join(x for x in (str(rank["tier"]).upper(), str(rank.get("division") or "")) if x)
+    return f"{tier}  ·  {int(rank.get('lp') or 0)} LP"
+
+
 def recent_games(count: int = 50) -> list[dict]:
     """This account's recent games: start time (s), queue, mode, win."""
     h = _get(f"/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex={count - 1}")
