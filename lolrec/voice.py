@@ -35,9 +35,11 @@ MODEL_DIR = VOICE_DIR / "model"
 ENGINE = (["https://files.pythonhosted.org/packages/c0/4c/deb0861f7da9696f8a255f1731bb73e9412cca29c4b3888a3fcb2a930a59/"
           "vosk-0.3.45-py3-none-win_amd64.whl"],
           "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac")
-# The official model, first from a fast byte-identical copy on Hugging Face, then from alphacephei.com
+# The official model, from CLIPCO's own GitHub release, then a copy on Hugging Face, then alphacephei.com
 # (slow). The hash is the official file's, so whichever answers, the bytes are the same.
-MODEL = (["https://huggingface.co/ambind/vosk-model-small-en-us-0.15/resolve/main/vosk-model-small-en-us-0.15_c_.zip",
+MODEL = (["https://github.com/CICO224/lolscreenrecord/releases/download/model-vosk-small-en-us-0.15/"
+          "vosk-model-small-en-us-0.15.zip",
+          "https://huggingface.co/ambind/vosk-model-small-en-us-0.15/resolve/main/vosk-model-small-en-us-0.15_c_.zip",
           "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"],
          "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498")
 RATE = 16000
