@@ -7,6 +7,7 @@ import contextlib
 import ctypes
 import json
 import logging
+import math
 import re
 import shutil
 import threading
@@ -744,9 +745,11 @@ class Engine:
             p = MUSIC_DIR / f"{music_id}.m4a"
         elif music_id.startswith("user:"):
             p = self._music_dir() / Path(music_id[5:]).name
+            if p.suffix.lower() not in MUSIC_TYPES or p.parent != self._music_dir():
+                return None
         else:
             return None
-        return p if p.exists() else None
+        return p if p.is_file() else None
 
     def add_music(self, src: str) -> str | None:
         """Copy a song the user picked into CLIPCO's music folder."""
@@ -774,9 +777,12 @@ class Engine:
         path = self.music_path(str(music.get("id", "")))
         if not path:
             return None
+        def num(k, default, lo, hi):  # finite and in range, whatever the page sent
+            v = float(music.get(k, default) or 0)
+            return min(hi, max(lo, v)) if math.isfinite(v) else default
         try:
-            return {"path": path, "volume": float(music.get("volume", 0.6)), "game": float(music.get("game", 1.0)),
-                    "start": float(music.get("start", 0) or 0), "at": float(music.get("at", 0) or 0),
+            return {"path": path, "volume": num("volume", 0.6, 0, 1.5), "game": num("game", 1.0, 0, 1.5),
+                    "start": num("start", 0, 0, 36000), "at": num("at", 0, 0, 36000),
                     "duck": bool(music.get("duck", True))}
         except (TypeError, ValueError):
             return None
@@ -793,7 +799,7 @@ class Engine:
                 a, b = max(0.0, float(r[0])), float(r[1])
             except (TypeError, ValueError, IndexError):
                 continue
-            if b - a >= 0.5:
+            if math.isfinite(a) and math.isfinite(b) and b - a >= 0.5:
                 parts.append((video, a, b - a))
         return game, parts
 
@@ -834,6 +840,8 @@ class Engine:
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
         video = self.library.path(game["video"]) if game and game.get("video") else None
         if not video or not self.ffmpeg:
+            return None
+        if not math.isfinite(t):
             return None
         t = max(0, int(t))
         out = DATA_DIR / "frames" / _safe(video.stem) / f"{t}-960.jpg"

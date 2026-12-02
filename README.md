@@ -47,18 +47,40 @@ each recording.
 ### 🎬 Full game + highlight editor
 Every game is recorded in full and its moments are laid out as blocks on a timeline: multikills,
 shutdowns, solo kills, low-HP outplays, whole teamfights (with aces), objective steals, close
-escapes, the winning push, and your assists and deaths too. Filter to **only kills**, **only
-deaths**, **only teamfights**…, tick the moments you want, drag their edges to trim, zoom in, and
-export one highlight video with an optional title card. The best moments come pre-picked.
-**Pick nothing and you still have the full game.** Open the editor any time from the sidebar;
-your recent games are right there.
+escapes, the winning push, your assists, and every death as its own moment. Filter to **only kills**,
+**only deaths**, **only teamfights**…, tick the moments you want, and export one highlight video.
+The best moments come pre-picked. **Pick nothing and you still have the full game.**
+
+- **Edit precisely:** drag a moment's edges or type its start, end or length; step frame by frame,
+  slow down to 0.25×, loop, split, duplicate, rename, re-categorize, and undo anything
+  (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Keyboard shortcuts for all of it, and a fullscreen mode.
+- **Edit any clip:** right-click a clip in Clips → *Edit in Editor*.
+- **Title card** with your champion's splash art in the **skin you played** (or pick another), the
+  **game mode**, result, KDA and date, and, if you want, your **rank** (*Show rank*, ranked games only).
 
 <img src="docs/screenshots/editor.png" alt="Highlight editor" width="860">
 
+### 🎵 Music, synced live
+A second, collapsible **Preview** player plays your highlight video exactly as it will export, with
+the music underneath, so you hear every change as you make it.
+
+- Four built-in tracks, or **add your own songs**.
+- **⚡ Drop on best play** finds the song's drop from its waveform and lines it up with your best
+  moment. Click again to try the next drop, or drag the song and its edge to place it yourself.
+- **Lower music on big plays**: the music dips when the game gets loud (kills, ults, fights).
+- Music and game volume sliders change what you hear **while it plays**. Exports are
+  loudness-normalized so they sound right everywhere.
+- **Landscape 16:9 or vertical 9:16** for TikTok, Shorts and Reels, with the crop shown in the
+  preview (drag it to keep the action in frame).
+
+<img src="docs/screenshots/preview.png" alt="Preview with music sync" width="860">
+
 ### 📊 Matches, like op.gg
-A row for every game with the mode, result, duration, your champion, spells, runes, items, KDA,
-kill participation and CS, plus all ten players. Expand it for the full scoreboard with MVP/ACE
-badges and team objectives. **Click any player's name to open their op.gg profile.**
+A row for every game with the queue (Ranked Solo/Duo, Flex, Normal, ARAM, Arena…), result,
+duration, your champion, spells, runes, items, KDA, kill participation and CS, plus all ten players.
+**Filter** by queue, champion, or wins and losses, with a summary of your win rate, average KDA and
+most-played champions. Click a match for the full scoreboard with MVP/ACE badges and team
+objectives. **Click any player's name to open their op.gg profile.**
 
 ### ⚡ Smart highlights
 Moments are scored, so **Best only**, **Balanced** or **Everything** decides what's worth keeping.
@@ -69,12 +91,13 @@ Press <kbd>Alt</kbd>+<kbd>F10</kbd> in game to mark a moment yourself (a soft ch
 ### ✂️ Edit and share
 Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
 under 10 MB, frame a **vertical 9:16** video for TikTok/Shorts, or **upload and copy a link**.
-Right-click any clip for everything else.
+Sort clips into **folders** (drag them in), rename them right on the card, and right-click any clip
+for everything else.
 
 <img src="docs/screenshots/clips.png" alt="Clips library" width="860">
 
 ### 🎨 Feels at home
-Light and dark mode, eight accent colors, and your choice of **macOS-style** or **Windows-style**
+Light and dark mode, eight accent colors or **any hex color** (the logo follows it), and your choice of **macOS-style** or **Windows-style**
 window buttons. CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself.
 
 <img src="docs/screenshots/settings.png" alt="Settings" width="860">
@@ -88,12 +111,26 @@ window buttons. CLIPCO lives in the tray, starts with Windows if you want it to,
 ## FAQ
 
 <details>
-<summary><b>Is it safe to use with Riot Vanguard?</b></summary>
+<summary><b>Can I get banned for using it? Is it safe with Riot Vanguard?</b></summary>
 
-CLIPCO only uses Riot's official **Live Client Data API** (the local game data that tools like
-overlays use) and standard Windows screen and audio capture, the same way OBS works. It doesn't
-read game memory, inject anything or modify game files. That said, CLIPCO isn't affiliated with
-or endorsed by Riot Games.
+CLIPCO is built to stay well away from anything an anti-cheat looks for. It works like OBS or a
+replay app:
+
+- **Video:** standard Windows screen capture (Windows Graphics Capture of the League window).
+- **Sound:** Windows' per-app audio capture, so only League's sound is recorded.
+- **Game events:** Riot's **Live Client Data API**, the read-only data the game itself serves on your
+  PC while you play (kills, scoreboard, game clock).
+- **Queue, rank and match history:** read-only requests to the **League client's local API**, the
+  same local API that many popular League companion apps use.
+
+It never reads or writes game memory, injects code, changes game files, presses keys or clicks for
+you, or draws anything over the game, and it shows you nothing during a match that the game doesn't.
+Riot's October 2026 change that blocks unknown apps from reading game memory doesn't touch CLIPCO,
+because it doesn't read game memory at all.
+
+No third-party app can promise you can never be banned. Only Riot decides that. But CLIPCO doesn't do
+any of the things Riot's anti-cheat and third-party rules target. CLIPCO isn't affiliated with or
+endorsed by Riot Games.
 </details>
 
 <details>
@@ -122,9 +159,9 @@ existing clips for you.
 <details>
 <summary><b>Does it send my data anywhere?</b></summary>
 
-No. Your videos stay on your PC. CLIPCO only goes online to download champion/item icons from
-Riot's Data Dragon, to check GitHub for updates, and to upload a clip **when you ask it to**
-(it asks first).
+No. Your videos stay on your PC. CLIPCO only goes online to download champion/item icons and splash
+art from Riot's Data Dragon, to check GitHub for updates, and to upload a clip **when you ask it to**
+(it asks first). What it reads from the League client (queue, rank, recent matches) stays on your PC.
 </details>
 
 <details>
@@ -155,7 +192,7 @@ python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # e.g. a Gyan "ess
 ```
 
 **Release.** Bump `__version__` in `lolrec/__init__.py`, commit, then push a tag:
-`git tag v1.6.0 && git push origin main v1.6.0`. The *Release* workflow tests, builds the installer
+`git tag v1.15.0 && git push origin main v1.15.0`. The *Release* workflow tests, builds the installer
 on Windows and publishes it; installed copies offer the update within six hours and verify its
 SHA-256 before installing.
 
@@ -172,8 +209,10 @@ and `tools/build.py` signs the app, installer and uninstaller.
 | League-only audio via WASAPI process loopback (pure ctypes) | `lolrec/audio.py` |
 | 2-second MPEG-TS segments; full games and clips are joined without re-encoding | `lolrec/replay.py` |
 | Highlight scoring and grouping moments | `lolrec/highlights.py` |
+| League client (read-only): queue, rank, match history | `lolrec/lcu.py` |
 | Engine: game lifecycle, moments, matches, storage, updates | `lolrec/engine.py` |
-| Editor exports, trims, Discord/vertical copies, title cards | `lolrec/edit.py` |
+| Editor exports, trims, Discord/vertical copies, title cards, music mix and ducking | `lolrec/edit.py` |
+| Built-in music tracks (`tools/make_music.py` makes the synthesized ones) | `lolrec/music/` |
 | Localhost API (127.0.0.1 only) and the UI | `lolrec/server.py`, `lolrec/ui/` |
 | App window, tray, hotkey, notifications | `lolrec/window.py`, `lolrec/tray.py`, `lolrec/hotkey.py` |
 | Icons (Data Dragon), op.gg links, share links, updater | `lolrec/ddragon.py`, `lolrec/riot.py`, `lolrec/share.py`, `lolrec/updater.py` |
@@ -185,9 +224,11 @@ Screenshots in this README come from `tools/make_demo.py`: synthetic videos and 
 <summary><b>Security</b></summary>
 
 The window talks to a small API on `127.0.0.1` only. It refuses requests from other websites
-(`Sec-Fetch-Site`), DNS-rebinding hosts and oversized bodies; every action needs a custom header that
-browsers won't send cross-site; file access is limited to your clips folder; profile links are built
-server-side for op.gg only. Updates are only downloaded from GitHub over HTTPS and must match the
+(`Sec-Fetch-Site`), DNS-rebinding and look-alike hosts and oversized bodies; every action needs a
+custom header that browsers won't send cross-site; file access is limited to your clips and music
+folders (names like `..` are refused); numbers from the page are range-checked before they reach
+FFmpeg; a malformed request gets an error instead of breaking the server; profile links are built
+server-side for op.gg only. The League client's password never leaves CLIPCO. Updates are only downloaded from GitHub over HTTPS and must match the
 release's published SHA-256. See `tests/test_security.py`. Found a problem? Please open an issue.
 </details>
 

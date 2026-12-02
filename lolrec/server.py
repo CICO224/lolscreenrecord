@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import mimetypes
 import os
 import subprocess
@@ -130,7 +131,27 @@ def make_handler(engine: Engine, on_quit):
                     pass
 
         # -- routes ------------------------------------------------------------
+        # A bad request must never take the server down or leave the page hanging:
+        # anything unexpected is logged and answered with a plain error.
         def do_GET(self):
+            self._safely(self._do_get)
+
+        def do_POST(self):
+            self._safely(self._do_post)
+
+        def _safely(self, fn):
+            try:
+                fn()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # the page went away mid-answer
+            except Exception:  # noqa: BLE001
+                log.exception("request %s %s failed", self.command, self.path[:200])
+                try:
+                    self._json({"error": "server error"}, 500)
+                except OSError:
+                    pass
+
+        def _do_get(self):
             if not self._host_ok():
                 return self._deny()
             path = unquote(urlparse(self.path).path)
@@ -186,7 +207,7 @@ def make_handler(engine: Engine, on_quit):
                 return self._file(p, cache=True) if p else self._json({"error": "not found"}, 404)
             self._json({"error": "not found"}, 404)
 
-        def do_POST(self):
+        def _do_post(self):
             # Custom header => browsers must preflight cross-site requests,
             # which we never approve, so other websites can't drive the app.
             if not self._host_ok() or self.headers.get("X-LolRec") != "1":
@@ -227,7 +248,8 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"ok": engine.export_highlights(
                     str(body.get("game", "")), ranges, bool(body.get("intro")), str(body.get("title") or ""),
                     body.get("music") if isinstance(body.get("music"), dict) else None,
-                    float(body["vertical"]) if isinstance(body.get("vertical"), (int, float)) else None,
+                    float(body["vertical"]) if isinstance(body.get("vertical"), (int, float))
+                    and math.isfinite(body["vertical"]) else None,
                     str(body.get("mode") or ""), bool(body.get("rank")))})
             if path == "/api/rank":
                 return self._json({"rank": engine.rank(str(body.get("game", "")))})

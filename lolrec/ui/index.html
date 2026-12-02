@@ -505,7 +505,6 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .pv-tog b { font-weight: 600; font-size: 13px; }
 .ed-pv.collapsed .pv-tog svg { transform: rotate(-90deg); }
 .ed-pv.collapsed .pv-body { display: none; }
-.pv-len { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pv-body { display: grid; grid-template-columns: minmax(220px, 38%) 1fr; gap: 14px; padding: 0 14px 14px; border-top: .5px solid var(--hairline); padding-top: 12px; }
 @media (max-width: 860px) { .pv-body { grid-template-columns: 1fr; } }
 .pv-screen { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; align-self: start; container-type: size; width: 100%;
@@ -981,8 +980,6 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
             <label class="fld duck" title="The music dips by itself when the game gets loud — kills, ults, fights"><span class="switch sm"><input type="checkbox" id="pv-duck"><i></i></span>Lower music on big plays</label>
             <button class="icon-btn" id="ed-mdel" title="Remove this song from CLIPCO" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
           </span>
-          <span class="spacer"></span>
-          <span class="pv-len" id="pv-len"></span>
         </div>
         <div class="pv-body" id="pv-body">
           <div class="pv-screen" id="pv-screen">
@@ -2398,7 +2395,6 @@ function drawPreview() {
   if (changed) { pvLoudness(); PV.dropIdx = -1; }
   PV.t = Math.min(PV.t, total);
   $('#pv-screen').classList.toggle('empty', !segs.length);
-  $('#pv-len').textContent = segs.length ? `${mmss(total)} long` : '';
   const pct = t => total ? t / total * 100 : 0;
   $('#pv-vid').innerHTML = segs.map(s => s.card
     ? `<div class="pv-seg card" style="left:${pct(s.from)}%;width:${pct(s.len)}%" title="Title card">${s.len / (total || 1) > .06 ? 'Title' : ''}</div>`

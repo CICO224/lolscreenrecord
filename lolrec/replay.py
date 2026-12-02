@@ -399,13 +399,21 @@ class Library:
             return out
 
     def path(self, name: str) -> Path | None:
-        p = (self.folder / Path(name).name)
-        return p if p.exists() and p.parent == self.folder else None
+        """A video in the clips folder by file name; never a folder or anything outside it."""
+        n = Path(str(name)).name
+        if n in ("", ".", ".."):
+            return None
+        p = self.folder / n
+        return p if p.parent == self.folder and p.is_file() else None
 
     def delete(self, name: str) -> None:
+        n = Path(str(name)).name
+        if n in ("", ".", ".."):
+            return
         with self._lock:
-            p = self.folder / Path(name).name
-            p.unlink(missing_ok=True)
+            p = self.folder / n
+            if p.is_file():  # (an entry whose video is already gone is still removed below)
+                p.unlink()
             (self.thumbs / f"{p.stem}.jpg").unlink(missing_ok=True)
             (self.folder / (p.stem + self.SIDECAR)).unlink(missing_ok=True)
             data = self._load()

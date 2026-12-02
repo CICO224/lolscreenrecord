@@ -78,6 +78,65 @@ class ServerSecurity(unittest.TestCase):
         self.assertEqual(json.loads(data)["ok"], False)  # incomplete -> nothing opened
 
 
+    def post(self, path, body, headers=None):
+        return self.req("POST", path, body=json.dumps(body).encode(),
+                        headers={"X-LolRec": "1", "Content-Type": "application/json", **(headers or {})})
+
+    def test_new_endpoints_refuse_other_websites(self):
+        for path in ("/api/rank", "/api/loudness", "/api/highlights", "/api/music/remove", "/api/game/skin",
+                     "/api/clip/delete", "/api/quit"):
+            self.assertEqual(self.req("POST", path, body=b"{}")[0], 403, path)  # no custom header
+            self.assertEqual(self.post(path, {}, {"Sec-Fetch-Site": "cross-site"})[0], 403, path)
+            self.assertEqual(self.post(path, {}, {"Sec-Fetch-Site": "same-site"})[0], 403, path)
+        self.assertFalse(self.quit.is_set())
+
+    def test_lookalike_hosts_are_refused(self):
+        for host in (f"127.0.0.1.evil.example:{PORT}", f"localhost.evil.example:{PORT}", "127.0.0.1",
+                     f"127.0.0.1:{PORT + 1}", ""):
+            self.assertEqual(self.req("GET", "/api/state", headers={"Host": host})[0], 403, host)
+
+    def test_music_and_art_paths_cannot_escape(self):
+        for path in ("/music/user:..%2F..%2Fsecret.txt", "/music/user:..", "/music/user:.", "/music/..%2Fsecret.txt",
+                     "/music/user:C:%5CWindows%5Cwin.ini", "/splash/..%2F..%2Fsecret/0.jpg", "/splash/Ahri/..%2F1.jpg",
+                     "/skins/..%2F..%2Fsecret.txt", "/media/..", "/media/.", "/thumb/..", "/ddragon/champion/..%2F..%2Fx"):
+            status, data = self.req("GET", path)
+            self.assertNotIn(b"not for you", data, path)
+            self.assertIn(status, (200, 403, 404), path)  # /skins/ answers [] for unknown champions
+            if status == 200:
+                self.assertEqual(data.strip(), b"[]", path)
+
+    def test_deletes_cannot_reach_outside_their_folders(self):
+        victim = self.engine.settings.output_dir.parent / "secret.txt"
+        for path, body in (("/api/music/remove", {"id": "user:../secret.txt"}), ("/api/music/remove", {"id": "user:.."}),
+                           ("/api/music/remove", {"id": "../../secret.txt"}), ("/api/clip/delete", {"id": "../secret.txt"}),
+                           ("/api/clip/delete", {"id": ".."})):
+            status, _ = self.post(path, body)
+            self.assertIn(status, (200, 400, 404), path)
+            self.assertTrue(victim.exists(), (path, body))
+        self.assertTrue(self.engine.settings.output_dir.is_dir())
+
+    def test_hostile_numbers_dont_break_the_server(self):
+        for body in ({"game": "x", "ranges": [[float("nan"), float("inf")]], "vertical": float("nan"),
+                      "music": {"id": "rise", "at": float("inf"), "start": -1e308}},
+                     {"game": "x", "ranges": "nope", "intro": "yes"}, {"game": ["x"]}):
+            raw = json.dumps(body).encode()  # Python writes NaN/Infinity, which json.loads accepts
+            status, data = self.req("POST", "/api/highlights", body=raw, headers={"X-LolRec": "1"})
+            self.assertEqual(status, 200, body)
+            self.assertFalse(json.loads(data)["ok"])
+        for path in ("/frame/x/inf.jpg", "/frame/x/nan.jpg", "/frame/x/1e999.jpg", "/splash/Ahri/99999999999999999999.jpg"):
+            self.assertIn(self.req("GET", path)[0], (200, 404), path)
+        status, data = self.post("/api/loudness", {"game": "x", "ranges": [["a", None]]})
+        self.assertEqual((status, json.loads(data)), (200, {"db": None}))
+        status, data = self.post("/api/rank", {"game": "../../x"})
+        self.assertEqual((status, json.loads(data)), (200, {"rank": None}))
+
+    def test_server_survives_broken_requests(self):
+        for raw in (b"{", b"[]", b"null", bytes([255, 254])):
+            status, _ = self.req("POST", "/api/moments", body=raw, headers={"X-LolRec": "1"})
+            self.assertIn(status, (200, 400), raw)
+        self.assertEqual(self.req("GET", "/api/ping")[0], 200)
+
+
 class LinksAndUpdates(unittest.TestCase):
     def test_opgg_urls(self):
         self.assertEqual(riot.opgg_url("sg", "Some Player", "TAG1"),
