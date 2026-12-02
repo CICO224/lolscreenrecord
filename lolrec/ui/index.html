@@ -312,9 +312,9 @@
     <div class="list">
     <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
       <div class="item"><div class="label">Music volume</div>
-        <input type="range" class="range" id="def-mvol" data-rk="editor_music_volume" min="0" max="100" step="5"><span class="range-val" id="def-mvol-val"></span></div>
+        <input type="range" class="range" id="def-mvol" data-rk="editor_music_volume" min="0" max="100" step="1"><span class="range-val" id="def-mvol-val"></span></div>
       <div class="item"><div class="label">Game volume<small>How loud the game is under the music</small></div>
-        <input type="range" class="range" id="def-gvol" data-rk="editor_game_volume" min="0" max="100" step="5"><span class="range-val" id="def-gvol-val"></span></div>
+        <input type="range" class="range" id="def-gvol" data-rk="editor_game_volume" min="0" max="100" step="1"><span class="range-val" id="def-gvol-val"></span></div>
       <div class="item"><div class="label">Show my rank<small>Your rank on the title card of ranked games</small></div><label class="switch"><input type="checkbox" data-k="editor_rank"><i></i></label></div>
     </div>
 
@@ -337,7 +337,7 @@
     <div class="list">
       <div class="item"><div class="label">Game audio</div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
       <div class="item"><div class="label">Game volume<small>How loud the game is in your recordings. Above 100% it's boosted, with a limiter so it never distorts</small></div>
-        <input type="range" class="range" id="game-vol" min="25" max="300" step="25"><span class="range-val" id="game-vol-val"></span></div>
+        <input type="range" class="range" id="game-vol" min="25" max="300" step="1"><span class="range-val" id="game-vol-val"></span></div>
       <div class="item"><div class="label">Audio from<small>League only leaves out Discord, music and other apps</small></div><div class="seg" data-k="audio_source"><button data-v="game">League only</button><button data-v="system">All sounds</button></div></div>
       <div class="item"><div class="label">Microphone</div><select class="pop" data-k="microphone" id="sel-mic"></select></div>
     </div>

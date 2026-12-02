@@ -249,7 +249,7 @@ try { const s = JSON.parse(localStorage.getItem('edVol') || 'null'); if (s) { ed
 $('#ed-mute').onclick = () => { const v = edV(); if (v.volume === 0) { v.volume = 0.5; v.muted = false; } else v.muted = !v.muted; edVolUI(); };
 $('#ed-vol').oninput = e => { const v = edV(); v.volume = +e.target.value / 100; v.muted = v.volume === 0; edVolUI(); };
 $('#ed-vol').addEventListener('wheel', e => { e.preventDefault(); const v = edV(); v.volume = Math.min(1, Math.max(0, v.volume + (e.deltaY < 0 ? 0.05 : -0.05))); v.muted = v.volume === 0; edVolUI(); }, { passive: false });
-$('#ed-vol').onchange = e => e.target.blur(); // keep Space/arrows for the editor
+$('#ed-vol').onchange = blurAfterDrag; // keep Space/arrows for the editor
 edV().addEventListener('volumechange', edVolUI);
 edVolUI();
 $('#ed-undo').onclick = edUndo;

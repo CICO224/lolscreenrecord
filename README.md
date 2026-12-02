@@ -117,7 +117,8 @@ for everything else.
 
 ### 🎨 Feels at home
 Light and dark mode, eight accent colors or **any hex color** (the logo follows it), and your choice of **macOS-style** or **Windows-style**
-window buttons. CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself.
+window buttons. Every slider moves smoothly when you drag it and in 5% steps with the arrow keys.
+CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself.
 
 <img src="docs/screenshots/settings.png" alt="Settings" width="860">
 

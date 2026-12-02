@@ -49,7 +49,7 @@ $('#ed-music').onchange = async e => {
 // both sliders act on the preview while it plays, so you hear the mix as you set it
 $('#ed-mvol').oninput = e => { MSET.volume = +e.target.value; saveMSet(); mixUI(); pvMix(); };
 $('#ed-gvol').oninput = e => { MSET.game = +e.target.value; saveMSet(); mixUI(); pvMix(); };
-['#ed-mvol', '#ed-gvol'].forEach(s => $(s).onchange = e => e.target.blur());
+['#ed-mvol', '#ed-gvol'].forEach(s => $(s).onchange = blurAfterDrag);
 $('#ed-mdel').onclick = async () => {
   const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id); if (!m) return;
   const ok = await sheet(`Remove “${m.name}”?`, 'It’s removed from CLIPCO’s music list. The original file on your PC isn’t touched.', [
@@ -530,7 +530,7 @@ function pvFrame() {
   v.style.objectPosition = vert ? `${pos}% 50%` : '';
 }
 $('#pv-focus').oninput = e => { pvSync().focus = +e.target.value / 100; saveMSet(); pvFrame(); };
-$('#pv-focus').onchange = e => e.target.blur();
+$('#pv-focus').onchange = blurAfterDrag;
 pvV().addEventListener('loadedmetadata', pvFrame);
 $('#pv-screen').addEventListener('pointerdown', e => {
   if (!isVert() || e.target.closest('.pv-big')) return;

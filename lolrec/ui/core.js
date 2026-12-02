@@ -162,3 +162,27 @@ function sheet(title, text, buttons) {
     $('#sheet').classList.add('show');
   });
 }
+
+// Sliders: dragging moves in 1% steps (smooth); the arrow keys move 5% at a time, Page Up/Down 25%,
+// Home/End to the ends. Fires the slider's own input and change handlers, like a drag does.
+document.addEventListener('keydown', e => {
+  const r = e.target;
+  if (!(r instanceof HTMLInputElement) || r.type !== 'range' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const min = +r.min || 0, max = r.max === '' ? 100 : +r.max, span = max - min;
+  const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 25, PageDown: -25 }[e.key];
+  let v;
+  if (by != null) v = +r.value + (span <= 1 ? by / 100 : by);
+  else if (e.key === 'Home') v = min;
+  else if (e.key === 'End') v = max;
+  else return;
+  e.preventDefault(); e.stopPropagation();
+  v = Math.max(min, Math.min(max, v));
+  if (v === +r.value) return;
+  r.value = v;
+  r.dispatchEvent(new Event('input', { bubbles: true }));
+  // "change" (which saves a setting) once you stop pressing; the slider keeps focus for the next press
+  clearTimeout(r._kbt);
+  r._kbt = setTimeout(() => { r.dataset.kb = '1'; r.dispatchEvent(new Event('change', { bubbles: true })); delete r.dataset.kb; }, 350);
+}, true);
+// sliders that hand focus back to the editor after a drag keep it while you use the arrow keys
+const blurAfterDrag = e => { if (!e.target.dataset.kb) e.target.blur(); };
