@@ -356,3 +356,25 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 }
 
 [hidden] { display: none !important; }
+
+/* ===== Compact layout (Settings › Appearance › Layout): tighter spacing, more on screen ===== */
+.compact aside { width: 184px; padding: 12px 8px 10px; }
+.compact .brand { padding-bottom: 10px; }
+.compact nav button { padding: 4px 9px; }
+.compact .nav-h { padding: 9px 9px 3px; }
+.compact section { padding: 0 22px 32px; max-width: 1280px; }
+.compact .title-row { margin: 0 -22px 12px; padding: 14px 22px 10px; }
+.compact h1 { font-size: 22px; }
+.compact h2 { margin: 18px 0 6px 2px; }
+.compact .item { min-height: 34px; padding: 4px 12px; gap: 10px; }
+.compact .item small { font-size: 11px; }
+.compact .hero { padding: 14px 16px; }
+.compact .tiles { gap: 8px; margin-top: 8px; }
+.compact .tile { padding: 9px 12px; }
+.compact .tile b { font-size: 18px; }
+.compact .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 12px; }
+.compact .grid .gday, .compact .eday { font-size: 16px; margin-top: 4px; }
+.compact .egames { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.compact .mrow { margin-bottom: 6px; }
+.compact .msum { padding: 10px 14px; gap: 16px; }
+.compact .mrow { min-height: 80px; }

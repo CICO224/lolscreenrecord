@@ -73,6 +73,7 @@ $('#accent-hex').addEventListener('keydown', e => { if (e.key === 'Enter') e.tar
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
+  document.documentElement.classList.toggle('compact', S.density === 'compact');
   // the Smart clipper's own settings: dimmed (still editable) while it's off
   // a mode's own settings only show while it's on
   for (const id of ['#clips-h', '#clips-list', '#sens-foot']) $(id).hidden = !S.rec_clips;

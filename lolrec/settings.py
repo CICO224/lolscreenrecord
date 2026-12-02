@@ -81,6 +81,7 @@ DEFAULTS = {
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
     "appearance": "auto",       # auto | light | dark
+    "density": "comfortable",   # comfortable | compact (tighter spacing, more on screen)
     "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
     "window_controls": "mac",   # mac (traffic lights, left) | windows (min/max/close, right)
@@ -98,6 +99,7 @@ CHOICES = {
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
     "appearance": {"auto", "light", "dark"},
+    "density": {"comfortable", "compact"},
     "window_controls": {"mac", "windows"},
     "region": {"auto", "na", "euw", "eune", "kr", "jp", "br", "lan", "las", "oce", "tr", "ru", "ph", "sg", "th", "tw", "vn", "me"},
     "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
