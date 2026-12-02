@@ -46,7 +46,8 @@ function go(page, keepEditor) {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
   $('main').scrollTop = 0; $('main').classList.remove('scrolled');
-  if (page !== 'editor' && $('#ed-video')) { $('#ed-video').pause(); if (edIsFull()) edFull(false); }
+  if (page !== 'editor' && $('#ed-video')) { $('#ed-video').pause(); if (edIsFull()) edFull(false); edPark(); }
+  if (page === 'editor') edUnpark();
   if (page === 'library') loadClips();
   if (page === 'matches') { if (!matchToOpen) openMatches.clear(); loadMatches(); } // every visit starts collapsed
   if (page === 'editor' && !keepEditor && !ED) showEditorHome();

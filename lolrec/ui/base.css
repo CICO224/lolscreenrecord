@@ -110,8 +110,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 /* ===== Sidebar (macOS source list) ===== */
 aside {
   width: 220px; flex: none;
-  background: var(--sidebar);
-  backdrop-filter: saturate(180%) blur(30px);
+  background: var(--sidebar);  /* no backdrop blur: nothing scrolls behind the sidebar, and a blur costs a GPU layer */
   border-right: .5px solid var(--hairline);
   display: flex; flex-direction: column;
   padding: 16px 10px 12px;
@@ -149,8 +148,7 @@ section.on { display: block; animation: fade .2s ease-out; }
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   position: sticky; top: 0; z-index: 6;
   margin: 0 -36px 18px; padding: 22px 36px 14px;
-  background: color-mix(in srgb, var(--bg-grouped) 80%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: color-mix(in srgb, var(--bg-grouped) 95%, transparent);  /* solid-ish: a live blur here cost ~100 MB of GPU memory */
   transition: box-shadow .2s;
 }
 main.scrolled .title-row { box-shadow: 0 .5px 0 var(--hairline); }
@@ -338,9 +336,9 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 30;
-  background: var(--material); color: var(--text); backdrop-filter: saturate(180%) blur(30px); padding: 10px 18px; border-radius: 980px; font-weight: 500;
+  background: var(--material); color: var(--text); padding: 10px 18px; border-radius: 980px; font-weight: 500;
   box-shadow: var(--shadow-lg); transition: all .3s cubic-bezier(.3,.7,.4,1); display: flex; gap: 8px; align-items: center; }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); backdrop-filter: saturate(180%) blur(30px); } /* blur only while shown */
 .toast i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .toast.err i { background: var(--red); }
 
@@ -378,3 +376,7 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 .compact .mrow { margin-bottom: 6px; }
 .compact .msum { padding: 10px 14px; gap: 16px; }
 .compact .mrow { min-height: 80px; }
+
+/* off-screen cards and rows aren't drawn (and their images can be released) until you scroll near them */
+.grid .clip, .egame, .mrow { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.mrow { contain-intrinsic-size: auto 96px; }

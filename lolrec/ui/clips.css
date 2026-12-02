@@ -5,19 +5,19 @@
 .clip { cursor: default; }
 .clip .thumb { aspect-ratio: 16/9; border-radius: 9px; background: var(--thumb) center/cover no-repeat; position: relative; overflow: hidden; box-shadow: var(--shadow); transition: transform .2s cubic-bezier(.3,.7,.4,1), box-shadow .2s; }
 .clip:hover .thumb { transform: scale(1.02); box-shadow: var(--shadow-lift); }
-.clip .thumb .dur { position: absolute; right: 7px; bottom: 7px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
-.clip .thumb .kind { position: absolute; left: 7px; top: 7px; font-size: 11px; font-weight: 600; color: #fff; padding: 2px 8px; border-radius: 980px; backdrop-filter: blur(8px); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.clip .thumb .dur { position: absolute; right: 7px; bottom: 7px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.clip .thumb .kind { position: absolute; left: 7px; top: 7px; font-size: 11px; font-weight: 600; color: #fff; padding: 2px 8px; border-radius: 980px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .kind.kill { background: rgba(52,199,89,.92); } .kind.death { background: rgba(255,59,48,.92); }
 .kind.assist { background: rgba(10,132,255,.92); } .kind.manual { background: rgba(175,82,222,.92); }
 .kind.game { background: rgba(142,142,147,.92); } .kind.clip { background: rgba(142,142,147,.9); }
 .kind.fight { background: rgba(255,149,0,.94); } .kind.objective { background: rgba(48,176,199,.94); }
 .kind.escape { background: rgba(212,162,0,.94); }
 .kind.reel { background: linear-gradient(135deg, #5e5ce6, #bf5af2); }
-.clip .thumb .score { position: absolute; right: 7px; top: 7px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.clip .thumb .score { position: absolute; right: 7px; top: 7px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .clip .thumb .score.hot { background: linear-gradient(135deg, #ff9f0a, #ff375f); }
 .clip .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .2s; background: rgba(0,0,0,.15); }
 .clip:hover .thumb .play { opacity: 1; }
-.play span { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.85); backdrop-filter: blur(10px); display: grid; place-items: center; }
+.play span { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.85); display: grid; place-items: center; }
 .play svg { width: 18px; height: 18px; fill: #1d1d1f; stroke: none; margin-left: 3px; }
 .clip b { display: block; margin: 9px 2px 1px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip small { display: block; margin: 0 2px; color: var(--text-2); font-size: 12px; }

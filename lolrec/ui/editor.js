@@ -74,6 +74,22 @@ function openEditor(key) {
 }
 $('#ed-back').onclick = showEditorHome;
 
+// Leaving the Editor page unloads both video players (the editor's and the Preview's): a loaded
+// full game holds a video decoder and its frame buffers. Coming back reloads them where you were.
+function edPark() {
+  if (!ED || ED.parked) return;
+  pvPause(); pvAudio.pause();
+  ED.parked = { t: edV().currentTime || 0, src: edV().getAttribute('src') };
+  for (const v of [edV(), pvV()]) { v.removeAttribute('src'); v.load(); }
+}
+function edUnpark() {
+  if (!ED || !ED.parked) return;
+  const { t, src } = ED.parked; ED.parked = null;
+  if (!src) return;
+  edV().src = src; pvV().src = src;
+  edV().addEventListener('loadedmetadata', () => { edV().currentTime = t; }, { once: true });
+  PV.seg = -1; pvEnter(Math.min(PV.t, PV.total || 0));
+}
 function edSnap() {
   if (!ED) return;
   ED.undo.push(JSON.stringify({ m: ED.moments, sel: ED.sel }));
