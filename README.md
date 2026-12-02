@@ -180,7 +180,7 @@ CLIPCO is Python with no third-party runtime packages for the recorder itself; t
 python -m lolrec                 # run from source (opens the window; falls back to Edge without pywebview)
 python -m lolrec events          # just print the live kill feed
 python -m unittest discover tests
-python tools/check_ui.py         # the UI's script parses
+python tools/check_ui.py         # every UI script parses and index.html loads them all
 ```
 
 **Build the installer**
@@ -213,9 +213,26 @@ and `tools/build.py` signs the app, installer and uninstaller.
 | Engine: game lifecycle, moments, matches, storage, updates | `lolrec/engine.py` |
 | Editor exports, trims, Discord/vertical copies, title cards, music mix and ducking | `lolrec/edit.py` |
 | Built-in music tracks (`tools/make_music.py` makes the synthesized ones) | `lolrec/music/` |
-| Localhost API (127.0.0.1 only) and the UI | `lolrec/server.py`, `lolrec/ui/` |
+| Localhost API (127.0.0.1 only) | `lolrec/server.py` |
+| The UI: markup in `index.html`, one stylesheet and one script per page (see below) | `lolrec/ui/` |
 | App window, tray, hotkey, notifications | `lolrec/window.py`, `lolrec/tray.py`, `lolrec/hotkey.py` |
 | Icons (Data Dragon), op.gg links, share links, updater | `lolrec/ddragon.py`, `lolrec/riot.py`, `lolrec/share.py`, `lolrec/updater.py` |
+
+**The UI** (`lolrec/ui/`) is plain HTML, CSS and JavaScript with no build step. The files share one
+global scope and load in order, with `start.js` last, so start-up code only runs once everything exists:
+
+| Page | Styles | Script |
+| --- | --- | --- |
+| Shared: helpers, navigation, toasts, dialogs, the Now page | `base.css` | `core.js` |
+| App window title bar and resize edges | (in `base.css`) | `window.js` |
+| Matches | `matches.css` | `matches.js` |
+| Clips, the clip viewer, the right-click menu | `clips.css` | `clips.js` |
+| Editor: timeline, moments, playback | `editor.css` | `editor.js` |
+| Editor: music, Preview window, title card options, export | (in `editor.css`) | `preview.js` |
+| Settings | `settings.css` | `settings.js` |
+
+To add a page or feature, put its code in the matching file, or add a new `.js`/`.css` and list it in
+`index.html` (before `start.js`). `tools/check_ui.py` fails CI if a file isn't loaded or doesn't parse.
 
 Screenshots in this README come from `tools/make_demo.py`: synthetic videos and made-up players.
 </details>

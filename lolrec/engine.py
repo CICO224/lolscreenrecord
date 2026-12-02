@@ -979,7 +979,13 @@ class Engine:
             cfg = self._edit_cfg()
             if preset == "discord":
                 dur = self.library.meta(name).get("duration") or probe_duration(self.ffmpeg, src)
-                ok = edit.export_discord(cfg, src, out, dur)
+                try:
+                    ok = edit.export_discord(cfg, src, out, dur)
+                except edit.TooLongForDiscord as e:
+                    mins = max(1, int(e.max_seconds // 60))
+                    self._notify(f"Too long for Discord's {edit.DISCORD_LIMIT_MB} MB limit. "
+                                 f"Trim it to under {mins} minutes, then try again.", error=True)
+                    return
             else:
                 ok = edit.export_vertical(cfg, src, out, focus)
             if not ok:

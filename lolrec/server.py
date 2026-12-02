@@ -22,6 +22,8 @@ from .settings import APP_NAME
 from .winutil import pick_file, pick_folder, reveal
 
 log = logging.getLogger(__name__)
+UI_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+            ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml"}
 UI_DIR = Path(__file__).resolve().parent / "ui"
 PORT = int(os.environ.get("LOLREC_PORT", "47321"))  # override only for testing
 
@@ -89,7 +91,9 @@ def make_handler(engine: Engine, on_quit):
                 f = open(path, "rb")
             except OSError:
                 return self._json({"error": "not found"}, 404)
-            ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            # The UI's own scripts and styles get exact types (Windows' registry can map .js
+            # to text/plain), always UTF-8; everything else goes by extension.
+            ctype = UI_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
             start, end = 0, size - 1
             rng = self.headers.get("Range")
             with f:

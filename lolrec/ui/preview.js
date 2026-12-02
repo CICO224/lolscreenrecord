@@ -1,0 +1,456 @@
+/* CLIPCO — Editor, part 2: music, the live Preview window (sync, drop finder, ducking, vertical crop),
+   title card options (skin, rank) and the export. */
+
+/* music under the highlight video */
+let MUSIC = [];
+const MSET = (() => { try { return JSON.parse(localStorage.getItem('clipco.music') || '{}'); } catch (_) { return {}; } })();
+const saveMSet = () => { try { localStorage.setItem('clipco.music', JSON.stringify(MSET)); } catch (_) { } };
+async function loadMusic(select) {
+  MUSIC = await api.get('/api/music');
+  const cur = select ?? MSET.id ?? '';
+  $('#ed-music').innerHTML = '<option value="">No music</option>'
+    + (MUSIC.some(m => m.builtin) ? `<optgroup label="CLIPCO tracks">${MUSIC.filter(m => m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
+    + (MUSIC.some(m => !m.builtin) ? `<optgroup label="Your music">${MUSIC.filter(m => !m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
+    + '<option value="__add">＋ Add your own song…</option>';
+  $('#ed-music').value = MUSIC.some(m => m.id === cur) ? cur : '';
+  syncMusic();
+}
+function syncMusic() {
+  const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id);
+  $('#ed-mix').style.display = id ? 'inline-flex' : 'none';
+  $('#ed-mdel').style.display = m && !m.builtin ? '' : 'none';
+  $('#ed-mvol').value = MSET.volume ?? 60; $('#ed-gvol').value = MSET.game ?? 70;
+  mixUI();
+  MSET.id = id; saveMSet();
+  pvSong(id);
+}
+function mixUI() {
+  for (const k of ['mvol', 'gvol']) {
+    const r = $('#ed-' + k); $('#ed-' + k + '-o').textContent = r.value + '%';
+    r.style.background = `linear-gradient(to right, var(--accent) ${r.value}%, var(--fill-2) ${r.value}%)`;
+  }
+}
+$('#ed-music').onchange = async e => {
+  if (e.target.value !== '__add') { pvSync().from = 0; saveMSet(); return syncMusic(); }
+  e.target.value = MSET.id || '';
+  const r = await api.post('/api/music/add');
+  if (r.cancelled) return;
+  if (!r.ok) return toast('That file can’t be used as music', true);
+  toast('Song added'); pvSync().from = 0; loadMusic(r.id);
+};
+// both sliders act on the preview while it plays, so you hear the mix as you set it
+$('#ed-mvol').oninput = e => { MSET.volume = +e.target.value; saveMSet(); mixUI(); pvMix(); };
+$('#ed-gvol').oninput = e => { MSET.game = +e.target.value; saveMSet(); mixUI(); pvMix(); };
+['#ed-mvol', '#ed-gvol'].forEach(s => $(s).onchange = e => e.target.blur());
+$('#ed-mdel').onclick = async () => {
+  const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id); if (!m) return;
+  const ok = await sheet(`Remove “${m.name}”?`, 'It’s removed from CLIPCO’s music list. The original file on your PC isn’t touched.', [
+    { label: 'Remove', value: true, primary: true }, { label: 'Cancel', value: false }]);
+  if (!ok) return;
+  pvPause(); await api.post('/api/music/remove', { id }); loadMusic('');
+};
+
+/* ---------- preview window: the export, played live, with the music synced under it ---------- */
+const pvV = () => $('#pv-video');
+{ const v = $('#pv-video'), play = v.play; v.play = function () { return play.call(this).catch(() => {}); }; }
+const pvAudio = new Audio(); pvAudio.preload = 'auto';
+const PV = { t: 0, playing: false, seg: -1, clock: 0, base: 0, segs: [], total: 0, wave: null, waveId: null, drag: null };
+// where the song sits, per game: when it comes in ("at") and how far into the song it starts ("from")
+function pvSync() {
+  MSET.sync = MSET.sync || {};
+  const k = ED ? ED.game.key : '_';
+  return MSET.sync[k] = MSET.sync[k] || { at: 0, from: 0 };
+}
+// the picked moments in export order (same merge as the export), after the title card
+function pvBuild() {
+  const segs = [];
+  let t = 0;
+  if (!ED) return { segs, total: 0 };
+  const picked = ED.moments.filter(m => m.picked).map(m => ({ a: m.vs, b: m.ve, kind: m.kind })).sort((x, y) => x.a - y.a);
+  const merged = [];
+  for (const r of picked) { const l = merged[merged.length - 1]; if (l && r.a <= l.b + 1) l.b = Math.max(l.b, r.b); else merged.push({ ...r }); }
+  if (merged.length && $('#ed-intro').checked) { segs.push({ card: true, from: 0, len: 3 }); t = 3; }
+  for (const r of merged) { segs.push({ a: r.a, b: r.b, kind: r.kind, from: t, len: r.b - r.a }); t += r.b - r.a; }
+  return { segs, total: t };
+}
+const pvOpen = () => !$('#ed-pv').classList.contains('collapsed');
+function drawPreview() {
+  if (!ED) return;
+  const { segs, total } = pvBuild();
+  const changed = JSON.stringify(segs) !== JSON.stringify(PV.segs);
+  PV.segs = segs; PV.total = total;
+  if (changed && PV.playing) pvEnter(Math.min(PV.t, Math.max(0, total - 0.05)));
+  if (changed) { pvLoudness(); PV.dropIdx = -1; }
+  PV.t = Math.min(PV.t, total);
+  $('#pv-screen').classList.toggle('empty', !segs.length);
+  const pct = t => total ? t / total * 100 : 0;
+  $('#pv-vid').innerHTML = segs.map(s => s.card
+    ? `<div class="pv-seg card" style="left:${pct(s.from)}%;width:${pct(s.len)}%" title="Title card">${s.len / (total || 1) > .06 ? 'Title' : ''}</div>`
+    : `<div class="pv-seg" style="left:${pct(s.from)}%;width:${pct(s.len)}%;--c:${KIND_COLORS[s.kind] || 'var(--graphite)'}" title="${mmss(s.len)}">${s.len / (total || 1) > .035 ? KICON(s.kind) : ''}</div>`).join('');
+  // the title card's look, as the export draws it
+  const g = ED.game, card = $('#pv-card');
+  const res = g.result === 'win' ? 'win' : g.result === 'lose' ? 'lose' : '';
+  card.querySelector('small').textContent = res === 'win' ? 'VICTORY' : res === 'lose' ? 'DEFEAT' : 'HIGHLIGHTS';
+  card.querySelector('small').className = res;
+  card.querySelector('b').textContent = g.champion || 'Highlights';
+  card.querySelector('em').textContent = queueLabel(g).toUpperCase();
+  const rk = showRank() ? rankText(g.rank) : '';
+  card.querySelector('u').textContent = rk; card.style.setProperty('--tc', TIER_CSS[(g.rank || {}).tier?.toUpperCase()] || '#e5e5ea');
+  card.querySelector('span').textContent = [g.kills != null ? `${g.kills} / ${g.deaths} / ${g.assists}` : '',
+    g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'CLIPCO';
+  card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
+  pvDrawSong(); pvFrame(); pvTick();
+}
+function pvDrawSong() {
+  const id = $('#ed-music').value, s = pvSync(), total = PV.total;
+  $('#pv-mus').classList.toggle('has', !!id && total > 0);
+  $('#pv-fields').classList.toggle('off', !id);
+  if (!id || !total) return;
+  s.at = Math.max(0, Math.min(s.at, Math.max(0, total - 0.5)));
+  const song = $('#pv-song');
+  song.style.left = s.at / total * 100 + '%'; song.style.width = (total - s.at) / total * 100 + '%';
+  $('#pv-name').textContent = (MUSIC.find(m => m.id === id) || {}).name || '';
+  if (document.activeElement !== $('#pv-at')) $('#pv-at').value = mmss1(s.at);
+  if (document.activeElement !== $('#pv-from')) $('#pv-from').value = mmss1(s.from);
+  // waveform of the part of the song that plays (it loops if the video is longer)
+  const cv = $('#pv-wave'), w = song.clientWidth, h = song.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w) return;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+  const wv = PV.wave; if (!wv || PV.waveId !== id) return;
+  const secPerPx = (total - s.at) / w;
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#007aff';
+  c.globalAlpha = .75;
+  for (let x = 0; x < w; x++) {
+    let a = (s.from + x * secPerPx) % wv.dur, b = a + secPerPx;
+    let peak = 0;
+    for (let i = Math.floor(a * wv.rate), e = Math.max(i + 1, Math.floor(b * wv.rate)); i < e; i++) peak = Math.max(peak, wv.peaks[i % wv.peaks.length] || 0);
+    const y = Math.max(1, peak * (h - 14));
+    c.fillRect(x, h - 3 - y, 1, y);
+  }
+}
+async function pvSong(id) {
+  pvAudio.pause();
+  if (!id) { PV.wave = null; PV.waveId = null; pvAudio.removeAttribute('src'); drawPreview(); return; }
+  const url = '/music/' + encodeURIComponent(id);
+  if (pvAudio.dataset.id !== id) { pvAudio.src = url; pvAudio.dataset.id = id; }
+  drawPreview();
+  if (PV.waveId === id) return;
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 44100);
+    const audio = await ac.decodeAudioData(buf);
+    const rate = 50, ch = audio.getChannelData(0), step = audio.sampleRate / rate, n = Math.ceil(ch.length / step);
+    const peaks = new Float32Array(n); let max = 0;
+    for (let i = 0; i < n; i++) { let p = 0; for (let j = Math.floor(i * step), e = Math.min(ch.length, Math.floor((i + 1) * step)); j < e; j += 4) p = Math.max(p, Math.abs(ch[j])); peaks[i] = p; max = Math.max(max, p); }
+    if (max) for (let i = 0; i < n; i++) peaks[i] /= max;
+    if ($('#ed-music').value === id) { PV.wave = { peaks, rate, dur: audio.duration }; PV.waveId = id; pvDrawSong(); }
+  } catch (_) { /* no waveform, the song still plays */ }
+}
+const segAt = t => { const i = PV.segs.findIndex(s => t < s.from + s.len); return i < 0 ? PV.segs.length - 1 : i; };
+function pvEnter(t) {
+  PV.t = t; PV.seg = segAt(t);
+  const s = PV.segs[PV.seg], v = pvV(), card = $('#pv-card');
+  card.classList.remove('show');
+  if (!s) return;
+  if (s.card) {
+    card.style.animationDelay = -(t - s.from) + 's'; void card.offsetWidth; card.classList.add('show');
+    card.style.animationPlayState = PV.playing ? 'running' : 'paused';
+    v.pause(); PV.base = t; PV.clock = performance.now();
+  } else {
+    v.currentTime = s.a + (t - s.from);
+    if (PV.playing) v.play(); else v.pause();
+  }
+}
+function pvPlay() {
+  if (!PV.segs.length) return toast('Add moments to your video first');
+  edV().pause();
+  if (PV.t >= PV.total - 0.05) PV.t = 0;
+  pvGraph(); AX.gr = 0;
+  PV.playing = true; pvEnter(PV.t); pvMix();
+  cancelAnimationFrame(PV.raf); PV.raf = requestAnimationFrame(pvLoop); pvTick();
+}
+function pvPause() {
+  PV.playing = false; pvV().pause(); pvAudio.pause(); cancelAnimationFrame(PV.raf);
+  $('#pv-card').style.animationPlayState = 'paused'; pvTick();
+}
+function pvLoop(now) {
+  if (!PV.playing) return;
+  const dt = Math.min(0.1, ((now || performance.now()) - (PV.last || now || 0)) / 1000) || 0.016; PV.last = now;
+  pvDuck(dt);
+  const s = PV.segs[PV.seg], v = pvV();
+  if (!s) return pvPause();
+  if (s.card) {
+    PV.t = PV.base + (performance.now() - PV.clock) / 1000;
+    if (PV.t >= s.from + s.len) pvEnter(s.from + s.len);
+  } else if (!v.seeking) {
+    PV.t = s.from + Math.max(0, v.currentTime - s.a);
+    if (v.currentTime >= s.b - 0.03 || v.ended) {
+      if (PV.seg + 1 >= PV.segs.length) { PV.t = PV.total; pvPause(); return; }
+      pvEnter(s.from + s.len);
+    }
+  }
+  pvMusic(); pvMix(); pvTick();
+  PV.raf = requestAnimationFrame(pvLoop);
+}
+// keep the song where it belongs on the video's clock; it waits while the video seeks between moments
+function pvMusic() {
+  const sync = pvSync(), a = pvAudio, s = PV.segs[PV.seg];
+  if (!$('#ed-music').value || !a.src || !isFinite(a.duration) || !a.duration) return;
+  const waiting = s && !s.card && (pvV().seeking || pvV().readyState < 3);
+  if (!PV.playing || PV.t < sync.at || waiting) { if (!a.paused) a.pause(); return; }
+  const want = (sync.from + PV.t - sync.at) % a.duration;
+  if (a.paused) { a.currentTime = want; a.play().catch(() => { }); }
+  else if (Math.abs(a.currentTime - want) > 0.12) a.currentTime = want;
+  pvMix();
+}
+// the export's mix: music fades in where it starts and out over the last 2.5 s, and dips under big plays
+const AX = { ctx: null, gr: 0, mean: null, loud: {} };
+function pvGraph() {
+  if (AX.ctx) { if (AX.ctx.state === 'suspended') AX.ctx.resume(); return; }
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const g = ctx.createMediaElementSource(pvV()), m = ctx.createMediaElementSource(pvAudio);
+    AX.game = ctx.createGain(); AX.music = ctx.createGain(); AX.an = ctx.createAnalyser(); AX.an.fftSize = 2048;
+    g.connect(AX.an); g.connect(AX.game).connect(ctx.destination); m.connect(AX.music).connect(ctx.destination);
+    AX.buf = new Float32Array(AX.an.fftSize); AX.ctx = ctx;
+    pvV().volume = 1; pvAudio.volume = 1;
+  } catch (_) { AX.ctx = null; }
+}
+const duckOn = () => $('#pv-duck').checked && !!$('#ed-music').value;
+// same rule as the export: the game's sound, scaled so its average sits at -18 dB,
+// pushes the music down once it's 2 dB louder than that (threshold 0.16, ratio 10)
+function pvDuck(dt) {
+  let want = 0;
+  const s = PV.segs[PV.seg];
+  if (AX.ctx && duckOn() && PV.playing && s && !s.card && !pvV().paused) {
+    AX.an.getFloatTimeDomainData(AX.buf);
+    let sum = 0; for (const x of AX.buf) sum += x * x;
+    const pw = sum / AX.buf.length;
+    const known = AX.loud[PV.loudKey];
+    if (known == null && pw > 1e-9) AX.mean = AX.mean == null ? pw : AX.mean + (pw - AX.mean) * Math.min(1, dt / 6);
+    const mean = known != null ? (known > -80 ? 10 ** (known / 10) : 0) : AX.mean; // a silent game never ducks, as in the export
+    if (mean && pw > 1e-10) {
+      const rel = 10 * Math.log10(pw / mean) - 18, thr = 20 * Math.log10(0.16);
+      if (rel > thr) want = (rel - thr) * (1 - 1 / 10);
+    }
+  }
+  const k = 1 - Math.exp(-dt / (want > AX.gr ? 0.015 : 0.45));
+  AX.gr += (want - AX.gr) * k;
+  $('#pv-song').classList.toggle('ducked', AX.gr > 1.5);
+}
+function pvMix() {
+  const sync = pvSync(), mv = (MSET.volume ?? 60) / 100, gv = (MSET.game ?? 70) / 100;
+  const hasM = !!$('#ed-music').value;
+  const fin = sync.from > 0 ? 0.3 : 1, since = PV.t - sync.at, left = PV.total - PV.t;
+  const fade = Math.max(0, Math.min(1, since / fin, left / 2.5));
+  const game = hasM ? gv : 1, music = mv * fade * 10 ** (-AX.gr / 20);
+  if (AX.ctx) { AX.game.gain.value = game; AX.music.gain.value = music; }
+  else { pvV().volume = Math.min(1, game); pvAudio.volume = Math.max(0, Math.min(1, music)); }
+}
+// the game's average loudness over the picked moments, measured like the export does
+function pvLoudness() {
+  if (!ED || !PV.segs.length) return;
+  const ranges = PV.segs.filter(s => !s.card).map(s => [+s.a.toFixed(2), +s.b.toFixed(2)]);
+  const key = ED.game.key + JSON.stringify(ranges);
+  PV.loudKey = key;
+  if (key in AX.loud) return;
+  clearTimeout(pvLoudness.t);
+  pvLoudness.t = setTimeout(async () => {
+    const r = await api.post('/api/loudness', { game: ED.game.key, ranges }).catch(() => null);
+    if (r && r.db != null) AX.loud[key] = r.db;
+  }, 800);
+}
+function pvTick() {
+  const total = PV.total;
+  $('#pv-phead').style.left = (total ? Math.min(1, PV.t / total) * 100 : 0) + '%';
+  $('#pv-time').textContent = `${mmss(PV.t)} / ${mmss(total)}`;
+  const icon = PV.playing ? '<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg>' : '<svg class="i"><use href="#i-play"/></svg>';
+  if ($('#pv-play').dataset.on !== String(PV.playing)) { $('#pv-play').innerHTML = icon; $('#pv-play').dataset.on = PV.playing; }
+  $('#pv-screen').classList.toggle('playing', PV.playing);
+}
+function pvSeek(t) {
+  t = Math.max(0, Math.min(PV.total, t));
+  pvEnter(t); if (PV.playing) { pvAudio.pause(); pvMusic(); }
+  pvTick();
+}
+$('#pv-play').onclick = $('#pv-big').onclick = () => PV.playing ? pvPause() : pvPlay();
+pvV().addEventListener('click', () => { if ($('#pv-screen').dataset.dragged) { delete $('#pv-screen').dataset.dragged; return; } PV.playing ? pvPause() : pvPlay(); });
+$('#pv-restart').onclick = () => pvSeek(0);
+$('#pv-here').onclick = () => { if (!$('#ed-music').value) return toast('Pick a song first'); pvSync().at = Math.min(PV.t, Math.max(0, PV.total - 0.5)); saveMSet(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); } };
+// timeline: click or drag to scrub; drag the song to move it, its left edge (or the wheel) to slide into it
+const pvTime = x => { const r = $('#pv-tl').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * PV.total; };
+$('#pv-tl').addEventListener('pointerdown', e => {
+  if (!PV.total || e.button !== 0) return;
+  const sync = pvSync(), song = e.target.closest('.pv-song');
+  $('#pv-tl').setPointerCapture(e.pointerId);
+  PV.drag = song ? { kind: e.target.dataset.pvedge ? 'edge' : 'move', x: e.clientX, at: sync.at, from: sync.from } : { kind: 'seek' };
+  if (!song) pvSeek(pvTime(e.clientX));
+});
+$('#pv-tl').addEventListener('pointermove', e => {
+  const d = PV.drag; if (!d) return;
+  if (d.kind === 'seek') return pvSeek(pvTime(e.clientX));
+  const sync = pvSync(), dt = (e.clientX - d.x) / $('#pv-tl').clientWidth * PV.total;
+  if (d.kind === 'move') sync.at = Math.max(0, Math.min(PV.total - 0.5, d.at + dt));
+  else { const k = Math.max(-d.from, Math.min(PV.total - 0.5 - d.at, Math.max(-d.at, dt))); sync.at = d.at + k; sync.from = d.from + k; }
+  pvDrawSong();
+});
+const pvDrop = () => { if (!PV.drag) return; const moved = PV.drag.kind !== 'seek'; PV.drag = null; if (moved) { saveMSet(); if (PV.playing) { pvAudio.pause(); pvMusic(); } } };
+['pointerup', 'pointercancel'].forEach(ev => $('#pv-tl').addEventListener(ev, pvDrop));
+$('#pv-mus').addEventListener('wheel', e => {
+  if (!e.target.closest('.pv-song')) return;
+  e.preventDefault(); const sync = pvSync();
+  sync.from = Math.max(0, +(sync.from + (e.deltaY > 0 ? 0.1 : -0.1) * (e.shiftKey ? 10 : 1)).toFixed(2));
+  saveMSet(); pvDrawSong(); if (PV.playing) pvMusic();
+}, { passive: false });
+for (const [id, k] of [['#pv-at', 'at'], ['#pv-from', 'from']]) {
+  $(id).addEventListener('change', e => {
+    const v = parseTime(e.target.value); const sync = pvSync();
+    if (!isFinite(v) || v < 0) { toast('Type a time like 0:05 or 1:02.5', true); } else { sync[k] = v; saveMSet(); }
+    e.target.blur(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); }
+  });
+  $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); });
+}
+$('#pv-duck').checked = MSET.duck ?? true;
+$('#pv-duck').onchange = e => { MSET.duck = e.target.checked; saveMSet(); e.target.blur(); };
+// the song's drops: where it suddenly gets much louder (the beat or chorus coming in)
+function songDrops() {
+  const w = PV.wave; if (!w) return [];
+  if (w.drops) return w.drops;
+  const r = w.rate, n = w.peaks.length, sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + w.peaks[i] * w.peaks[i];
+  const avg = (a, b) => (sum[b] - sum[a]) / (b - a);
+  const cand = [];
+  for (let i = 2 * r; i < n - r; i += 2) {
+    const before = avg(i - 2 * r, i), after = avg(i, i + r);
+    if (after > 0.2) cand.push([i / r, after - before]);
+  }
+  cand.sort((a, b) => b[1] - a[1]);
+  const picked = [];
+  for (const [t, sc] of cand) { if (sc <= 0.02 || picked.length >= 6) break; if (picked.every(p => Math.abs(p - t) > 4)) picked.push(t); }
+  return w.drops = picked;
+}
+// your best play: the picked moment with the highest score, at its key second in the video
+function bestPlay() {
+  let best = null;
+  for (const s of PV.segs) {
+    if (s.card) continue;
+    for (const m of ED.moments) {
+      if (!m.picked || m.vk < s.a || m.vk > s.b) continue;
+      if (!best || (m.score || 0) > (best.m.score || 0)) best = { m, t: s.from + m.vk - s.a };
+    }
+  }
+  if (!best) { const s = PV.segs.find(x => !x.card); if (s) best = { m: null, t: s.from + Math.min(s.len / 2, 3) }; }
+  return best;
+}
+$('#pv-drop').onclick = () => {
+  if (!$('#ed-music').value) return toast('Pick a song first');
+  if (!PV.segs.length) return toast('Add moments to your video first');
+  const drops = songDrops();
+  if (!drops.length) return toast(PV.wave ? 'This song has no clear drop — drag it into place instead' : 'Still reading the song, try again in a second', !!PV.wave);
+  const play = bestPlay(), sync = pvSync();
+  PV.dropIdx = (PV.dropIdx ?? -1) + 1;
+  const d = drops[PV.dropIdx % drops.length];
+  if (d >= play.t) { sync.at = 0; sync.from = d - play.t; } else { sync.at = play.t - d; sync.from = 0; }
+  saveMSet(); pvDrawSong();
+  toast(`Drop at ${mmss(d)} in the song now hits on ${play.m ? '“' + play.m.title + '”' : 'your first moment'}${drops.length > 1 ? ' · click again for another drop' : ''}`);
+  pvSeek(Math.max(0, play.t - 3)); if (!PV.playing) pvPlay(); else { pvAudio.pause(); pvMusic(); }
+};
+/* vertical 9:16 export: the preview shows the crop; drag it or use the slider to choose what stays in frame */
+const isVert = () => $('#ed-format').value === 'vertical';
+$('#ed-format').value = MSET.format === 'vertical' ? 'vertical' : 'landscape';
+$('#ed-format').onchange = e => { MSET.format = e.target.value; saveMSet(); e.target.blur(); pvFrame(); requestAnimationFrame(pvDrawSong); };
+function pvFrame() {
+  const vert = isVert(), f = pvSync().focus ?? 0.5, v = pvV();
+  $('#pv-screen').classList.toggle('vert', vert);
+  $('#pv-crop').classList.toggle('on', vert);
+  $('#ed-export').textContent = (ED && ED.game.edit_of ? 'Export video' : 'Export highlight video') + (vert ? ' · 9:16' : '');
+  if (document.activeElement !== $('#pv-focus')) $('#pv-focus').value = Math.round(f * 100);
+  // export crop: left = clamp(iw*f - cw/2); as object-position that is left / (iw - cw)
+  const r = v.videoWidth && v.videoHeight ? Math.min(1, v.videoHeight * 9 / 16 / v.videoWidth) : 0.316;
+  const pos = r >= 1 ? 50 : Math.max(0, Math.min(1, (f - r / 2) / (1 - r))) * 100;
+  v.style.objectPosition = vert ? `${pos}% 50%` : '';
+}
+$('#pv-focus').oninput = e => { pvSync().focus = +e.target.value / 100; saveMSet(); pvFrame(); };
+$('#pv-focus').onchange = e => e.target.blur();
+pvV().addEventListener('loadedmetadata', pvFrame);
+$('#pv-screen').addEventListener('pointerdown', e => {
+  if (!isVert() || e.target.closest('.pv-big')) return;
+  const el = $('#pv-screen'), x0 = e.clientX, f0 = pvSync().focus ?? 0.5; let moved = false;
+  el.setPointerCapture(e.pointerId);
+  el.onpointermove = ev => { if (Math.abs(ev.clientX - x0) > 3) moved = true; if (!moved) return;
+    pvSync().focus = Math.max(0, Math.min(1, f0 - (ev.clientX - x0) / el.clientWidth * 0.35)); pvFrame(); };
+  el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; if (moved) { saveMSet(); el.dataset.dragged = '1'; } };
+});
+// collapse / expand: remembered, and a hidden preview stops playing
+function pvShow(open) {
+  $('#ed-pv').classList.toggle('collapsed', !open);
+  try { localStorage.setItem('clipco.pvOpen', open ? '1' : '0'); } catch (_) { }
+  if (!open) pvPause(); else requestAnimationFrame(pvDrawSong);
+}
+$('#pv-tog').onclick = () => pvShow(!pvOpen());
+try { if (localStorage.getItem('clipco.pvOpen') === '0') $('#ed-pv').classList.add('collapsed'); } catch (_) { }
+edV().addEventListener('play', () => { if (PV.playing) pvPause(); });
+window.addEventListener('resize', () => { if (ED && pvOpen()) pvDrawSong(); });
+// the export's name: a single moment is named after itself
+function outName() {
+  const picked = ED ? ED.moments.filter(m => m.picked) : [];
+  return picked.length === 1 ? picked[0].title : ED && ED.game.edit_of ? (ED.game.title || 'Clip') : 'Highlights';
+}
+// rank on the title card: only for ranked games, and only if you want it there
+const TIER_CSS = { IRON: '#a19d94', BRONZE: '#cd8b5a', SILVER: '#c3ccd6', GOLD: '#f0c04a', PLATINUM: '#4fd1c5', EMERALD: '#3ddc84',
+  DIAMOND: '#7cb2ff', MASTER: '#c77dff', GRANDMASTER: '#ff6b6b', CHALLENGER: '#ffe07a' };
+const isRanked = g => !!g && ['solo', 'flex'].includes(g.queue_group);
+const rankText = r => r && r.tier ? `${r.tier.toUpperCase()}${r.division ? ' ' + r.division : ''}  ·  ${r.lp || 0} LP` : '';
+const showRank = () => !!ED && isRanked(ED.game) && $('#ed-intro').checked && $('#ed-rank').checked;
+$('#ed-rank').checked = MSET.rank ?? true;
+async function loadRank() {
+  const g = ED && ED.game, wrap = $('#ed-rank-wrap');
+  wrap.style.display = isRanked(g) && $('#ed-intro').checked ? 'inline-flex' : 'none';
+  if (!isRanked(g)) return;
+  if (!g.rank && $('#ed-rank').checked) {
+    const r = await api.post('/api/rank', { game: g.key }).catch(() => null);
+    if (r && r.rank && ED && ED.game === g) g.rank = r.rank;
+  }
+  const t = $('#ed-rank-txt');
+  t.textContent = !$('#ed-rank').checked ? '' : g.rank ? rankText(g.rank).replace(/ {2}/g, ' ') : '· open League to read your rank';
+  wrap.style.setProperty('--tc', g.rank ? TIER_CSS[g.rank.tier.toUpperCase()] || '' : '');
+  if (ED && ED.game === g) drawPreview();
+}
+$('#ed-rank').onchange = e => { MSET.rank = e.target.checked; saveMSet(); e.target.blur(); loadRank(); };
+$('#ed-intro').addEventListener('change', loadRank);
+// which skin's splash art the title card uses (detected in game, or chosen here)
+async function loadSkins() {
+  const box = $('#ed-skin'), g = ED && ED.game, champ = g && g.champion;
+  if (!champ || !$('#ed-intro').checked) { box.style.display = 'none'; return; }
+  const list = loadSkins.cache[champ] || (loadSkins.cache[champ] = await api.get('/skins/' + encodeURIComponent(champ)).catch(() => []));
+  if (!list.length || !ED || ED.game !== g) { box.style.display = 'none'; return; }
+  const cur = list.some(s => s.num === g.skin_id) ? g.skin_id : 0;
+  $('#ed-skin-sel').innerHTML = list.map(s => `<option value="${s.num}">${esc(s.name)}</option>`).join('');
+  $('#ed-skin-sel').value = String(cur);
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(champ)}/${cur}.jpg')`;
+  box.style.display = 'inline-flex';
+}
+loadSkins.cache = {};
+$('#ed-skin-sel').onchange = async e => {
+  const g = ED.game, num = +e.target.value;
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(g.champion)}/${num}.jpg')`;
+  const r = await api.post('/api/game/skin', { game: g.key, skin: num });
+  if (r.ok) { g.skin_id = num; drawPreview(); toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
+};
+$('#ed-intro').addEventListener('change', loadSkins);
+$('#ed-export').onclick = async () => {
+  // picked moments in game order; overlapping ranges merge so nothing plays twice
+  const rs = ED.moments.filter(m => m.picked).map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const r of rs) { const last = merged[merged.length - 1]; if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]); else merged.push([...r]); }
+  pvPause();
+  const sync = pvSync();
+  const music = $('#ed-music').value ? { id: $('#ed-music').value, volume: (MSET.volume ?? 60) / 100, game: (MSET.game ?? 70) / 100,
+    at: sync.at, start: sync.from, duck: $('#pv-duck').checked } : null;
+  const r = await api.post('/api/highlights', { game: ED.game.key, ranges: merged, intro: $('#ed-intro').checked,
+    title: $('#ed-out-name').value.trim() || outName(), music, vertical: isVert() ? (sync.focus ?? 0.5) : null,
+    mode: queueLabel(ED.game), rank: showRank() });
+  toast(r.ok ? 'Making your highlight video — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-editor]'); if (b) { e.stopPropagation(); openEditor(b.dataset.editor); } });

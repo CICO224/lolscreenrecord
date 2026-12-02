@@ -1,0 +1,54 @@
+/* CLIPCO — Settings page: accent swatches, storage overview. */
+
+/* accent color swatches (macOS General settings) */
+input.range { -webkit-appearance: none; appearance: none; width: 160px; height: 4px; border-radius: 2px; background: var(--fill-2); outline: none; }
+input.range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.1); }
+.range-val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.folders { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 12px; }
+.fchip { border: 0; border-radius: 8px; padding: 5px 11px; background: var(--fill); color: var(--text); font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 7px; transition: background .12s, box-shadow .12s; }
+.fchip:hover { background: var(--fill-2); }
+.fchip svg.i { width: 14px; height: 14px; color: var(--accent); }
+.fchip small { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fchip.on { background: var(--accent); color: var(--on-accent); } .fchip.on svg.i, .fchip.on small { color: inherit; opacity: .85; }
+.fchip.add { background: none; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.fchip.drop { box-shadow: 0 0 0 2px var(--accent); }
+.fbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 16px; }
+.frange { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.frange input { border: 0; background: var(--control); box-shadow: var(--control-shadow); border-radius: 7px; padding: 3px 8px; color: var(--text); font: inherit; color-scheme: light dark; }
+input.rn { display: block; width: 100%; margin: 7px 0 1px; border: 0; border-radius: 6px; padding: 2px 6px; font: inherit; font-weight: 600;
+  background: var(--card); color: var(--text); box-shadow: 0 0 0 2px var(--accent); outline: none; }
+.drag-ghost { position: fixed; z-index: 40; pointer-events: none; padding: 5px 10px; border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  font-size: 12px; font-weight: 600; box-shadow: var(--shadow-lg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcount { color: var(--text-2); font-size: 12px; }
+.swatches { display: flex; gap: 9px; align-items: center; }
+.sw-custom { width: 18px; height: 18px; border-radius: 50%; position: relative; cursor: pointer;
+  background: var(--c, conic-gradient(#ff3b30, #ffcc00, #34c759, #5ac8fa, #007aff, #af52de, #ff2d55, #ff3b30));
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.sw-custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+.sw-custom.on::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; pointer-events: none; }
+.hexin { width: 84px; border: 0; border-radius: 6px; background: var(--control); box-shadow: var(--control-shadow); padding: 3px 8px;
+  font: 12px ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); text-transform: uppercase; outline: none; }
+.hexin:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.swatches button { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; background: var(--c); box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .15); position: relative; }
+.swatches button.on::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; }
+.swatches button:focus-visible { outline-offset: 2px; border-radius: 50%; }
+
+/* storage */
+.smeter { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--fill); margin: 4px 0 10px; }
+.smeter i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.storage-box { padding: 12px 16px 14px; }
+.banner.update { background: var(--accent-soft); }
+.banner.update svg { color: var(--accent); }
+.upd-body { flex: 1; min-width: 0; display: grid; gap: 7px; }
+.upd-bar { display: none; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.banner.update.busy .upd-bar { display: block; }
+.banner.update.busy #update-now { display: none; }
+.upd-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .4s ease; }
+.upd-bar.indet i { width: 35% !important; animation: updslide 1.2s ease-in-out infinite; }
+@keyframes updslide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+
+.strip { display: grid; grid-auto-flow: column; grid-auto-columns: 200px; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+.clip .thumb .fav { position: absolute; left: 7px; bottom: 7px; font-size: 13px; color: #ffd60a; text-shadow: 0 1px 3px rgba(0,0,0,.6); }

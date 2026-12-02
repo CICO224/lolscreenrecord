@@ -47,23 +47,54 @@ def trim(cfg: CaptureConfig, src: Path, out: Path, start: float, end: float) -> 
                  "-movflags", "+faststart", str(out)], out)
 
 
+MIN_DISCORD_VIDEO_KBPS = 100  # below this a video isn't worth watching; ask for a shorter clip
+
+
+class TooLongForDiscord(Exception):
+    """The video can't fit under the limit at a watchable quality."""
+
+    def __init__(self, max_seconds: float):
+        super().__init__(f"too long for Discord (max {max_seconds:.0f} s)")
+        self.max_seconds = max_seconds
+
+
+def discord_max_seconds(limit_mb: float = DISCORD_LIMIT_MB) -> float:
+    return limit_mb * 8000 * 0.92 / (MIN_DISCORD_VIDEO_KBPS + 48)
+
+
 def export_discord(cfg: CaptureConfig, src: Path, out: Path, duration: float,
                    limit_mb: float = DISCORD_LIMIT_MB) -> bool:
-    """Re-encode to fit under Discord's upload limit, lowering resolution if needed."""
-    audio_kbps = 96
-    for factor in (0.92, 0.8, 0.65):
-        total_kbps = limit_mb * 8 * 1000 * factor / max(duration, 1)
-        video_kbps = max(250, int(total_kbps - audio_kbps))
-        height = 1080 if video_kbps >= 3500 else 720 if video_kbps >= 1500 else 480
-        ok = _run([cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
-                   "-vf", f"scale=-2:'min({height},ih)'", *_bitrate_args(cfg.encoder, video_kbps),
+    """Re-encode to fit under Discord's upload limit. Small targets use x264, which hits a
+    bitrate closely (GPU encoders overshoot a lot when starved), and every retry aims by
+    the last try's real size, so each one is smaller. Raises TooLongForDiscord when even
+    a small, low-bitrate copy wouldn't fit."""
+    limit = limit_mb * 1000 * 1000
+    duration = max(float(duration or 0), 1.0)
+    total_kbps = limit * 8 / 1000 * 0.92 / duration
+    audio_kbps = 96 if total_kbps >= 600 else 64 if total_kbps >= 250 else 48
+    video_kbps = total_kbps - audio_kbps
+    if video_kbps < MIN_DISCORD_VIDEO_KBPS:
+        raise TooLongForDiscord(discord_max_seconds(limit_mb))
+    for _ in range(4):
+        roomy = video_kbps >= 2500
+        height = 1080 if video_kbps >= 3500 else 720 if video_kbps >= 1500 else 480 if video_kbps >= 500 else 360
+        vf = f"scale=-2:'min({height},ih)'" + ("" if roomy else ",fps=30")
+        ok = _run([cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src), "-vf", vf,
+                   *_bitrate_args(cfg.encoder if roomy else "libx264", int(video_kbps)),
                    "-c:a", "aac", "-b:a", f"{audio_kbps}k", "-movflags", "+faststart", str(out)], out)
         if not ok:
             return False
-        if out.stat().st_size <= limit_mb * 1000 * 1000:
+        size = out.stat().st_size
+        if size <= limit:
             return True
-        log.info("discord export %.1f MB too big, retrying smaller", out.stat().st_size / 1e6)
-    return out.stat().st_size <= limit_mb * 1000 * 1000
+        # aim the next try by how far this one overshot (audio size is predictable; video isn't)
+        audio_bytes = audio_kbps * 1000 / 8 * duration
+        video_kbps *= max(0.1, (limit * 0.94 - audio_bytes) / max(1.0, size - audio_bytes))
+        log.info("discord export %.1f MB too big, retrying at %d kb/s", size / 1e6, video_kbps)
+        if video_kbps < MIN_DISCORD_VIDEO_KBPS:
+            break
+    out.unlink(missing_ok=True)  # never leave an oversized "Discord" copy behind
+    raise TooLongForDiscord(discord_max_seconds(limit_mb))
 
 
 def export_vertical(cfg: CaptureConfig, src: Path, out: Path, focus: float = 0.5) -> bool:
