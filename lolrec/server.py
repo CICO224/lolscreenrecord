@@ -226,7 +226,11 @@ def make_handler(engine: Engine, on_quit):
                 ranges = body.get("ranges") if isinstance(body.get("ranges"), list) else []
                 return self._json({"ok": engine.export_highlights(
                     str(body.get("game", "")), ranges, bool(body.get("intro")), str(body.get("title") or ""),
-                    body.get("music") if isinstance(body.get("music"), dict) else None)})
+                    body.get("music") if isinstance(body.get("music"), dict) else None,
+                    float(body["vertical"]) if isinstance(body.get("vertical"), (int, float)) else None)})
+            if path == "/api/loudness":
+                ranges = body.get("ranges") if isinstance(body.get("ranges"), list) else []
+                return self._json({"db": engine.loudness(str(body.get("game", "")), ranges)})
             if path == "/api/music/add":
                 chosen = pick_file("Choose a song for your highlight videos",
                                    [("Music", "*.mp3;*.m4a;*.aac;*.wav;*.ogg;*.opus;*.flac")], owner_title=APP_NAME)

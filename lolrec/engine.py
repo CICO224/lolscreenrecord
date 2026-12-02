@@ -757,17 +757,17 @@ class Engine:
             return None
         try:
             return {"path": path, "volume": float(music.get("volume", 0.6)), "game": float(music.get("game", 1.0)),
-                    "start": float(music.get("start", 0) or 0), "at": float(music.get("at", 0) or 0)}
+                    "start": float(music.get("start", 0) or 0), "at": float(music.get("at", 0) or 0),
+                    "duck": bool(music.get("duck", True))}
         except (TypeError, ValueError):
             return None
 
-    def export_highlights(self, game_key: str, ranges: list, intro: bool, title: str = "",
-                          music: dict | None = None) -> bool:
-        """Cut the picked moments (seconds into the full-game video) into one video."""
+    def _parts(self, game_key: str, ranges: list) -> tuple[dict | None, list]:
+        """The game and its (video, start, length) ranges, from the editor's [start, end] list."""
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
         video = self.library.path(game["video"]) if game and game.get("video") else None
         if not video or not self.ffmpeg:
-            return False
+            return game, []
         parts = []
         for r in ranges[:60]:
             try:
@@ -776,6 +776,17 @@ class Engine:
                 continue
             if b - a >= 0.5:
                 parts.append((video, a, b - a))
+        return game, parts
+
+    def loudness(self, game_key: str, ranges: list) -> float | None:
+        """Average game loudness (dB) of these ranges, so the editor's preview ducks like the export."""
+        _, parts = self._parts(game_key, ranges)
+        return edit.game_loudness(self.ffmpeg, parts) if parts else None
+
+    def export_highlights(self, game_key: str, ranges: list, intro: bool, title: str = "",
+                          music: dict | None = None, vertical: float | None = None) -> bool:
+        """Cut the picked moments (seconds into the full-game video) into one video."""
+        game, parts = self._parts(game_key, ranges)
         if not parts:
             return False
 
@@ -785,7 +796,8 @@ class Engine:
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
             name = title.strip()[:100]
             out = self.settings.output_dir / _safe(f"{stamp} {name or 'Highlights'}{' - ' + champ if champ else ''}.mp4")
-            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card, self._music_opts(music)):
+            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card, self._music_opts(music),
+                                   vertical):
                 raise RuntimeError("export failed")
             dur = probe_duration(self.ffmpeg, out)
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",

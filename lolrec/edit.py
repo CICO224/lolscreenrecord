@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 from pathlib import Path
 
@@ -126,7 +127,7 @@ def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list
         bg = "[0:v]null"
     color = {"VICTORY": "0x5BD67A", "DEFEAT": "0xFF6B6B"}.get(texts["result"], "0xC7C7CC")
     x = w // 14
-    name_size, small = h // 7, h // 28
+    name_size, small = min(h // 7, w // 8), min(h // 28, w // 24)  # min(): portrait frames are narrow
     name_y = h - h // 4 - name_size
     bar_y = name_y + int(name_size * 1.12)
     chain = (
@@ -143,8 +144,29 @@ def _title_card(intro: dict, w: int, h: int, fps: int, work: Path) -> tuple[list
     return inputs, chain
 
 
+def game_loudness(ffmpeg: str, clips: list) -> float | None:
+    """Average loudness (dBFS, RMS) of the game sound in these (path, start, length) ranges."""
+    power = seconds = 0.0
+    for path, start, length in clips:
+        args = [ffmpeg, "-hide_banner", "-nostats"]
+        if start is not None:
+            args += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
+        err = run_quiet([*args, "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"], timeout=120).stderr
+        m = re.search(r"mean_volume: (-?[\d.]+) dB", err)
+        if m and length:
+            power += 10 ** (float(m[1]) / 10) * length
+            seconds += length
+    return 10 * math.log10(power / seconds) if seconds and power > 0 else None
+
+
+# Music ducking: the game's sound (scaled so its average sits at -18 dB) pushes the
+# music down when it gets 2 dB louder than usual -- kills, ults, fights.
+DUCK_THRESHOLD, DUCK_RATIO = 0.16, 10
+
+
 def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
-               intro: dict | tuple | None = None, music: dict | None = None) -> bool:
+               intro: dict | tuple | None = None, music: dict | None = None,
+               vertical: float | None = None) -> bool:
     """Join clips (in the given order) into one video, optionally starting with
     a 2.5 s title card. Re-encoded so clips of different sizes join cleanly.
     Each item is a Path, or (path, start, duration) to cut a range out of a long
@@ -162,6 +184,13 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
 
     first = info_of(clips[0][0])
     w, h = first["w"] - first["w"] % 2, first["h"] - first["h"] % 2
+    if vertical is not None:  # 9:16 for TikTok / Shorts / Reels, cropped around `vertical` (0..1 across)
+        w, h = 1080, 1920
+        focus = min(1.0, max(0.0, float(vertical)))
+        cw = "min(iw\\,ih*9/16)"
+        fit = f"crop={cw}:ih:max(0\\,min(iw-{cw}\\,iw*{focus:.4f}-{cw}/2)):0,scale={w}:{h}"
+    else:
+        fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
     fps = cfg.fps
     args = [cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     chains, labels, n = [], [], 0
@@ -183,8 +212,7 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
         if start is not None:
             args += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
         args += ["-i", str(clip)]
-        chains.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                      f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p[v{n}]")
+        chains.append(f"[{idx}:v]{fit},setsar=1,fps={fps},format=yuv420p[v{n}]")
         if info["audio"]:
             chains.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo[a{n}]")
         else:
@@ -209,8 +237,16 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
         delay = f"adelay=delays={int(at * 1000)}:all=1," if at > 0 else ""
         graph += (f";[{m_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
                   f"atrim=start={skip:.3f}:duration={total - at:.3f},asetpts=N/SR/TB,afade=t=in:d={0.3 if skip else 1},{delay}"
-                  f"afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,volume={mv:.2f}[mus];"
-                  f"[mix]volume={gv:.2f}[game];[game][mus]amix=inputs=2:duration=first:normalize=0[mixed]")
+                  f"afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,volume={mv:.2f}[mus];")
+        loud = game_loudness(cfg.ffmpeg, clips) if music.get("duck") else None
+        if loud is not None and loud > -80:
+            key = 10 ** ((-18 - loud) / 20)
+            graph += (f"[mix]asplit=2[g0][gk];[g0]volume={gv:.2f}[game];[gk]volume={key:.3f}[key];"
+                      f"[mus][key]sidechaincompress=threshold={DUCK_THRESHOLD}:ratio={DUCK_RATIO}"
+                      f":attack=15:release=450:detection=rms[musd];"
+                      f"[game][musd]amix=inputs=2:duration=first:normalize=0[mixed]")
+        else:
+            graph += f"[mix]volume={gv:.2f}[game];[game][mus]amix=inputs=2:duration=first:normalize=0[mixed]"
         last = "mixed"
     else:
         last = "mix"
