@@ -32,7 +32,8 @@ body:has(.ed-fs.full) .caption, body:has(.ed-fs.full) .rz { display: none !impor
 .blk { position: absolute; top: 7px; height: 30px; border-radius: 7px; display: grid; place-items: center; overflow: hidden;
   background: color-mix(in srgb, var(--c) 20%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, transparent);
   color: var(--c); cursor: pointer; min-width: 24px; transition: box-shadow .12s, background .12s; }
-.blk svg.ki { width: 15px; height: 15px; vertical-align: 0; pointer-events: none; }
+.blk svg.ki { width: 17px; height: 17px; vertical-align: 0; pointer-events: none; }
+.blk.picked svg.ki, .pv-seg svg.ki { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
 .blk:hover { background: color-mix(in srgb, var(--c) 32%, var(--card)); }
 .blk.picked { background: var(--c); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .blk.cur { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); z-index: 2; }
@@ -138,16 +139,33 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .pv-lane { position: relative; height: 34px; border-radius: 7px; background: var(--fill); overflow: hidden; }
 .pv-seg { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--c); color: #fff; display: grid; place-items: center; overflow: hidden; }
 .pv-seg + .pv-seg { margin-left: 1px; }
-.pv-seg svg.ki { width: 14px; height: 14px; }
+.pv-seg svg.ki { width: 16px; height: 16px; }
 .pv-seg.card { background: linear-gradient(135deg, #3a2a52, #ec4899); font-size: 10px; font-weight: 600; }
-.pv-mus { height: 46px; }
-.pv-song { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; cursor: grab; overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 22%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
-.pv-song:active { cursor: grabbing; }
-.pv-song canvas { transition: opacity .25s; } .pv-song.ducked canvas { opacity: .45; }
-.pv-song canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.pv-name { position: absolute; left: 10px; top: 2px; font-size: 10.5px; font-weight: 600; color: var(--accent); pointer-events: none; text-shadow: 0 0 3px var(--card); white-space: nowrap; }
-.pv-song .eh { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.pv-mus { height: 50px; }
+.pv-mus > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .25s; }
+.pv-mus.ducked > canvas { opacity: .5; }
+.pv-song { position: absolute; top: 3px; bottom: 3px; border-radius: 6px; cursor: grab; touch-action: none;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); transition: background .12s; }
+.pv-song:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.pv-tl.dragging, .pv-tl.dragging .pv-song { cursor: grabbing; }
+.pv-tl.dragging .pv-song { background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.pv-name { position: absolute; left: 14px; top: 3px; font-size: 10.5px; font-weight: 600; color: var(--accent); pointer-events: none; text-shadow: 0 0 3px var(--card); white-space: nowrap; }
+.pv-song .eh { position: absolute; left: -1px; top: 0; bottom: 0; width: 11px; cursor: ew-resize; border-radius: 6px 0 0 6px; background: var(--accent); display: grid; place-items: center; }
+.pv-song .eh i { width: 3px; height: 14px; border-left: 1px solid rgba(255,255,255,.85); border-right: 1px solid rgba(255,255,255,.85); }
+.pv-song .eh:hover { filter: brightness(1.15); }
+.pv-read { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; white-space: nowrap;
+  background: var(--card); box-shadow: 0 2px 10px rgba(0,0,0,.35), inset 0 0 0 .5px var(--hairline); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 4; }
+.pv-read.on { opacity: 1; }
+.pv-ov { position: relative; height: 22px; border-radius: 6px; background: var(--fill); cursor: pointer; display: none; touch-action: none; user-select: none; }
+.pv-ov.on { display: block; }
+.pv-ov canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pv-ov .win { position: absolute; top: 0; bottom: 0; border-radius: 5px; cursor: grab; min-width: 6px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pv-ov .win:active { cursor: grabbing; }
+.pv-ov small { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 9.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); pointer-events: none; }
+.pv-ov small.r { left: auto; right: 8px; text-transform: none; font-variant-numeric: tabular-nums; }
+.ed-hint .hl { color: #ffd60a; font-weight: 600; }
 .pv-nomus { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--text-3); }
 .pv-mus.has .pv-nomus { display: none; } .pv-mus:not(.has) .pv-song { display: none; }
 .pv-tl .phead { top: 0; }

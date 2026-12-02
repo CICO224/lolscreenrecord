@@ -101,33 +101,77 @@ function drawPreview() {
   card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
   pvDrawSong(); pvFrame(); pvTick();
 }
+// the picked plays' key seconds on the export's clock (what a song drop can snap onto)
+function pvKeys() {
+  const out = [], picked = ED ? edOut() : [];
+  for (const s of PV.segs) {
+    if (s.card) continue;
+    for (const m of picked) if (m.vk >= s.a && m.vk <= s.b) out.push({ t: s.from + m.vk - s.a, m });
+  }
+  return out;
+}
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function pvDrawSong() {
   const id = $('#ed-music').value, s = pvSync(), total = PV.total;
-  $('#pv-mus').classList.toggle('has', !!id && total > 0);
+  const on = !!id && total > 0;
+  $('#pv-mus').classList.toggle('has', on);
+  $('#pv-ov').classList.toggle('on', on && !!PV.wave && PV.waveId === id);
   $('#pv-fields').classList.toggle('off', !id);
-  if (!id || !total) return;
+  if (!on) return;
   s.at = Math.max(0, Math.min(s.at, Math.max(0, total - 0.5)));
   const song = $('#pv-song');
   song.style.left = s.at / total * 100 + '%'; song.style.width = (total - s.at) / total * 100 + '%';
+  song.classList.toggle('trimmed', s.at > 0 && s.from > 0);
   $('#pv-name').textContent = (MUSIC.find(m => m.id === id) || {}).name || '';
   if (document.activeElement !== $('#pv-at')) $('#pv-at').value = mmss1(s.at);
   if (document.activeElement !== $('#pv-from')) $('#pv-from').value = mmss1(s.from);
-  // waveform of the part of the song that plays (it loops if the video is longer)
-  const cv = $('#pv-wave'), w = song.clientWidth, h = song.clientHeight, dpr = devicePixelRatio || 1;
+  // the whole lane: the song's waveform where it sits under the video, dim where it's cut off,
+  // the plays as faint lines and the song's drops as ⚡ ticks
+  const lane = $('#pv-mus'), cv = $('#pv-wave'), w = lane.clientWidth, h = lane.clientHeight, dpr = devicePixelRatio || 1;
   if (!w) return;
   cv.width = w * dpr; cv.height = h * dpr;
   const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
-  const wv = PV.wave; if (!wv || PV.waveId !== id) return;
-  const secPerPx = (total - s.at) / w;
-  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#007aff';
-  c.globalAlpha = .75;
-  for (let x = 0; x < w; x++) {
-    let a = (s.from + x * secPerPx) % wv.dur, b = a + secPerPx;
-    let peak = 0;
-    for (let i = Math.floor(a * wv.rate), e = Math.max(i + 1, Math.floor(b * wv.rate)); i < e; i++) peak = Math.max(peak, wv.peaks[i % wv.peaks.length] || 0);
-    const y = Math.max(1, peak * (h - 14));
-    c.fillRect(x, h - 3 - y, 1, y);
+  const pps = w / total, off = s.at - s.from, accent = cssVar('--accent') || '#007aff';
+  const wv = PV.wave;
+  if (wv && PV.waveId === id) {
+    c.fillStyle = accent;
+    for (let x = Math.max(0, Math.floor(off * pps)); x < w; x++) {
+      const st = x / pps - off; if (st < 0) continue;
+      const a = st % wv.dur, e = a + 1 / pps; let peak = 0;
+      for (let i = Math.floor(a * wv.rate), n = Math.max(i + 1, Math.floor(e * wv.rate)); i < n; i++) peak = Math.max(peak, wv.peaks[i % wv.peaks.length] || 0);
+      c.globalAlpha = x / pps < s.at ? .2 : .6;
+      const y = Math.max(1, peak * (h - 16)); c.fillRect(x, h - 4 - y, 1, y);
+    }
+    c.fillStyle = '#fff'; c.globalAlpha = .45;  // your plays, as thin white lines
+    for (const k of pvKeys()) c.fillRect(Math.round(k.t * pps), 0, 1, h);
+    c.globalAlpha = 1; c.fillStyle = '#ffd60a'; c.font = '600 10px system-ui'; c.textAlign = 'center';
+    for (const d of songDrops()) {
+      const x = (d + off) * pps; if (x < 0 || x > w) continue;
+      c.globalAlpha = d + off >= s.at ? 1 : .35;
+      c.fillRect(Math.round(x), 4, 1.5, h - 8); c.fillText('⚡', x, 12);
+    }
   }
+  if (PV.snap != null) { c.globalAlpha = 1; c.fillStyle = '#ffd60a'; c.fillRect(Math.round(PV.snap * pps) - 1, 0, 2, h); }
+  pvDrawOverview();
+}
+// the whole song in a thin strip, with a box around the part that plays
+function pvDrawOverview() {
+  const wv = PV.wave, s = pvSync(), box = $('#pv-ov');
+  if (!box.classList.contains('on') || !wv) return;
+  const cv = $('#pv-ovc'), w = box.clientWidth, h = box.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w) return;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+  c.fillStyle = cssVar('--text-3') || '#888'; c.globalAlpha = .55;
+  const per = wv.peaks.length / w;
+  for (let x = 0; x < w; x++) {
+    let p = 0; for (let i = Math.floor(x * per), e = Math.max(i + 1, Math.floor((x + 1) * per)); i < e; i++) p = Math.max(p, wv.peaks[i] || 0);
+    const y = Math.max(1, p * (h - 6)); c.fillRect(x, (h - y) / 2, 1, y);
+  }
+  const len = Math.min(wv.dur, PV.total - s.at);
+  $('#pv-ovwin').style.left = Math.min(1, s.from / wv.dur) * 100 + '%';
+  $('#pv-ovwin').style.width = Math.min(1 - Math.min(1, s.from / wv.dur), len / wv.dur) * 100 + '%';
+  $('#pv-ovlen').textContent = mmss(wv.dur);
 }
 async function pvSong(id) {
   pvAudio.pause();
@@ -237,7 +281,7 @@ function pvDuck(dt) {
   }
   const k = 1 - Math.exp(-dt / (want > AX.gr ? 0.015 : 0.45));
   AX.gr += (want - AX.gr) * k;
-  $('#pv-song').classList.toggle('ducked', AX.gr > 1.5);
+  $('#pv-mus').classList.toggle('ducked', AX.gr > 1.5);
 }
 function pvMix() {
   const sync = pvSync(), mv = (MSET.volume ?? 60) / 100, gv = (MSET.game ?? 70) / 100;
@@ -278,25 +322,70 @@ $('#pv-play').onclick = $('#pv-big').onclick = () => PV.playing ? pvPause() : pv
 pvV().addEventListener('click', () => { if ($('#pv-screen').dataset.dragged) { delete $('#pv-screen').dataset.dragged; return; } PV.playing ? pvPause() : pvPlay(); });
 $('#pv-restart').onclick = () => pvSeek(0);
 $('#pv-here').onclick = () => { if (!$('#ed-music').value) return toast('Pick a song first'); pvSync().at = Math.min(PV.t, Math.max(0, PV.total - 0.5)); saveMSet(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); } };
-// timeline: click or drag to scrub; drag the song to move it, its left edge (or the wheel) to slide into it
+// timeline: click or drag to scrub. The song: drag it left to play a later part of it, right to bring it in
+// later (its ⚡ drops snap onto your plays); its left edge cuts the start so the music comes in later
 const pvTime = x => { const r = $('#pv-tl').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * PV.total; };
+const songDur = () => (PV.wave && PV.waveId === $('#ed-music').value ? PV.wave.dur : Infinity);
+function pvRead(text) { const r = $('#pv-read'); r.textContent = text || ''; r.classList.toggle('on', !!text); }
+function pvMoveSong(d, dt) {
+  const sync = pvSync(), pps = $('#pv-tl').clientWidth / PV.total;
+  let off = d.at - d.from + dt; PV.snap = null; let hit = null;
+  if (!d.free) {  // snap a drop onto a play when it's within 8 px
+    let best = 8 / pps;
+    for (const k of pvKeys()) for (const dr of songDrops()) {
+      const g = Math.abs(dr + off - k.t);
+      if (g < best && k.t >= (d.trimmed ? d.at : 0)) { best = g; hit = { k, dr }; }
+    }
+    if (hit) { off = hit.k.t - hit.dr; PV.snap = hit.k.t; }
+  }
+  off = Math.max(-(songDur() - 1), Math.min(PV.total - 0.5, off));
+  if (d.trimmed && d.at - off >= 0) { sync.at = d.at; sync.from = d.at - off; }
+  else { sync.at = Math.max(0, off); sync.from = Math.max(0, -off); }
+  pvRead(`Song plays from ${mmss1(sync.from)}` + (sync.at > 0.05 ? ` · comes in at ${mmss1(sync.at)}` : '')
+    + (hit ? ` · ⚡ drop on ${hit.k.m.title ? '“' + hit.k.m.title + '”' : 'your play'}` : ''));
+}
 $('#pv-tl').addEventListener('pointerdown', e => {
   if (!PV.total || e.button !== 0) return;
   const sync = pvSync(), song = e.target.closest('.pv-song');
   $('#pv-tl').setPointerCapture(e.pointerId);
-  PV.drag = song ? { kind: e.target.dataset.pvedge ? 'edge' : 'move', x: e.clientX, at: sync.at, from: sync.from } : { kind: 'seek' };
+  PV.drag = song ? { kind: e.target.closest('[data-pvedge]') ? 'edge' : 'move', x: e.clientX, at: sync.at, from: sync.from,
+    trimmed: sync.at > 0 && sync.from > 0, moved: false } : { kind: 'seek' };
   if (!song) pvSeek(pvTime(e.clientX));
 });
 $('#pv-tl').addEventListener('pointermove', e => {
   const d = PV.drag; if (!d) return;
   if (d.kind === 'seek') return pvSeek(pvTime(e.clientX));
+  if (!d.moved && Math.abs(e.clientX - d.x) < 3) return;
+  d.moved = true; d.free = e.altKey; $('#pv-tl').classList.add('dragging');
   const sync = pvSync(), dt = (e.clientX - d.x) / $('#pv-tl').clientWidth * PV.total;
-  if (d.kind === 'move') sync.at = Math.max(0, Math.min(PV.total - 0.5, d.at + dt));
-  else { const k = Math.max(-d.from, Math.min(PV.total - 0.5 - d.at, Math.max(-d.at, dt))); sync.at = d.at + k; sync.from = d.from + k; }
+  if (d.kind === 'move') pvMoveSong(d, dt);
+  else {
+    const off = d.at - d.from;
+    sync.at = Math.max(0, Math.max(off, Math.min(PV.total - 0.5, d.at + dt))); sync.from = sync.at - off;
+    pvRead(sync.at > 0.05 ? `Music comes in at ${mmss1(sync.at)} (song at ${mmss1(sync.from)})` : 'Music plays from the start');
+  }
   pvDrawSong();
 });
-const pvDrop = () => { if (!PV.drag) return; const moved = PV.drag.kind !== 'seek'; PV.drag = null; if (moved) { saveMSet(); if (PV.playing) { pvAudio.pause(); pvMusic(); } } };
+const pvDrop = e => {
+  const d = PV.drag; if (!d) return; PV.drag = null; PV.snap = null; pvRead(''); $('#pv-tl').classList.remove('dragging');
+  if (d.kind === 'seek') return;
+  if (!d.moved) { pvSeek(pvTime(e.clientX)); return; }  // a plain click on the song just moves the playhead
+  saveMSet(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); }
+};
 ['pointerup', 'pointercancel'].forEach(ev => $('#pv-tl').addEventListener(ev, pvDrop));
+// the whole-song strip: drag the box (or click anywhere) to choose which part of the song plays
+$('#pv-ov').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !PV.wave) return;
+  const box = $('#pv-ov'), r = box.getBoundingClientRect(), sync = pvSync(), dur = PV.wave.dur;
+  const inWin = e.target === $('#pv-ovwin');
+  box.setPointerCapture(e.pointerId);
+  if (!inWin) { sync.from = Math.max(0, Math.min(dur - 1, (e.clientX - r.left) / r.width * dur - (PV.total - sync.at) / 2)); pvDrawSong(); }
+  const d = { x: e.clientX, from: sync.from };
+  const mv = ev => { sync.from = Math.max(0, Math.min(dur - 1, d.from + (ev.clientX - d.x) / r.width * dur)); pvRead(`Song plays from ${mmss1(sync.from)}`); pvDrawSong(); };
+  const up = () => { box.removeEventListener('pointermove', mv); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up);
+    pvRead(''); saveMSet(); if (PV.playing) { pvAudio.pause(); pvMusic(); } };
+  box.addEventListener('pointermove', mv); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+});
 $('#pv-mus').addEventListener('wheel', e => {
   if (!e.target.closest('.pv-song')) return;
   e.preventDefault(); const sync = pvSync();

@@ -73,7 +73,7 @@ the music underneath, so you hear every change as you make it.
 
 - Four built-in tracks, or **add your own songs**.
 - **⚡ Drop on best play** finds the song's drop from its waveform and lines it up with your best
-  moment. Click again to try the next drop, or drag the song and its edge to place it yourself.
+  moment. Click again to try the next drop, or drag the song yourself: left plays a later part of it, right brings it in later, and its ⚡ drops snap onto your plays. The "whole song" strip under it picks which part plays.
 - **Lower music on big plays**: the music dips when the game gets loud (kills, ults, fights).
 - Music and game volume sliders change what you hear **while it plays**. Exports are
   loudness-normalized so they sound right everywhere.
