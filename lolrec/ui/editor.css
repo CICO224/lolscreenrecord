@@ -27,8 +27,11 @@ body:has(.ed-fs.full) .caption, body:has(.ed-fs.full) .rz { display: none !impor
 .ed-tl .inner { position: relative; min-width: 100%; }
 .ruler { position: relative; height: 22px; cursor: ew-resize; border-bottom: .5px solid var(--hairline); }
 .ruler span { position: absolute; top: 4px; font-size: 10.5px; color: var(--text-3); transform: translateX(-50%); font-variant-numeric: tabular-nums; pointer-events: none; }
-.ruler b { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--hairline); }
-.edtrack { position: relative; height: 46px; margin-top: 8px; border-radius: 8px; background: var(--fill); cursor: text; transition: height .15s; }
+.ruler b { position: absolute; bottom: 0; width: 1px; height: 8px; background: var(--text-3); opacity: .7; }
+.ruler b.mn { height: 4px; opacity: .45; }
+.edtrack { position: relative; height: 46px; margin-top: 8px; border-radius: 8px; background-color: var(--fill);
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text-3) 30%, transparent) 0 1px, transparent 1px var(--gx, 100px)),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--text-3) 12%, transparent) 0 1px, transparent 1px var(--gm, 20px)); cursor: text; transition: height .15s; }
 .blk { position: absolute; top: 7px; height: 30px; border-radius: 7px; display: grid; place-items: center; overflow: hidden;
   background: color-mix(in srgb, var(--c) 20%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, transparent);
   color: var(--c); cursor: pointer; min-width: 24px; transition: box-shadow .12s, background .12s; }
@@ -76,6 +79,7 @@ body:has(.ed-fs.full) .caption, body:has(.ed-fs.full) .rz { display: none !impor
 .tc .tb { padding: 4px 7px; }
 .ed-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .ed-tools .chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.ed-tools .ed-addbtn { height: 28px; padding: 0 12px; font-size: 12.5px; }
 select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-position: right 7px center; }
 .ed-sep { width: 1px; height: 18px; background: var(--hairline); margin: 0 4px; }
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
@@ -174,7 +178,7 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .pv-fields .tin { width: 64px; }
 input.range.sm { width: 90px; }
 input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--accent) var(--p, 100%), var(--fill-2) var(--p, 100%)); }
-.ed-foot .sum { flex: 1; color: var(--text-2); font-size: 12px; }
+.ed-foot .sum { flex: 1 1 auto; min-width: 150px; color: var(--text-2); font-size: 12px; }
 .ed-foot .sum b { color: var(--text); }
 .ed-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .ed-game { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 0; text-align: left; width: 100%; }

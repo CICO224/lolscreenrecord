@@ -9,8 +9,8 @@ Rough scoring:
     your kill 3 (+1 solo, +3 shutdown, +3 outplay at low HP)
     multikill +3 / +6 / +10 / +15
     objective you took 4 (+2 Baron), steal +6
-    teamfight (4+ champion deaths) +2, each extra death in the fight +1
-    ace for your team +4, close escape 3, victory 3
+    teamfight (4+ champion deaths, and you got, assisted or died in one of them) +2
+    ace for your team +4 (only in a fight you were in), close escape 3, victory 3
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ class Moment:
     champ_kill: bool = False
     victim: str | None = None
     used: bool = False      # already part of a clip window
+    mine: bool = False      # a kill you got, assisted or died in (you were in that fight)
 
 
 class Detector:
@@ -112,7 +113,7 @@ class Detector:
 
         if name == "Multikill" and self.is_me(ev.get("KillerName")) and o["clip_kills"]:
             n = int(ev.get("KillStreak") or 2)
-            return Moment(now, STREAK_SCORE.get(n, 15), [(80 + n, STREAK.get(n, f"{n}x kill"), "kill")])
+            return Moment(now, STREAK_SCORE.get(n, 15), [(80 + n, STREAK.get(n, f"{n}x kill"), "kill")], mine=True)
 
         if name == "Ace":
             ours = self.my_team and ev.get("AcingTeam") == self.my_team
@@ -149,7 +150,8 @@ class Detector:
         if self.my_team:
             side = "ours" if killer_team == self.my_team else "theirs"
 
-        base = dict(at=now, side=side, champ_kill=True, victim=v)
+        mine = self.is_me(killer) or self.is_me(victim) or any(self.is_me(a) for a in assisters)
+        base = dict(at=now, side=side, champ_kill=True, victim=v, mine=mine)
         if self.is_me(killer) and o["clip_kills"]:
             m = Moment(score=3, tags=[(10, f"Kill on {v}", "kill")], **base)
             if victim_streak >= 3:
@@ -319,7 +321,12 @@ class Collector:
         kills = [m for m in ms if m.champ_kill]
         ours = sum(1 for m in kills if m.side == "ours")
         theirs = sum(1 for m in kills if m.side == "theirs")
-        if self.fights and len(kills) >= 4:
+        # a fight only counts as yours if you killed, assisted or died in it; kills elsewhere
+        # on the map that happen near your play don't make it a teamfight (and no ace either)
+        fought = any(m.mine for m in ms)
+        if not fought:
+            tags = [t for t in tags if t[2] != "fight"]
+        if self.fights and fought and len(kills) >= 4:
             score += 2
             result = "won" if ours > theirs else "lost" if theirs > ours else "traded"
             tags.append((65, f"Teamfight {result} {ours}–{theirs}", "fight"))
@@ -330,7 +337,7 @@ class Collector:
         if extra:
             title += " · " + extra
         best = max(ms, key=lambda m: m.score)
-        kinds = sorted({t[2] for t in tags} | {m.tags[0][2] for m in ms if m.tags})
+        kinds = sorted({t[2] for t in tags} | {m.tags[0][2] for m in ms if m.tags and (fought or m.tags[0][2] != "fight")})
         return {"title": title, "kind": kind, "kinds": kinds, "score": round(score, 1),
                 "tags": list(dict.fromkeys(t[1] for t in tags)),
                 "force": any(m.force for m in ms), "key_at": best.at}

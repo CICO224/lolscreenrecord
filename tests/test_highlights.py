@@ -82,6 +82,19 @@ class HighlightTests(unittest.TestCase):
         self.assertIn("Ace", clips[0]["tags"])
         self.assertGreaterEqual(clips[0]["score"], 15)
 
+    def test_fight_you_were_not_in_is_not_a_teamfight(self):
+        s = Scenario("everything")
+        s.ev({"EventName": "TurretKilled", "KillerName": "Me"}, dt=0)   # you take a tower
+        s.ev(kill("Ally", "Carl", ["Ally2"]), dt=0.05)                  # a fight elsewhere
+        s.ev(kill("Bob", "Ally2"), dt=0.05)
+        s.ev(kill("Ally", "Zed"), dt=0.05)
+        s.ev(kill("Ally", "Bob"), dt=0.05)
+        s.ev({"EventName": "Ace", "Acer": "Ally", "AcingTeam": "ORDER"}, dt=0.05)
+        clips = s.done()
+        self.assertEqual(len(clips), 1)
+        self.assertNotIn("fight", clips[0]["kinds"])
+        self.assertFalse(any("Teamfight" in t or t == "Ace" for t in clips[0]["tags"]))
+
     def test_kill_then_later_death_are_separate_clips(self):
         s = Scenario("everything", clip_deaths=True)
         s.col.merge_gap = 30  # the window would still be open when you die

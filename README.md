@@ -46,7 +46,7 @@ each recording.
 
 ### 🎬 Full game + highlight editor
 Every game is recorded in full and its moments are laid out as blocks on a timeline: multikills,
-shutdowns, solo kills, low-HP outplays, whole teamfights (with aces), objective steals, close
+shutdowns, solo kills, low-HP outplays, whole teamfights you were part of (with aces), objective steals, close
 escapes, the winning push, your assists, and every death as its own moment. Filter to **only kills**,
 **only deaths**, **only teamfights**…, tick the moments you want, and export one highlight video.
 The best moments come pre-picked. **Pick nothing and you still have the full game.**

@@ -126,6 +126,10 @@ function drawEditor() {
   const pxPerSec = $('#ed-scroll').clientWidth * ED.zoom / dur;
   const step = [1, 2, 5, 10, 30, 60, 120, 300, 600].find(st => st * pxPerSec >= 70) || 600;
   let r = '';
+  const minor = { 1: .2, 2: .5, 5: 1, 10: 2, 30: 5, 60: 10, 120: 20, 300: 60, 600: 60 }[step];
+  for (let t = minor, i = 1; t < dur; t = minor * ++i) if (Math.abs(t / step - Math.round(t / step)) > 1e-6) r += `<b class="mn" style="left:${t / dur * 100}%"></b>`;
+  $('#ed-track').style.setProperty('--gx', step * pxPerSec + 'px');
+  $('#ed-track').style.setProperty('--gm', minor * pxPerSec + 'px');
   for (let t = 0; t <= dur; t += step) r += `<b style="left:${t / dur * 100}%"></b><span style="left:${t / dur * 100}%${t === 0 ? ';transform:none' : t + step > dur ? ';transform:translateX(-100%)' : ''}">${mmss(t)}</span>`;
   $('#ed-ruler').innerHTML = r;
   // blocks: icon only, packed into as many lanes as needed so none overlap on screen
