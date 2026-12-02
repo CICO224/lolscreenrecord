@@ -1,6 +1,6 @@
 """CLIPCO -- League of Legends highlight recorder."""
 
-__version__ = "1.16.0"
+__version__ = "1.16.1"
 
 # GitHub repository ("owner/name") whose Releases host CLIPCO-Setup-<version>.exe.
 # Automatic updates switch on once this is set and a release is published.
