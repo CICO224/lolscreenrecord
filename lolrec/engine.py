@@ -167,19 +167,19 @@ class Engine:
                             quality=s["quality"], monitor=s["monitor"],
                             cursor=s["show_cursor"], window=window)
         work = DATA_DIR / "buffer" / time.strftime("%Y%m%d_%H%M%S")
-        ring = None if s["mode"] in ("editor", "full", "both") else RING_SECONDS
+        ring = None if s["rec_full"] else RING_SECONDS
         self.session = CaptureSession(cfg, work, ring, game_audio=s["game_audio"],
                                       microphone=s["microphone"] or None,
                                       audio_pid=pid if s["audio_source"] == "game" else None,
                                       game_volume=s["game_volume"])
-        self.session.mode = s["mode"]
+        self.session.mode = "editor" if s["rec_full"] else "clips"
         self.session.start()
         if ring is None:  # full game: leave a note so it can be recovered after a crash
             (work / "full.json").write_text(json.dumps({
                 "champion": self.champion, "game": self.game_key, "started": time.time()}))
-        # Editor mode marks key moments on the full recording; Clips mode saves each as a file.
-        save_fn = self._add_moment if ring is None else self._save_auto
-        self.collector = Collector(save_fn, s["pre_seconds"], s["post_seconds"],
+        # Full game marks key moments on the recording; Smart clipper saves highlights as files.
+        # With Full game on, every moment is collected and _on_window picks the ones worth a file.
+        self.collector = Collector(self._on_window, s["pre_seconds"], s["post_seconds"],
                                    THRESHOLDS["everything" if ring is None else s["sensitivity"]],
                                    RING_SECONDS - 10,
                                    fights=s["clip_fights"])
@@ -308,7 +308,7 @@ class Engine:
                         if p.get(key) and p.get("championName"):
                             self.champions[p[key].split("#")[0].casefold()] = p["championName"]
                 opts = self.settings.data
-                if opts["mode"] != "clips":  # the editor shows every moment and lets you filter
+                if opts["rec_full"]:  # the editor shows every moment and lets you filter
                     opts = {**opts, "clip_deaths": True, "clip_assists": True}
                 self.detector = Detector(self.player, players, opts)
                 self.detector.prime(ev.get("Backlog") or [])
@@ -348,8 +348,9 @@ class Engine:
                 self.in_game = False
                 self._feed("Game ended", "info")
                 clips, champ = list(self.game_clips), self.champion
-                if self.settings["mode"] == "clips" and self.settings["highlight_reel"] and len(clips) >= 2:
-                    threading.Thread(target=self._make_reel, args=(clips, champ, self.game_key),
+                files = [c for c in clips if c.get("path")]
+                if self.settings["rec_auto"] and self.settings["highlight_reel"] and len(files) >= 2:
+                    threading.Thread(target=self._make_reel, args=(files, champ, self.game_key),
                                      daemon=True).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
                 threading.Thread(target=self._backfill_queues, args=(self.game_key,), daemon=True).start()
@@ -574,7 +575,7 @@ class Engine:
         with self._lock:
             self.moments.append(m)
             self.library.set_game(self.game_key, moments=list(self.moments))
-        self.game_clips.append({"title": m["title"], "kind": m["kind"],
+        self.game_clips.append({"marker": True, "title": m["title"], "kind": m["kind"],
                                 "score": m["score"] if m["score"] is not None else 5})
         self._notify(f"Key moment: {m['title']}", toast=False)
 
@@ -883,6 +884,20 @@ class Engine:
         return out
 
     # -- clips -----------------------------------------------------------------
+    def _on_window(self, start: float, end: float, meta: dict) -> None:
+        """A finished highlight window: a marker for the editor (Full game) and/or a clip
+        file (Smart clipper) when it clears your "What to keep" level."""
+        session, s = self.session, self.settings
+        if session and session.mode == "editor":
+            self._add_moment(start, end, meta)
+        if not s["rec_auto"] or not session:
+            return
+        kind = meta["kind"]
+        if kind == "death" and not s["clip_deaths"] or kind == "assist" and not s["clip_assists"]:
+            return  # the editor marks these to filter; only save them when you asked to
+        if kind in ("death", "assist") or meta.get("score", 0) >= THRESHOLDS[s["sensitivity"]]                 or (meta.get("force") and session.mode != "editor"):
+            self._save_auto(start, end, meta)
+
     def _save_auto(self, start: float, end: float, meta: dict) -> None:
         self._save(start, end, meta["title"], meta["kind"], meta["key_at"],
                    score=meta["score"], tags=meta["tags"])
@@ -894,11 +909,16 @@ class Engine:
         if self.settings["sound_on_save"]:
             play_sound(SOUND_SAVED)  # instant feedback while you're in game
         now = time.time()
-        if self.session.ring_seconds is None and self.game_key:  # Editor mode: mark it
+        marked = False
+        if self.session.ring_seconds is None and self.game_key:  # Full game: mark it for the editor
             secs = self.settings["manual_seconds"]
             self._add_moment(now - secs, now, {"key_at": now - 2, "title": "Saved moment",
                                                "kind": "manual", "score": None, "tags": []})
-            return True
+            marked = True
+        if not self.settings["rec_clips"]:
+            if not marked:
+                self._notify("Shortcut clips are off. Turn on Clips in Settings", error=True)
+            return marked
         threading.Thread(target=self._save, daemon=True,
                          args=(now - self.settings["manual_seconds"], now, "Saved moment",
                                "manual", now - 2)).start()
@@ -1093,8 +1113,9 @@ class Engine:
         result = {"win": "Victory", "lose": "Defeat"}.get(info.get("result"), "Game over")
         kda = (f" · {info['kills']}/{info['deaths']}/{info['assists']}"
                if info.get("kills") is not None else "")
-        highlights = [c for c in clips if c.get("kind") not in ("manual", "death", "assist")]
-        editor = self.settings["mode"] != "clips"
+        editor = self.settings["rec_full"]
+        highlights = [c for c in clips if c.get("kind") not in ("manual", "death", "assist")
+                      and bool(c.get("marker")) == editor]
         noun = "key moment" if editor else "highlight"
         if highlights:
             best = max(highlights, key=lambda c: c["score"])
@@ -1274,7 +1295,7 @@ class Engine:
                         self.collector.flush()
                     self._stop_capture(assemble=True)
         if self.collector:
-            if "sensitivity" in applied:
+            if "sensitivity" in applied and not (self.session and self.session.mode == "editor"):
                 self.collector.threshold = THRESHOLDS[applied["sensitivity"]]
             if "clip_fights" in applied:
                 self.collector.fights = applied["clip_fights"]

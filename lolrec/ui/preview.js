@@ -15,6 +15,14 @@ async function loadMusic(select) {
   $('#ed-music').value = MUSIC.some(m => m.id === cur) ? cur : '';
   syncMusic();
 }
+// each new video starts from Settings › Highlight videos: the song, both volumes and the rank
+function edDefaults() {
+  MSET.volume = S.editor_music_volume ?? 60; MSET.game = S.editor_game_volume ?? 70; MSET.rank = S.editor_rank ?? true;
+  $('#ed-rank').checked = MSET.rank;
+  const id = S.editor_music || '';
+  $('#ed-music').value = MUSIC.some(m => m.id === id) ? id : '';
+  saveMSet(); syncMusic();
+}
 function syncMusic() {
   const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id);
   $('#ed-mix').style.display = id ? 'inline-flex' : 'none';

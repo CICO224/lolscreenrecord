@@ -44,6 +44,10 @@ each recording.
 
 ## Features
 
+**Three modes, use any mix** (Settings → Modes): **Full game** records the whole match for the
+editor, **Clips** saves a clip when you press the shortcut, and **Smart clipper** saves your
+highlights as clips by itself. All three are on by default.
+
 ### 🎬 Full game + highlight editor
 Every game is recorded in full and its moments are laid out as blocks on a timeline: multikills,
 shutdowns, solo kills, low-HP outplays, whole teamfights you were part of (with aces), objective steals, close
@@ -64,6 +68,7 @@ The best moments come pre-picked. **Pick nothing and you still have the full gam
   card instead, so they never cost you frames.)
 - **Title card** with your champion's splash art in the **skin you played** (or pick another), the
   **game mode**, result, KDA and date, and, if you want, your **rank** (*Show rank*, ranked games only).
+  Pick the default song, music and game volume, and whether your rank shows, in Settings → Highlight videos.
 
 <img src="docs/screenshots/editor.png" alt="Highlight editor" width="860">
 
@@ -156,7 +161,7 @@ happens when it's full: by default CLIPCO deletes nothing and, after the game, *
 delete** (it suggests the oldest, biggest or clips-only videos that would bring you back under the
 limit). Or let it delete automatically: **oldest first**, **biggest first**, or **clips only**.
 Favorites are never deleted.
-Prefer tiny files? Choose **Clips only** mode, which only keeps short clips of your highlights.
+Prefer tiny files? Turn off **Full game** in Settings → Modes; CLIPCO then only keeps short clips.
 </details>
 
 <details>

@@ -33,7 +33,11 @@ def migrate_old_name() -> None:
 DEFAULTS = {
     "enabled": True,            # master switch: capture during games
     "keep_games": "auto",       # auto (keep every recording) | ask (ask after each game)
-    "mode": "editor",           # editor (full game + key moments) | clips (rolling buffer, clip files)
+    # What gets recorded; any mix of the three can be on:
+    "rec_full": True,           # Full game: the whole match, key moments marked for the editor
+    "rec_clips": True,          # Clips: the save-clip shortcut saves a clip file
+    "rec_auto": True,           # Smart clipper: highlights are saved as clip files by themselves
+    "mode": "editor",           # derived: editor if rec_full else clips (kept for older code paths)
     "sensitivity": "balanced",  # best | balanced | everything
     "clip_kills": True,
     "clip_fights": True,        # teamfights, aces
@@ -60,6 +64,10 @@ DEFAULTS = {
     "storage_limit_gb": 20,
     "storage_full": "ask",      # ask (warn after the game) | oldest | biggest | clips (auto-delete)
     "editor_keys": "",          # JSON {action: key} for editor shortcuts you changed
+    "editor_music": "",         # song a new highlight video starts with ("" = no music)
+    "editor_music_volume": 60,  # % music level in highlight videos
+    "editor_game_volume": 70,   # % game level under the music
+    "editor_rank": True,        # show your rank on the title card by default
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
     "appearance": "auto",       # auto | light | dark
@@ -87,7 +95,7 @@ CHOICES = {
 }
 RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
           "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365),
-          "game_volume": (25, 400)}
+          "game_volume": (25, 400), "editor_music_volume": (0, 100), "editor_game_volume": (0, 100)}
 
 
 def _valid_keys(value: str) -> bool:
@@ -110,6 +118,7 @@ class Settings:
         self.path = path
         self._lock = threading.Lock()
         self.data = dict(DEFAULTS)
+        stored = None
         try:
             stored = json.loads(path.read_text(encoding="utf-8"))
             self.data.update({k: v for k, v in stored.items() if k in DEFAULTS})
@@ -117,6 +126,11 @@ class Settings:
             pass
         if self.data["mode"] in ("full", "both"):  # older modes are now the Editor
             self.data["mode"] = "editor"
+        if isinstance(stored, dict) and stored and "rec_full" not in stored:
+            # from the old single choice: Full game + editor, or Clips only (shortcut + auto)
+            full = self.data["mode"] != "clips"
+            self.data.update(rec_full=full, rec_clips=not full, rec_auto=not full)
+        self.data["mode"] = "editor" if self.data["rec_full"] else "clips"
         old_videos = Path.home() / "Videos" / OLD_NAME
         if not self.data["output_dir"]:
             self.data["output_dir"] = str(old_videos) if old_videos.exists() else default_output()
@@ -163,11 +177,26 @@ class Settings:
                     value = max(lo, min(hi, value))
                 if key == "editor_keys" and not _valid_keys(value):
                     continue
+                if key == "editor_music" and len(value) > 200:
+                    continue
+                if key == "mode":  # older callers: one choice -> the three switches
+                    full = value == "editor"
+                    for k, v in (("rec_full", full), ("rec_clips", True), ("rec_auto", not full)):
+                        if self.data[k] != v:
+                            self.data[k] = applied[k] = v
                 if key == "output_dir" and not value.strip():
                     value = default_output()
                 if self.data[key] != value:
                     self.data[key] = value
                     applied[key] = value
+            if not (self.data["rec_full"] or self.data["rec_clips"] or self.data["rec_auto"]):
+                for k in ("rec_full", "rec_clips", "rec_auto"):  # keep at least one on
+                    if k in applied:
+                        self.data[k] = True
+                        applied.pop(k)
+            mode = "editor" if self.data["rec_full"] else "clips"
+            if self.data["mode"] != mode:
+                self.data["mode"] = applied["mode"] = mode
             if applied:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self.path.with_suffix(".tmp")

@@ -15,5 +15,5 @@ document.addEventListener('visibilitychange', tick);
 tick();
 window.addEventListener('pywebviewready', setupNativeWindow);
 setupNativeWindow();
-loadMusic();
+loadMusic().then(() => S.hotkey !== undefined && renderSettings());  // fills the default-music picker
 loadSettings(); // editor shortcuts and the rest of your settings

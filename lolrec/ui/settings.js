@@ -73,10 +73,14 @@ $('#accent-hex').addEventListener('keydown', e => { if (e.key === 'Enter') e.tar
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
-  $('#row-reel').style.display = S.mode === 'clips' ? '' : 'none'; // the editor makes reels by hand
-  { const ed = S.mode !== 'clips'; // the editor marks every assist and death anyway, so you can filter them
-    $('#ad-note-a').textContent = ed ? 'The editor already marks every assist. This is for Clips only mode' : 'Every assist gets its own clip, even when it isn’t exciting';
-    $('#ad-note-d').textContent = ed ? 'The editor already marks every death. This is for Clips only mode' : 'Every death gets its own clip, to look back at what went wrong'; }
+  $('#row-reel').style.display = S.rec_auto ? '' : 'none'; // reels are made from the Smart clipper's clips
+  { const ed = S.rec_full && !S.rec_auto; // the editor marks every assist and death anyway, so you can filter them
+    $('#ad-note-a').textContent = ed ? 'The editor already marks every assist. This saves them as clips when Smart clipper is on' : 'Every assist gets its own clip, even when it isn’t exciting';
+    $('#ad-note-d').textContent = ed ? 'The editor already marks every death. This saves them as clips when Smart clipper is on' : 'Every death gets its own clip, to look back at what went wrong'; }
+  { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
+    sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
+      + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
+  for (const r of $$('input[data-rk]')) { if (document.activeElement !== r) r.value = S[r.dataset.rk]; $('#' + r.id + '-val').textContent = S[r.dataset.rk] + '%'; }
   if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
   { const hex = /^#[0-9a-f]{6}$/i.test(S.accent || ''), sw = $('#accent-custom');
@@ -117,14 +121,15 @@ function renderSettings() {
   }[S.storage_full] || '';
   $('#row-full').style.display = S.storage_limit_gb ? '' : 'none';
   drawKeymap();
-  $('#mode-foot').textContent = {
-    editor: 'Records every game in full and marks the key moments. Afterwards, open the editor, pick the moments you want and export one highlight video. If you pick nothing, you still have the full game.',
-    clips: 'Keeps the last couple of minutes in a small rolling buffer and saves each highlight as its own clip. Uses the least disk space.',
-    full: 'Records the whole match into one video. The shortcut still saves instant replays.',
-    both: 'Records the whole match and also saves highlight clips. Both come from one encoder, so it costs no extra CPU.',
-  }[S.mode];
+  $('#mode-foot').textContent = [
+    S.rec_full && 'Every game is recorded in full. Afterwards, open the editor, pick the moments you want and export one highlight video.',
+    S.rec_clips && `Press ${S.hotkey || 'the shortcut'} to save the last ${S.manual_seconds} seconds${S.rec_full ? ' as a clip (it’s also marked in the editor)' : ''}.`,
+    S.rec_auto && 'Highlights that clear “What to keep” are saved as clips by themselves.',
+    !S.rec_full && 'Without Full game, only a couple of minutes are kept in a small rolling buffer. Uses the least disk space.',
+  ].filter(Boolean).join(' ');
 }
 $$('input[type=checkbox][data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
+$$('input[data-rk]').forEach(r => { r.oninput = () => { $('#' + r.id + '-val').textContent = r.value + '%'; }; r.onchange = () => set(r.dataset.rk, +r.value); });
 $('#game-vol').oninput = e => { $('#game-vol-val').textContent = e.target.value + '%'; };
 $('#game-vol').onchange = e => set('game_volume', +e.target.value);
 $$('.seg[data-k]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (b) set(g.dataset.k, g.dataset.k === 'fps' ? +b.dataset.v : b.dataset.v); });

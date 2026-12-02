@@ -33,12 +33,12 @@ async function showEditorHome() {
   $('#ed-pick').innerHTML = (games.length ? `<h2 style="margin-top:0">Recent games</h2><div class="ed-games">${games.map(g => {
     const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Played';
     const n = (g.moments || []).length;
-    return `<button class="card ed-game" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded in Clips only mode, so there is no full game to edit"'}>
+    return `<button class="card ed-game" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
       <div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
       <div class="txt"><b>${esc(g.champion || 'Match')} · ${res}</b><small>${esc(when(g.started))}${g.game_seconds ? ' · ' + mmss(g.game_seconds) : ''}</small>
         <small>${g.video ? `${n} moment${n === 1 ? '' : 's'}${g.pending ? ' · not kept yet' : ''}` : 'No full recording'}</small></div>
       ${g.video ? '<span class="btn primary" style="pointer-events:none">Open</span>' : ''}</button>`;
-  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game in “Full game + editor” mode and it shows up here.</div></div>') + editCards + tip;
+  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game with Full game on (Settings › Modes) and it shows up here.</div></div>') + editCards + tip;
   $('#ed-pick').style.display = '';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });
@@ -52,7 +52,7 @@ function openEditor(key) {
   ED.moments.sort((a, b) => a.vs - b.vs);
   $('#ed-title').textContent = g.edit_of ? g.title || 'Clip' : `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
   $('#ed-export').textContent = (g.edit_of ? 'Export video' : 'Export highlight video') + (isVert() ? ' · 9:16' : '');
-  loadSkins(); loadRank(); edKeyTitles();
+  edDefaults(); loadSkins(); loadRank(); edKeyTitles();
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
