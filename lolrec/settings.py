@@ -39,6 +39,8 @@ DEFAULTS = {
     "clip_fights": True,        # teamfights, aces
     "clip_objectives": True,    # dragon/baron/herald, steals, towers, victory
     "clip_escapes": True,       # survived a burst at low HP
+    "clip_assists": False,      # always clip assists
+    "clip_deaths": False,       # always clip deaths
     "highlight_reel": True,     # stitch the game's best clips into one video
     "pre_seconds": 15,
     "post_seconds": 5,

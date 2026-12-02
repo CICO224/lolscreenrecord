@@ -74,6 +74,9 @@ $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b
 function renderSettings() {
   applyLook(S.appearance, S.accent);
   $('#row-reel').style.display = S.mode === 'clips' ? '' : 'none'; // the editor makes reels by hand
+  { const ed = S.mode !== 'clips'; // the editor marks every assist and death anyway, so you can filter them
+    $('#ad-note-a').textContent = ed ? 'The editor already marks every assist. This is for Clips only mode' : 'Every assist gets its own clip, even when it isn’t exciting';
+    $('#ad-note-d').textContent = ed ? 'The editor already marks every death. This is for Clips only mode' : 'Every death gets its own clip, to look back at what went wrong'; }
   if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
   { const hex = /^#[0-9a-f]{6}$/i.test(S.accent || ''), sw = $('#accent-custom');
