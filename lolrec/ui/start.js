@@ -1,6 +1,6 @@
 /* CLIPCO — start-up. Loaded last, so every page's code exists before anything runs. */
 
-setInterval(tick, 1000);
+(function loop() { tick().finally(() => setTimeout(loop, tickDelay())); })();
 { const q = new URLSearchParams(location.search);
   if (q.get('theme') || q.get('accent')) { previewLook = { theme: q.get('theme'), accent: q.get('accent') }; applyLook(); }
   if (q.get('chrome')) { document.documentElement.classList.add('native'); applyControls(q.get('chrome')); } } // screenshots
@@ -12,6 +12,7 @@ setTimeout(() => {  // deep links: #library, #matches, #editor, #settings, #edit
   }
 }, 0);
 document.addEventListener('visibilitychange', tick);
+window.addEventListener('focus', tick);  // back to the window: catch up straight away
 tick();
 window.addEventListener('pywebviewready', setupNativeWindow);
 setupNativeWindow();

@@ -80,6 +80,8 @@ DEFAULTS = {
     "editor_rank": True,        # show your rank on the title card by default
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
+    "close_in_game": False,     # close the app window when a game starts (frees its memory; recording goes on)
+    "window_gpu": True,         # graphics acceleration in the app window (off: ~170 MB less, editor video on the CPU)
     "appearance": "auto",       # auto | light | dark
     "density": "comfortable",   # comfortable | compact (tighter spacing, more on screen)
     "region": "auto",           # op.gg region for profile links (auto = from the League client)

@@ -272,39 +272,33 @@
       <div class="item"><div class="label">Record games automatically<small>Starts when a match loads, stops when it ends</small></div><label class="switch"><input type="checkbox" data-k="enabled"><i></i></label></div>
       <div class="item"><div class="label">After each game<small>Ask lets you decide whether a game's recording is worth keeping</small></div>
         <div class="seg" data-k="keep_games"><button data-v="auto">Keep automatically</button><button data-v="ask">Ask me</button></div></div>
+    </div>
+
+    <h2>Modes</h2>
+    <div class="modes">
+      <div class="list mode-card" id="full-card">
       <div class="item"><div class="label">Full game<small>Records the whole match, with markers for the key moments and for every clip you save, ready for the editor</small></div><label class="switch"><input type="checkbox" data-k="rec_full"><i></i></label></div>
+      </div>
+      <div class="list mode-card" id="clips-card">
       <div class="item"><div class="label">Clips<small>Saves your highlights as clips, plus a clip whenever you press the shortcut or say “clip that”</small></div><label class="switch"><input type="checkbox" data-k="rec_clips"><i></i></label></div>
+      <div class="mode-sub" id="clips-sub"><div class="mode-sub-in">
+        <div class="item"><div class="label">What to keep</div>
+          <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
+        <div class="item stack"><div class="label">Plays saved as clips<small>Tap to turn on or off. Clips you save with the shortcut or your voice are always saved</small></div><div class="pills"><button class="pill" data-pk="clip_kills">Kills</button><button class="pill" data-pk="clip_fights">Teamfights</button><button class="pill" data-pk="clip_objectives">Objectives</button><button class="pill" data-pk="clip_escapes">Escapes</button><button class="pill" data-pk="clip_assists">Assists</button><button class="pill" data-pk="clip_deaths">Deaths</button></div></div>
+        <p class="sub-foot" id="sens-foot"></p>
+      </div></div>
+      </div>
+      <div class="list mode-card" id="smart-card">
       <div class="item"><div class="label">Smart clipper<small>After each game, makes a highlight video for you: your best plays and the clips you saved, with the title card and your music</small></div><label class="switch"><input type="checkbox" data-k="rec_auto"><i></i></label></div>
+      <div class="mode-sub" id="smart-sub"><div class="mode-sub-in">
+        <div class="item"><div class="label">What to keep</div>
+          <div class="seg" data-k="smart_sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
+        <div class="item stack"><div class="label">Plays in the highlight video<small>Can differ from Clips. Clips you save yourself are always in it</small></div><div class="pills"><button class="pill" data-pk="smart_kills">Kills</button><button class="pill" data-pk="smart_fights">Teamfights</button><button class="pill" data-pk="smart_objectives">Objectives</button><button class="pill" data-pk="smart_escapes">Escapes</button><button class="pill" data-pk="smart_assists">Assists</button><button class="pill" data-pk="smart_deaths">Deaths</button></div></div>
+        <p class="sub-foot" id="smart-foot"></p>
+      </div></div>
+      </div>
     </div>
     <p class="foot" id="mode-foot"></p>
-
-    <h2 id="clips-h">Clips</h2>
-    <div class="list" id="clips-list">
-      <div class="item"><div class="label">What to keep</div>
-        <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
-      <div class="item sub-h"><div class="label">Plays saved as clips<small>e.g. only kills. Clips you save with the shortcut or your voice are always saved</small></div></div>
-      <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
-      <div class="item"><div class="label">Teamfights<small>Fights you took part in, start to finish, including aces</small></div><label class="switch"><input type="checkbox" data-k="clip_fights"><i></i></label></div>
-      <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="clip_objectives"><i></i></label></div>
-      <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="clip_escapes"><i></i></label></div>
-      <div class="item"><div class="label">My assists<small>Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
-      <div class="item"><div class="label">My deaths<small>Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
-    </div>
-    <p class="foot" id="sens-foot"></p>
-
-    <h2 id="smart-h">Smart clipper</h2>
-    <div class="list" id="smart-list">
-      <div class="item"><div class="label">What to keep</div>
-        <div class="seg" data-k="smart_sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
-      <div class="item sub-h"><div class="label">Plays in the highlight video<small>Can differ from Clips. Clips you save yourself are always in it</small></div></div>
-      <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="smart_kills"><i></i></label></div>
-      <div class="item"><div class="label">Teamfights<small>Fights you took part in, start to finish, including aces</small></div><label class="switch"><input type="checkbox" data-k="smart_fights"><i></i></label></div>
-      <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="smart_objectives"><i></i></label></div>
-      <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="smart_escapes"><i></i></label></div>
-      <div class="item"><div class="label">My assists<small>Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="smart_assists"><i></i></label></div>
-      <div class="item"><div class="label">My deaths<small>Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="smart_deaths"><i></i></label></div>
-    </div>
-    <p class="foot" id="smart-foot"></p>
 
     <h2>Highlight length</h2>
     <div class="list">
@@ -385,6 +379,8 @@
     <h2>General</h2>
     <div class="list">
       <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
+      <div class="item"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click CLIPCO</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
+      <div class="item"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
       <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
       <div class="item"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
         <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>

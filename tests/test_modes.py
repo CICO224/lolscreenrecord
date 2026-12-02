@@ -124,5 +124,22 @@ class Windows(unittest.TestCase):
         self.assertIsNone(self.engine()._smart_settings({})["music"])
 
 
+class CloseInGame(unittest.TestCase):
+    def test_closes_the_window_when_asked(self):
+        from unittest import mock
+        import lolrec.app as app
+        sent = []
+        with mock.patch.object(app, "existing_window", return_value=1234),                 mock.patch("ctypes.windll.user32.PostMessageW", side_effect=lambda *a: sent.append(a)):
+            Engine._close_window()
+        self.assertEqual(sent, [(1234, 0x0010, 0, 0)])  # WM_CLOSE to CLIPCO's window
+        with mock.patch.object(app, "existing_window", return_value=None),                 mock.patch("ctypes.windll.user32.PostMessageW", side_effect=lambda *a: sent.append(a)):
+            Engine._close_window()
+        self.assertEqual(len(sent), 1)  # no window open: nothing to do
+
+    def test_defaults(self):
+        s = settings()
+        self.assertEqual((s["close_in_game"], s["window_gpu"]), (False, True))
+
+
 if __name__ == "__main__":
     unittest.main()

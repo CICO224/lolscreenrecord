@@ -126,7 +126,10 @@ def main(argv: list[str] | None = None) -> None:
     if args.window is not None:  # the UI process: just the window, talking to the main process
         from . import window
         try:
-            look = Settings()["appearance"]
+            st = Settings()
+            look = st["appearance"]
+            if not st["window_gpu"]:  # Settings › General › Graphics acceleration off: draw on the CPU
+                os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--disable-gpu --disable-gpu-compositing"
         except Exception:  # noqa: BLE001
             look = "auto"
         window.run(URL + (f"#{args.window}" if args.window else ""), DATA_DIR / "webview", look,

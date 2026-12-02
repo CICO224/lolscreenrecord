@@ -66,9 +66,17 @@ let lastNotice = null, libVersion = -1, feedKey = '', firstState = true, lastNav
 async function tick() {
   if (document.hidden) return;
   let s; try { s = await api.get('/api/state'); } catch { return; }
+  inGameNow = !!s.in_game;
   render(s);
   voiceUI(s.voice);
 }
+// How often the window asks for the app's state: every second on the Now page or during a game while
+// you're looking at the window; otherwise every 3 s (notices and page changes still arrive quickly).
+let inGameNow = false;
+const tickDelay = () => (document.hasFocus() && ($('#home').classList.contains('on') || inGameNow) ? 1000 : 3000);
+// write a value only when it changed, so an idle window doesn't relayout every second
+const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+const setHTML = (el, v) => { if (el._h !== v) { el._h = v; el.innerHTML = v; } };
 function render(s) {
   const orb = $('#orb'); orb.className = 'orb' + (s.recording ? ' rec' : s.in_game ? ' live' : '');
   let title, sub;
@@ -82,7 +90,7 @@ function render(s) {
     sub = parts.join(' · ') || 'In game';
   } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
   else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
-  $('#hero-title').textContent = title; $('#hero-sub').textContent = sub;
+  setText($('#hero-title'), title); setText($('#hero-sub'), sub);
   $('#save-btn').disabled = !s.recording;
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
@@ -106,14 +114,14 @@ function render(s) {
   const banner = s.error || (up && s.busy === up.label ? null : s.busy); // the update banner shows its own progress
   $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';
 
-  $('#t-cpu').innerHTML = `${s.cpu.toFixed(1)}<em>%</em>`;
-  $('#t-mem').innerHTML = `${s.memory}<em>MB</em>`;
-  $('#t-buf').innerHTML = s.recording ? (s.mode === 'clips' ? mmss(s.buffered) : mmss(s.buffered) + '<em>recorded</em>') : '—';
-  $('#t-enc').textContent = s.encoder || '—';
-  $('#sb-status').textContent = s.recording ? '● Recording' : s.in_game ? 'In game' : 'Idle';
+  setHTML($('#t-cpu'), `${s.cpu.toFixed(1)}<em>%</em>`);
+  setHTML($('#t-mem'), `${s.memory}<em>MB</em>`);
+  setHTML($('#t-buf'), s.recording ? (s.mode === 'clips' ? mmss(s.buffered) : mmss(s.buffered) + '<em>recorded</em>') : '—');
+  setText($('#t-enc'), s.encoder || '—');
+  setText($('#sb-status'), s.recording ? '● Recording' : s.in_game ? 'In game' : 'Idle');
   $('#sb-status').style.color = s.recording ? 'var(--red)' : '';
-  $('#sb-cpu').textContent = s.cpu.toFixed(1) + '%';
-  $('#sb-mem').textContent = s.memory + ' MB';
+  setText($('#sb-cpu'), s.cpu.toFixed(1) + '%');
+  setText($('#sb-mem'), s.memory + ' MB');
 
   const key = JSON.stringify(s.feed.map(f => f.at));
   if (key !== feedKey) {

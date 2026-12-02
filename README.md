@@ -132,6 +132,8 @@ CLIPCO lives in the tray, starts with Windows if you want it to, and updates its
 ### 🪶 Light on your PC
 - Records with your **graphics card** (AMD, NVIDIA or Intel), using about 1% CPU while in game.
 - About **25 MB of memory** in the tray; nothing is recorded outside matches.
+- Optional: **close the window when a game starts** (recording carries on in the tray), or turn off the
+  window's graphics acceleration to save about 170 MB while it's open.
 - Captures **only the League window** and **only League's sound**, so Discord, music and other
   apps stay out of your clips.
 

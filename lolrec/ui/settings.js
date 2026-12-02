@@ -76,8 +76,10 @@ function renderSettings() {
   document.documentElement.classList.toggle('compact', S.density === 'compact');
   // the Smart clipper's own settings: dimmed (still editable) while it's off
   // a mode's own settings only show while it's on
-  for (const id of ['#clips-h', '#clips-list', '#sens-foot']) $(id).hidden = !S.rec_clips;
-  for (const id of ['#smart-h', '#smart-list', '#smart-foot']) $(id).hidden = !S.rec_auto;
+  // a mode's own settings open inside its card while it's on
+  $('#clips-card').classList.toggle('open', !!S.rec_clips);
+  $('#smart-card').classList.toggle('open', !!S.rec_auto);
+  $$('.pill[data-pk]').forEach(b => { b.classList.toggle('on', !!S[b.dataset.pk]); b.setAttribute('aria-pressed', !!S[b.dataset.pk]); });
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
     sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
@@ -135,6 +137,7 @@ function renderSettings() {
   ].filter(Boolean).join(' ');
 }
 $$('input[type=checkbox][data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
+$$('.pill[data-pk]').forEach(b => b.onclick = () => { b.classList.toggle('on'); set(b.dataset.pk, !S[b.dataset.pk]); });
 $$('input[data-rk]').forEach(r => { r.oninput = () => { $('#' + r.id + '-val').textContent = r.value + '%'; }; r.onchange = () => set(r.dataset.rk, +r.value); });
 $('#game-vol').oninput = e => { $('#game-vol-val').textContent = e.target.value + '%'; };
 $('#game-vol').onchange = e => set('game_volume', +e.target.value);

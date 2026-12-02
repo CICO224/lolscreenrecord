@@ -201,6 +201,19 @@ class Engine:
         self._restarts = 0
         self._voice_start()
 
+    @staticmethod
+    def _close_window() -> None:
+        """Settings › General › Close the window when a game starts: the window is its own process, so
+        closing it frees all its memory while recording carries on in the tray."""
+        try:
+            from .app import existing_window
+            hwnd = existing_window()
+            if hwnd:
+                ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+                log.info("closed the app window for the game")
+        except Exception:  # noqa: BLE001
+            log.exception("closing the window failed")
+
     # -- voice clipping ("ClipCo, clip that") ----------------------------------------
     def voice_mic(self) -> str | None:
         s = self.settings
@@ -384,6 +397,8 @@ class Engine:
                 self.feed.clear()
                 self._storage_warned = False
                 self._feed("Game started", "info")
+                if self.settings["close_in_game"]:
+                    threading.Thread(target=self._close_window, daemon=True).start()
                 threading.Thread(target=self._label_game, args=(self.game_key,), daemon=True,
                                  name="queue").start()
                 self._start_capture()

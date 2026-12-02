@@ -78,3 +78,21 @@ small.warn { color: var(--orange, #ff9f0a); }
 .item.sub-h { padding-top: 12px; padding-bottom: 6px; }
 .item.sub-h .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); }
 .item.sub-h .label small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Modes: one card per mode; turning Clips or Smart clipper on opens its own settings inside the card */
+.modes { display: grid; gap: 10px; }
+.mode-card { overflow: hidden; }
+.mode-sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s cubic-bezier(.3,.7,.4,1); }
+.mode-card.open .mode-sub { grid-template-rows: 1fr; }
+.mode-sub-in { overflow: hidden; min-height: 0; margin: 0 10px; border-radius: 9px; background: var(--fill); opacity: 0; transition: opacity .2s; }
+.mode-card.open .mode-sub-in { opacity: 1; margin-bottom: 10px; }
+.mode-sub .item { background: none; }
+.mode-sub .item + .item::before { left: 14px; }
+.item.stack { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { border: 0; border-radius: 980px; padding: 5px 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  background: var(--control); color: var(--text-2); box-shadow: var(--control-shadow); transition: background .15s, color .15s; }
+.pill:hover { color: var(--text); }
+.pill.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.pill.on::before { content: "✓ "; }
+.sub-foot { margin: 0; padding: 0 14px 10px; font-size: 11.5px; color: var(--text-3); }
