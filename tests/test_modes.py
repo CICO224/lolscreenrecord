@@ -143,3 +143,22 @@ class CloseInGame(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Usage(unittest.TestCase):
+    def test_tree_counts_this_process_and_children(self):
+        import os
+        import subprocess
+        import sys
+        import time
+        from lolrec.ffmpeg import TreeStats
+        child = subprocess.Popen([sys.executable, "-c", "import time; x = bytearray(30 * 1024 * 1024); time.sleep(5)"])
+        try:
+            time.sleep(1.5)
+            t = TreeStats()
+            alone = t._private_ws(t._handle(os.getpid()))
+            r = t.sample({"app": os.getpid(), "window": None})
+            self.assertGreater(r["memory"], alone + 20)  # the child's 30 MB is counted too
+            self.assertEqual(set(r["parts"]), {"app", "recorder", "window"})
+        finally:
+            child.kill()

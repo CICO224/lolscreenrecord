@@ -70,10 +70,10 @@ async function tick() {
   render(s);
   voiceUI(s.voice);
 }
-// How often the window asks for the app's state: every second on the Now page or during a game while
-// you're looking at the window; otherwise every 3 s (notices and page changes still arrive quickly).
+// How often the window asks for the app's state: every second while you're looking at the window,
+// every 3 s when it's in the background (notices and page changes still arrive quickly).
 let inGameNow = false;
-const tickDelay = () => (document.hasFocus() && ($('#home').classList.contains('on') || inGameNow) ? 1000 : 3000);
+const tickDelay = () => (document.hasFocus() ? 1000 : 3000);  // live while you're looking at the window
 // write a value only when it changed, so an idle window doesn't relayout every second
 const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 const setHTML = (el, v) => { if (el._h !== v) { el._h = v; el.innerHTML = v; } };
@@ -121,7 +121,12 @@ function render(s) {
   setText($('#sb-status'), s.recording ? '● Recording' : s.in_game ? 'In game' : 'Idle');
   $('#sb-status').style.color = s.recording ? 'var(--red)' : '';
   setText($('#sb-cpu'), s.cpu.toFixed(1) + '%');
-  setText($('#sb-mem'), s.memory + ' MB');
+  const fmtMB = v => v >= 1024 ? (v / 1024).toFixed(2) + ' GB' : Math.round(v) + ' MB';
+  setText($('#sb-mem'), fmtMB(s.memory));
+  if (s.memory_parts) {  // hover: where it goes
+    const p = s.memory_parts;
+    $('#sb-mem').parentElement.title = `Background ${fmtMB(p.app)} · Recorder ${fmtMB(p.recorder)} · This window ${fmtMB(p.window)}`;
+  }
 
   const key = JSON.stringify(s.feed.map(f => f.at));
   if (key !== feedKey) {

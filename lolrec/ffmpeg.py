@@ -210,6 +210,103 @@ class ProcessStats:
         self._last.pop(handle, None)
 
 
+class _Mem2(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX2: has the private working set (Task Manager's "Memory")
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                ("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("c", ctypes.c_size_t),
+                ("d", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t), ("PrivateUsage", ctypes.c_size_t),
+                ("PrivateWorkingSetSize", ctypes.c_size_t), ("SharedCommitUsage", ctypes.c_ulonglong)]
+
+
+class _Entry(ctypes.Structure):  # PROCESSENTRY32W
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+
+
+class TreeStats:
+    """CPU and memory of everything CLIPCO runs: this process, its children (ffmpeg, the app window
+    and the window's WebView2 processes) and any other roots given (a window opened by another
+    CLIPCO.exe). Memory is the private working set, the number Task Manager shows."""
+
+    def __init__(self):
+        self._handles: dict[int, int] = {}
+        self._cpu = ProcessStats()
+
+    @staticmethod
+    def processes() -> dict[int, tuple[int, str]]:
+        """pid -> (parent pid, exe name)"""
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        snap = k32.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+        out = {}
+        if not snap or snap == wintypes.HANDLE(-1).value:
+            return out
+        try:
+            e = _Entry(); e.dwSize = ctypes.sizeof(e)
+            ok = k32.Process32FirstW(snap, ctypes.byref(e))
+            while ok:
+                out[e.th32ProcessID] = (e.th32ParentProcessID, e.szExeFile)
+                ok = k32.Process32NextW(snap, ctypes.byref(e))
+        finally:
+            k32.CloseHandle(snap)
+        return out
+
+    def _handle(self, pid: int) -> int | None:
+        h = self._handles.get(pid)
+        if h is None:
+            h = ctypes.windll.kernel32.OpenProcess(0x1000 | 0x0010, False, pid)  # QUERY_LIMITED_INFORMATION | VM_READ
+            if not h:
+                return None
+            self._handles[pid] = h
+        return h
+
+    @staticmethod
+    def _private_ws(h: int) -> float:
+        m = _Mem2(); m.cb = ctypes.sizeof(m)
+        if ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(h), ctypes.byref(m), m.cb):
+            return (m.PrivateWorkingSetSize or m.PrivateUsage) / 1048576
+        m1 = ProcessStats._Mem(); m1.cb = ctypes.sizeof(m1)  # older Windows: private bytes
+        ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(h), ctypes.byref(m1), m1.cb)
+        return m1.PrivateUsage / 1048576
+
+    def sample(self, roots: dict[str, int]) -> dict:
+        """roots: {"app": pid, "window": pid}. Returns cpu %, memory MB in total and per part
+        (app = this process, recorder = ffmpeg, window = the window and WebView2)."""
+        procs = self.processes()
+        kids: dict[int, list[int]] = {}
+        for pid, (ppid, _) in procs.items():
+            kids.setdefault(ppid, []).append(pid)
+        part_of: dict[int, str] = {}
+        for part, root in roots.items():
+            if not root or root not in procs:
+                continue
+            stack = [root]
+            while stack:
+                pid = stack.pop()
+                if pid in part_of:
+                    continue
+                name = procs[pid][1].lower()
+                part_of[pid] = "recorder" if name.startswith("ffmpeg") else ("window" if pid != roots.get("app") and (part == "window" or "webview" in name or name.startswith("clipco")) else part)
+                stack.extend(kids.get(pid, []))
+        mem = {"app": 0.0, "recorder": 0.0, "window": 0.0}
+        cpu = 0.0
+        for pid, part in part_of.items():
+            h = self._handle(pid)
+            if not h:
+                continue
+            c, _ = self._cpu.sample(h)
+            cpu += c
+            mem[part] = mem.get(part, 0.0) + self._private_ws(h)
+        for pid in [p for p in self._handles if p not in part_of]:  # gone: let the handle go
+            h = self._handles.pop(pid)
+            self._cpu.forget(h)
+            ctypes.windll.kernel32.CloseHandle(h)
+        return {"cpu": cpu, "memory": sum(mem.values()), "parts": {k: round(v) for k, v in mem.items()}}
+
+
 class _BasicLimits(ctypes.Structure):
     _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
                 ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
-from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
+from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, TreeStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
 from . import __version__, edit, lcu, share, updater, voice
 from .ddragon import DataDragon
@@ -58,6 +58,7 @@ class Engine:
         self.update_progress: dict | None = None  # {"label", "done", "total", "stage"} while installing
         self.hotkey = Hotkey(self.save_manual)
         self.stats = ProcessStats()
+        self.tree = TreeStats()  # everything CLIPCO runs, for the sidebar's CPU and memory
         self._self_handle = ctypes.windll.kernel32.GetCurrentProcess()
 
         self.ffmpeg: str | None = None
@@ -1505,10 +1506,8 @@ class Engine:
 
     def state(self) -> dict:
         s = self.session
-        cpu, mem = self.stats.sample(self._self_handle)
-        if s and s.process and s.process.handle:
-            c2, m2 = self.stats.sample(s.process.handle)
-            cpu, mem = cpu + c2, mem + m2
+        use = self._usage()
+        cpu, mem = use["cpu"], use["memory"]
         return {
             "ready": self.ready,
             "enabled": self.settings["enabled"],
@@ -1524,6 +1523,7 @@ class Engine:
             "encoder": ENCODER_NAMES.get(self._encoder(), self._encoder()) if self.ready else None,
             "cpu": round(cpu, 1),
             "memory": round(mem),
+            "memory_parts": use["parts"],  # app (background), recorder (ffmpeg), window (window + WebView2)
             "feed": list(self.feed)[:25],
             "error": self.error,
             "notice": self.notice,
@@ -1541,6 +1541,27 @@ class Engine:
             "update_progress": self.update_progress,
             "version": __version__,
         }
+
+    def _usage(self) -> dict:
+        """CPU and memory of all of CLIPCO: this process, ffmpeg, and the app window with its WebView2
+        processes (also a window opened by another CLIPCO.exe, found by its window handle)."""
+        import os
+        win = None
+        try:
+            from .app import existing_window
+            hwnd = existing_window()
+            if hwnd:
+                pid = ctypes.c_ulong()
+                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                win = pid.value or None
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            return self.tree.sample({"app": os.getpid(), "window": win})
+        except Exception:  # noqa: BLE001 -- never break the status over a statistic
+            log.exception("usage")
+            cpu, mem = self.stats.sample(self._self_handle)
+            return {"cpu": cpu, "memory": mem, "parts": {"app": round(mem), "recorder": 0, "window": 0}}
 
     def state_light(self) -> dict:
         """Cheap status for the tray (no CPU sampling)."""
