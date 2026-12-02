@@ -495,6 +495,59 @@ select.pop.mini { padding: 2px 24px 2px 8px; font-size: 12px; background-positio
 .skin-img { width: 64px; height: 36px; border-radius: 6px; background: var(--fill) center/cover no-repeat; box-shadow: inset 0 0 0 .5px var(--hairline); flex: none; }
 .skin-pick select { max-width: 210px; }
 .mix { display: inline-flex; align-items: center; gap: 12px; }
+.mix output { min-width: 26px; font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 11px; }
+/* second window: the highlight video as it will export, with the music under it */
+.ed-pv { padding: 0; overflow: hidden; }
+.pv-head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; flex-wrap: wrap; }
+.pv-tog { border: 0; background: none; color: var(--text); display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 2px; border-radius: 6px; font: inherit; }
+.pv-tog:hover { background: var(--fill); }
+.pv-tog svg { width: 15px; height: 15px; transition: transform .18s; }
+.pv-tog b { font-weight: 600; font-size: 13px; }
+.ed-pv.collapsed .pv-tog svg { transform: rotate(-90deg); }
+.ed-pv.collapsed .pv-body { display: none; }
+.pv-len { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pv-body { display: grid; grid-template-columns: minmax(220px, 38%) 1fr; gap: 14px; padding: 0 14px 14px; border-top: .5px solid var(--hairline); padding-top: 12px; }
+@media (max-width: 860px) { .pv-body { grid-template-columns: 1fr; } }
+.pv-screen { position: relative; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; align-self: start; }
+.pv-screen video { width: 100%; height: 100%; display: block; object-fit: contain; }
+.pv-card { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: flex-end; padding: 0 0 18% 7%; color: #fff;
+  background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.9)) , var(--art, #0c0a15) center/cover no-repeat; }
+.pv-card.show { display: flex; animation: pvcard 3s ease-out both; }
+@keyframes pvcard { 0% { opacity: 0; background-size: auto, 100%; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.pv-card small { font-size: clamp(8px, 1.6vw, 13px); font-weight: 700; letter-spacing: .04em; color: #c7c7cc; }
+.pv-card small.win { color: #5bd67a; } .pv-card small.lose { color: #ff6b6b; }
+.pv-card b { font-size: clamp(18px, 4.6vw, 44px); line-height: 1.05; font-weight: 800; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.pv-card i { width: 16%; height: 3px; background: #ec4899; margin: 6px 0; }
+.pv-card span { font-size: clamp(8px, 1.4vw, 12px); color: #e5e5ea; }
+.pv-empty { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; color: #aeaeb2; font-size: 12px; }
+.pv-screen.empty .pv-empty { display: grid; } .pv-screen.empty video { visibility: hidden; }
+.pv-big { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; border: 0;
+  background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; backdrop-filter: blur(6px); transition: opacity .15s; }
+.pv-big svg { width: 22px; height: 22px; fill: currentColor; stroke: none; margin-left: 3px; }
+.pv-screen.playing .pv-big, .pv-screen.empty .pv-big { opacity: 0; pointer-events: none; }
+.pv-side { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.pv-ctl { display: flex; align-items: center; gap: 8px; }
+.pv-ctl .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); }
+.pv-ctl .icon-btn svg { width: 15px; height: 15px; }
+.pv-tl { position: relative; display: grid; gap: 6px; padding-top: 2px; cursor: ew-resize; user-select: none; }
+.pv-lane { position: relative; height: 34px; border-radius: 7px; background: var(--fill); overflow: hidden; }
+.pv-seg { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; background: var(--c); color: #fff; display: grid; place-items: center; overflow: hidden; }
+.pv-seg + .pv-seg { margin-left: 1px; }
+.pv-seg svg.ki { width: 14px; height: 14px; }
+.pv-seg.card { background: linear-gradient(135deg, #3a2a52, #ec4899); font-size: 10px; font-weight: 600; }
+.pv-mus { height: 46px; }
+.pv-song { position: absolute; top: 3px; bottom: 3px; border-radius: 5px; cursor: grab; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 22%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
+.pv-song:active { cursor: grabbing; }
+.pv-song canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pv-name { position: absolute; left: 10px; top: 2px; font-size: 10.5px; font-weight: 600; color: var(--accent); pointer-events: none; text-shadow: 0 0 3px var(--card); white-space: nowrap; }
+.pv-song .eh { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.pv-nomus { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--text-3); }
+.pv-mus.has .pv-nomus { display: none; } .pv-mus:not(.has) .pv-song { display: none; }
+.pv-tl .phead { top: 0; }
+.pv-fields { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pv-fields.off { display: none; }
+.pv-fields .tin { width: 64px; }
 input.range.sm { width: 90px; }
 input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--accent) var(--p, 100%), var(--fill-2) var(--p, 100%)); }
 .ed-foot .sum { flex: 1; color: var(--text-2); font-size: 12px; }
@@ -904,6 +957,47 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
       </div>
       <div class="card ed-insp" id="ed-insp"></div>
       </div>
+      <div class="card ed-pv" id="ed-pv">
+        <div class="pv-head">
+          <button class="pv-tog" id="pv-tog" title="Show or hide the preview"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><b>Preview</b></button>
+          <label class="fld"><span>♫ Music</span><select class="pop" id="ed-music"></select></label>
+          <span class="mix" id="ed-mix" style="display:none">
+            <label class="fld" title="How loud the music is — you hear it change as you drag"><span>Music</span><input type="range" class="range sm" id="ed-mvol" min="0" max="100" step="1"><output id="ed-mvol-o"></output></label>
+            <label class="fld" title="How loud the game is under the music — you hear it change as you drag"><span>Game</span><input type="range" class="range sm" id="ed-gvol" min="0" max="100" step="1"><output id="ed-gvol-o"></output></label>
+            <button class="icon-btn" id="ed-mdel" title="Remove this song from CLIPCO" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
+          </span>
+          <span class="spacer"></span>
+          <span class="pv-len" id="pv-len"></span>
+        </div>
+        <div class="pv-body" id="pv-body">
+          <div class="pv-screen" id="pv-screen">
+            <video id="pv-video" preload="auto"></video>
+            <div class="pv-card" id="pv-card"><small></small><b></b><i></i><span></span></div>
+            <div class="pv-empty" id="pv-empty">Add moments to your video to preview it here</div>
+            <button class="pv-big" id="pv-big" title="Play the preview"><svg class="i"><use href="#i-play"/></svg></button>
+          </div>
+          <div class="pv-side">
+            <div class="pv-ctl">
+              <button class="icon-btn" id="pv-play" title="Play / pause the preview"><svg class="i"><use href="#i-play"/></svg></button>
+              <button class="icon-btn" id="pv-restart" title="Back to the start"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+              <span class="time" id="pv-time">0:00 / 0:00</span>
+              <span class="spacer"></span>
+              <button class="btn" id="pv-here" title="The music comes in at the preview's playhead">♫ Music starts here</button>
+            </div>
+            <div class="pv-tl" id="pv-tl">
+              <div class="pv-lane pv-vid" id="pv-vid"></div>
+              <div class="pv-lane pv-mus" id="pv-mus"><div class="pv-song" id="pv-song"><canvas id="pv-wave"></canvas><span class="pv-name" id="pv-name"></span><span class="eh l" data-pvedge="1" title="Drag to skip into the song"></span></div>
+                <div class="pv-nomus" id="pv-nomus">Pick a song above to put music under your video</div></div>
+              <div class="phead" id="pv-phead"></div>
+            </div>
+            <div class="pv-fields" id="pv-fields">
+              <span class="tc"><small>MUSIC IN AT</small><input class="tin" id="pv-at" title="When in your video the music comes in (e.g. 0:05)"></span>
+              <span class="tc"><small>SONG FROM</small><input class="tin" id="pv-from" title="Where in the song it starts playing (e.g. 1:02.5)"></span>
+              <span class="ed-hint">Drag the song to move it. Drag its left edge or scroll over it to line up a beat with a play.</span>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="card ed-foot">
         <div class="sum" id="ed-sum"></div>
         <button class="btn" id="ed-add" title="Mark where your moment starts, then press again where it ends (M)">● Start moment</button>
@@ -913,13 +1007,6 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         <button class="btn primary" id="ed-export">Export highlight video</button>
         <div class="ed-out">
           <label class="fld"><span>Name</span><input id="ed-out-name" maxlength="100" spellcheck="false" placeholder="Highlights"></label>
-          <label class="fld"><span>♫ Music</span><select class="pop" id="ed-music"></select></label>
-          <span class="mix" id="ed-mix" style="display:none">
-            <label class="fld" title="How loud the music is"><span>Music</span><input type="range" class="range sm" id="ed-mvol" min="0" max="100" step="5"></label>
-            <label class="fld" title="How loud the game is under the music"><span>Game</span><input type="range" class="range sm" id="ed-gvol" min="0" max="100" step="5"></label>
-            <button class="btn prev" id="ed-mprev" title="Listen to the song">▶ Preview</button>
-            <button class="icon-btn" id="ed-mdel" title="Remove this song from CLIPCO" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
-          </span>
         </div>
       </div>
     </div>
@@ -1827,6 +1914,7 @@ const edV = () => $('#ed-video');
 const edDur = () => { const d = edV().duration; return isFinite(d) && d > 0 ? d : Math.max(60, ...(ED ? ED.moments.map(m => m.ve) : [60])); };
 
 async function showEditorHome() {
+  pvPause(); PV.t = 0; PV.segs = []; pvV().removeAttribute('src'); pvV().load();
   ED = null; edV().pause(); edV().removeAttribute('src'); edV().removeAttribute('poster');
   $('#ed-add').classList.remove('recording'); $('#ed-add').textContent = '● Start moment';
   edV().playbackRate = 1; $('#ed-speed').value = '1';
@@ -1870,6 +1958,7 @@ function openEditor(key) {
   const first = ED.moments[0];
   edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays
   edV().src = '/media/' + encodeURIComponent(g.video);
+  pvPause(); PV.t = 0; PV.segs = []; pvV().src = edV().src;
   if (!$('#editor').classList.contains('on')) go('editor', true);
   drawEditor();
 }
@@ -1997,6 +2086,7 @@ function drawSummary() {
     : 'Pick moments to build a highlight video. Pick nothing and you keep the full game.';
   $('#ed-export').disabled = !picked.length;
   $('#ed-out-name').placeholder = outName();
+  drawPreview();
 }
 function edTick() {
   if (!ED) return;
@@ -2193,12 +2283,12 @@ function edFull(on = !edIsFull()) {
 $('#ed-full').onclick = () => edFull();
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && edIsFull() && !window.pywebview) edFull(false); });
 /* music under the highlight video */
-let MUSIC = [], musicPrev = null;
+let MUSIC = [];
 const MSET = (() => { try { return JSON.parse(localStorage.getItem('clipco.music') || '{}'); } catch (_) { return {}; } })();
 const saveMSet = () => { try { localStorage.setItem('clipco.music', JSON.stringify(MSET)); } catch (_) { } };
 async function loadMusic(select) {
   MUSIC = await api.get('/api/music');
-  const cur = select || MSET.id || '';
+  const cur = select ?? MSET.id ?? '';
   $('#ed-music').innerHTML = '<option value="">No music</option>'
     + (MUSIC.some(m => m.builtin) ? `<optgroup label="CLIPCO tracks">${MUSIC.filter(m => m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
     + (MUSIC.some(m => !m.builtin) ? `<optgroup label="Your music">${MUSIC.filter(m => !m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
@@ -2211,33 +2301,253 @@ function syncMusic() {
   $('#ed-mix').style.display = id ? 'inline-flex' : 'none';
   $('#ed-mdel').style.display = m && !m.builtin ? '' : 'none';
   $('#ed-mvol').value = MSET.volume ?? 60; $('#ed-gvol').value = MSET.game ?? 70;
+  mixUI();
   MSET.id = id; saveMSet();
+  pvSong(id);
 }
-function stopPreview() { if (musicPrev) { musicPrev.pause(); musicPrev = null; } $('#ed-mprev').textContent = '▶ Preview'; $('#ed-mprev').classList.remove('on'); }
+function mixUI() {
+  for (const k of ['mvol', 'gvol']) {
+    const r = $('#ed-' + k); $('#ed-' + k + '-o').textContent = r.value + '%';
+    r.style.background = `linear-gradient(to right, var(--accent) ${r.value}%, var(--fill-2) ${r.value}%)`;
+  }
+}
 $('#ed-music').onchange = async e => {
-  stopPreview();
-  if (e.target.value !== '__add') return syncMusic();
+  if (e.target.value !== '__add') { pvSync().from = 0; saveMSet(); return syncMusic(); }
   e.target.value = MSET.id || '';
   const r = await api.post('/api/music/add');
   if (r.cancelled) return;
   if (!r.ok) return toast('That file can’t be used as music', true);
-  toast('Song added'); loadMusic(r.id);
+  toast('Song added'); pvSync().from = 0; loadMusic(r.id);
 };
-$('#ed-mvol').oninput = e => { MSET.volume = +e.target.value; saveMSet(); if (musicPrev) musicPrev.volume = MSET.volume / 100; };
-$('#ed-gvol').oninput = e => { MSET.game = +e.target.value; saveMSet(); };
-$('#ed-mprev').onclick = () => {
-  if (musicPrev) return stopPreview();
-  musicPrev = new Audio('/music/' + encodeURIComponent($('#ed-music').value));
-  musicPrev.volume = (MSET.volume ?? 60) / 100; musicPrev.play().catch(() => { });
-  musicPrev.onended = stopPreview; $('#ed-mprev').textContent = '■ Stop'; $('#ed-mprev').classList.add('on');
-};
+// both sliders act on the preview while it plays, so you hear the mix as you set it
+$('#ed-mvol').oninput = e => { MSET.volume = +e.target.value; saveMSet(); mixUI(); pvMix(); };
+$('#ed-gvol').oninput = e => { MSET.game = +e.target.value; saveMSet(); mixUI(); pvMix(); };
+['#ed-mvol', '#ed-gvol'].forEach(s => $(s).onchange = e => e.target.blur());
 $('#ed-mdel').onclick = async () => {
   const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id); if (!m) return;
   const ok = await sheet(`Remove “${m.name}”?`, 'It’s removed from CLIPCO’s music list. The original file on your PC isn’t touched.', [
     { label: 'Remove', value: true, primary: true }, { label: 'Cancel', value: false }]);
   if (!ok) return;
-  stopPreview(); await api.post('/api/music/remove', { id }); loadMusic('');
+  pvPause(); await api.post('/api/music/remove', { id }); loadMusic('');
 };
+
+/* ---------- preview window: the export, played live, with the music synced under it ---------- */
+const pvV = () => $('#pv-video');
+{ const v = $('#pv-video'), play = v.play; v.play = function () { return play.call(this).catch(() => {}); }; }
+const pvAudio = new Audio(); pvAudio.preload = 'auto';
+const PV = { t: 0, playing: false, seg: -1, clock: 0, base: 0, segs: [], total: 0, wave: null, waveId: null, drag: null };
+// where the song sits, per game: when it comes in ("at") and how far into the song it starts ("from")
+function pvSync() {
+  MSET.sync = MSET.sync || {};
+  const k = ED ? ED.game.key : '_';
+  return MSET.sync[k] = MSET.sync[k] || { at: 0, from: 0 };
+}
+// the picked moments in export order (same merge as the export), after the title card
+function pvBuild() {
+  const segs = [];
+  let t = 0;
+  if (!ED) return { segs, total: 0 };
+  const picked = ED.moments.filter(m => m.picked).map(m => ({ a: m.vs, b: m.ve, kind: m.kind })).sort((x, y) => x.a - y.a);
+  const merged = [];
+  for (const r of picked) { const l = merged[merged.length - 1]; if (l && r.a <= l.b + 1) l.b = Math.max(l.b, r.b); else merged.push({ ...r }); }
+  if (merged.length && $('#ed-intro').checked) { segs.push({ card: true, from: 0, len: 3 }); t = 3; }
+  for (const r of merged) { segs.push({ a: r.a, b: r.b, kind: r.kind, from: t, len: r.b - r.a }); t += r.b - r.a; }
+  return { segs, total: t };
+}
+const pvOpen = () => !$('#ed-pv').classList.contains('collapsed');
+function drawPreview() {
+  if (!ED) return;
+  const { segs, total } = pvBuild();
+  const changed = JSON.stringify(segs) !== JSON.stringify(PV.segs);
+  PV.segs = segs; PV.total = total;
+  if (changed && PV.playing) pvEnter(Math.min(PV.t, Math.max(0, total - 0.05)));
+  PV.t = Math.min(PV.t, total);
+  $('#pv-screen').classList.toggle('empty', !segs.length);
+  $('#pv-len').textContent = segs.length ? `${mmss(total)} long` : '';
+  const pct = t => total ? t / total * 100 : 0;
+  $('#pv-vid').innerHTML = segs.map(s => s.card
+    ? `<div class="pv-seg card" style="left:${pct(s.from)}%;width:${pct(s.len)}%" title="Title card">${s.len / (total || 1) > .06 ? 'Title' : ''}</div>`
+    : `<div class="pv-seg" style="left:${pct(s.from)}%;width:${pct(s.len)}%;--c:${KIND_COLORS[s.kind] || 'var(--graphite)'}" title="${mmss(s.len)}">${s.len / (total || 1) > .035 ? KICON(s.kind) : ''}</div>`).join('');
+  // the title card's look, as the export draws it
+  const g = ED.game, card = $('#pv-card');
+  const res = g.result === 'win' ? 'win' : g.result === 'lose' ? 'lose' : '';
+  card.querySelector('small').textContent = res === 'win' ? 'VICTORY' : res === 'lose' ? 'DEFEAT' : 'HIGHLIGHTS';
+  card.querySelector('small').className = res;
+  card.querySelector('b').textContent = g.champion || 'Highlights';
+  card.querySelector('span').textContent = [g.kills != null ? `${g.kills} / ${g.deaths} / ${g.assists}` : '',
+    g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'CLIPCO';
+  card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
+  pvDrawSong(); pvTick();
+}
+function pvDrawSong() {
+  const id = $('#ed-music').value, s = pvSync(), total = PV.total;
+  $('#pv-mus').classList.toggle('has', !!id && total > 0);
+  $('#pv-fields').classList.toggle('off', !id);
+  if (!id || !total) return;
+  s.at = Math.max(0, Math.min(s.at, Math.max(0, total - 0.5)));
+  const song = $('#pv-song');
+  song.style.left = s.at / total * 100 + '%'; song.style.width = (total - s.at) / total * 100 + '%';
+  $('#pv-name').textContent = (MUSIC.find(m => m.id === id) || {}).name || '';
+  if (document.activeElement !== $('#pv-at')) $('#pv-at').value = mmss1(s.at);
+  if (document.activeElement !== $('#pv-from')) $('#pv-from').value = mmss1(s.from);
+  // waveform of the part of the song that plays (it loops if the video is longer)
+  const cv = $('#pv-wave'), w = song.clientWidth, h = song.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w) return;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+  const wv = PV.wave; if (!wv || PV.waveId !== id) return;
+  const secPerPx = (total - s.at) / w;
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#007aff';
+  c.globalAlpha = .75;
+  for (let x = 0; x < w; x++) {
+    let a = (s.from + x * secPerPx) % wv.dur, b = a + secPerPx;
+    let peak = 0;
+    for (let i = Math.floor(a * wv.rate), e = Math.max(i + 1, Math.floor(b * wv.rate)); i < e; i++) peak = Math.max(peak, wv.peaks[i % wv.peaks.length] || 0);
+    const y = Math.max(1, peak * (h - 14));
+    c.fillRect(x, h - 3 - y, 1, y);
+  }
+}
+async function pvSong(id) {
+  pvAudio.pause();
+  if (!id) { PV.wave = null; PV.waveId = null; pvAudio.removeAttribute('src'); drawPreview(); return; }
+  const url = '/music/' + encodeURIComponent(id);
+  if (pvAudio.dataset.id !== id) { pvAudio.src = url; pvAudio.dataset.id = id; }
+  drawPreview();
+  if (PV.waveId === id) return;
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 44100);
+    const audio = await ac.decodeAudioData(buf);
+    const rate = 50, ch = audio.getChannelData(0), step = audio.sampleRate / rate, n = Math.ceil(ch.length / step);
+    const peaks = new Float32Array(n); let max = 0;
+    for (let i = 0; i < n; i++) { let p = 0; for (let j = Math.floor(i * step), e = Math.min(ch.length, Math.floor((i + 1) * step)); j < e; j += 4) p = Math.max(p, Math.abs(ch[j])); peaks[i] = p; max = Math.max(max, p); }
+    if (max) for (let i = 0; i < n; i++) peaks[i] /= max;
+    if ($('#ed-music').value === id) { PV.wave = { peaks, rate, dur: audio.duration }; PV.waveId = id; pvDrawSong(); }
+  } catch (_) { /* no waveform, the song still plays */ }
+}
+const segAt = t => { const i = PV.segs.findIndex(s => t < s.from + s.len); return i < 0 ? PV.segs.length - 1 : i; };
+function pvEnter(t) {
+  PV.t = t; PV.seg = segAt(t);
+  const s = PV.segs[PV.seg], v = pvV(), card = $('#pv-card');
+  card.classList.remove('show');
+  if (!s) return;
+  if (s.card) {
+    card.style.animationDelay = -(t - s.from) + 's'; void card.offsetWidth; card.classList.add('show');
+    card.style.animationPlayState = PV.playing ? 'running' : 'paused';
+    v.pause(); PV.base = t; PV.clock = performance.now();
+  } else {
+    v.currentTime = s.a + (t - s.from);
+    if (PV.playing) v.play(); else v.pause();
+  }
+}
+function pvPlay() {
+  if (!PV.segs.length) return toast('Add moments to your video first');
+  edV().pause();
+  if (PV.t >= PV.total - 0.05) PV.t = 0;
+  PV.playing = true; pvEnter(PV.t); pvMix();
+  cancelAnimationFrame(PV.raf); PV.raf = requestAnimationFrame(pvLoop); pvTick();
+}
+function pvPause() {
+  PV.playing = false; pvV().pause(); pvAudio.pause(); cancelAnimationFrame(PV.raf);
+  $('#pv-card').style.animationPlayState = 'paused'; pvTick();
+}
+function pvLoop() {
+  if (!PV.playing) return;
+  const s = PV.segs[PV.seg], v = pvV();
+  if (!s) return pvPause();
+  if (s.card) {
+    PV.t = PV.base + (performance.now() - PV.clock) / 1000;
+    if (PV.t >= s.from + s.len) pvEnter(s.from + s.len);
+  } else if (!v.seeking) {
+    PV.t = s.from + Math.max(0, v.currentTime - s.a);
+    if (v.currentTime >= s.b - 0.03 || v.ended) {
+      if (PV.seg + 1 >= PV.segs.length) { PV.t = PV.total; pvPause(); return; }
+      pvEnter(s.from + s.len);
+    }
+  }
+  pvMusic(); pvTick();
+  PV.raf = requestAnimationFrame(pvLoop);
+}
+// keep the song where it belongs on the video's clock; it waits while the video seeks between moments
+function pvMusic() {
+  const sync = pvSync(), a = pvAudio, s = PV.segs[PV.seg];
+  if (!$('#ed-music').value || !a.src || !isFinite(a.duration) || !a.duration) return;
+  const waiting = s && !s.card && (pvV().seeking || pvV().readyState < 3);
+  if (!PV.playing || PV.t < sync.at || waiting) { if (!a.paused) a.pause(); return; }
+  const want = (sync.from + PV.t - sync.at) % a.duration;
+  if (a.paused) { a.currentTime = want; a.play().catch(() => { }); }
+  else if (Math.abs(a.currentTime - want) > 0.12) a.currentTime = want;
+  pvMix();
+}
+// the export's mix: music fades in where it starts and out over the last 2.5 s
+function pvMix() {
+  const sync = pvSync(), mv = (MSET.volume ?? 60) / 100, gv = (MSET.game ?? 70) / 100;
+  const hasM = !!$('#ed-music').value;
+  pvV().volume = Math.min(1, hasM ? gv : 1);
+  const fin = sync.from > 0 ? 0.3 : 1, since = PV.t - sync.at, left = PV.total - PV.t;
+  const fade = Math.max(0, Math.min(1, since / fin, left / 2.5));
+  pvAudio.volume = Math.max(0, Math.min(1, mv * fade));
+}
+function pvTick() {
+  const total = PV.total;
+  $('#pv-phead').style.left = (total ? Math.min(1, PV.t / total) * 100 : 0) + '%';
+  $('#pv-time').textContent = `${mmss(PV.t)} / ${mmss(total)}`;
+  const icon = PV.playing ? '<svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="2.4"/></svg>' : '<svg class="i"><use href="#i-play"/></svg>';
+  if ($('#pv-play').dataset.on !== String(PV.playing)) { $('#pv-play').innerHTML = icon; $('#pv-play').dataset.on = PV.playing; }
+  $('#pv-screen').classList.toggle('playing', PV.playing);
+}
+function pvSeek(t) {
+  t = Math.max(0, Math.min(PV.total, t));
+  pvEnter(t); if (PV.playing) { pvAudio.pause(); pvMusic(); }
+  pvTick();
+}
+$('#pv-play').onclick = $('#pv-big').onclick = () => PV.playing ? pvPause() : pvPlay();
+pvV().addEventListener('click', () => PV.playing ? pvPause() : pvPlay());
+$('#pv-restart').onclick = () => pvSeek(0);
+$('#pv-here').onclick = () => { if (!$('#ed-music').value) return toast('Pick a song first'); pvSync().at = Math.min(PV.t, Math.max(0, PV.total - 0.5)); saveMSet(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); } };
+// timeline: click or drag to scrub; drag the song to move it, its left edge (or the wheel) to slide into it
+const pvTime = x => { const r = $('#pv-tl').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * PV.total; };
+$('#pv-tl').addEventListener('pointerdown', e => {
+  if (!PV.total || e.button !== 0) return;
+  const sync = pvSync(), song = e.target.closest('.pv-song');
+  $('#pv-tl').setPointerCapture(e.pointerId);
+  PV.drag = song ? { kind: e.target.dataset.pvedge ? 'edge' : 'move', x: e.clientX, at: sync.at, from: sync.from } : { kind: 'seek' };
+  if (!song) pvSeek(pvTime(e.clientX));
+});
+$('#pv-tl').addEventListener('pointermove', e => {
+  const d = PV.drag; if (!d) return;
+  if (d.kind === 'seek') return pvSeek(pvTime(e.clientX));
+  const sync = pvSync(), dt = (e.clientX - d.x) / $('#pv-tl').clientWidth * PV.total;
+  if (d.kind === 'move') sync.at = Math.max(0, Math.min(PV.total - 0.5, d.at + dt));
+  else { const k = Math.max(-d.from, Math.min(PV.total - 0.5 - d.at, Math.max(-d.at, dt))); sync.at = d.at + k; sync.from = d.from + k; }
+  pvDrawSong();
+});
+const pvDrop = () => { if (!PV.drag) return; const moved = PV.drag.kind !== 'seek'; PV.drag = null; if (moved) { saveMSet(); if (PV.playing) { pvAudio.pause(); pvMusic(); } } };
+['pointerup', 'pointercancel'].forEach(ev => $('#pv-tl').addEventListener(ev, pvDrop));
+$('#pv-mus').addEventListener('wheel', e => {
+  if (!e.target.closest('.pv-song')) return;
+  e.preventDefault(); const sync = pvSync();
+  sync.from = Math.max(0, +(sync.from + (e.deltaY > 0 ? 0.1 : -0.1) * (e.shiftKey ? 10 : 1)).toFixed(2));
+  saveMSet(); pvDrawSong(); if (PV.playing) pvMusic();
+}, { passive: false });
+for (const [id, k] of [['#pv-at', 'at'], ['#pv-from', 'from']]) {
+  $(id).addEventListener('change', e => {
+    const v = parseTime(e.target.value); const sync = pvSync();
+    if (!isFinite(v) || v < 0) { toast('Type a time like 0:05 or 1:02.5', true); } else { sync[k] = v; saveMSet(); }
+    e.target.blur(); pvDrawSong(); if (PV.playing) { pvAudio.pause(); pvMusic(); }
+  });
+  $(id).addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); });
+}
+// collapse / expand: remembered, and a hidden preview stops playing
+function pvShow(open) {
+  $('#ed-pv').classList.toggle('collapsed', !open);
+  try { localStorage.setItem('clipco.pvOpen', open ? '1' : '0'); } catch (_) { }
+  if (!open) pvPause(); else requestAnimationFrame(pvDrawSong);
+}
+$('#pv-tog').onclick = () => pvShow(!pvOpen());
+try { if (localStorage.getItem('clipco.pvOpen') === '0') $('#ed-pv').classList.add('collapsed'); } catch (_) { }
+edV().addEventListener('play', () => { if (PV.playing) pvPause(); });
+window.addEventListener('resize', () => { if (ED && pvOpen()) pvDrawSong(); });
 loadMusic();
 // the export's name: a single moment is named after itself
 function outName() {
@@ -2261,7 +2571,7 @@ $('#ed-skin-sel').onchange = async e => {
   const g = ED.game, num = +e.target.value;
   $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(g.champion)}/${num}.jpg')`;
   const r = await api.post('/api/game/skin', { game: g.key, skin: num });
-  if (r.ok) { g.skin_id = num; toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
+  if (r.ok) { g.skin_id = num; drawPreview(); toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
 };
 $('#ed-intro').addEventListener('change', loadSkins);
 $('#ed-export').onclick = async () => {
@@ -2269,8 +2579,10 @@ $('#ed-export').onclick = async () => {
   const rs = ED.moments.filter(m => m.picked).map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
   const merged = [];
   for (const r of rs) { const last = merged[merged.length - 1]; if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]); else merged.push([...r]); }
-  stopPreview();
-  const music = $('#ed-music').value ? { id: $('#ed-music').value, volume: (MSET.volume ?? 60) / 100, game: (MSET.game ?? 70) / 100 } : null;
+  pvPause();
+  const sync = pvSync();
+  const music = $('#ed-music').value ? { id: $('#ed-music').value, volume: (MSET.volume ?? 60) / 100, game: (MSET.game ?? 70) / 100,
+    at: sync.at, start: sync.from } : null;
   const r = await api.post('/api/highlights', { game: ED.game.key, ranges: merged, intro: $('#ed-intro').checked,
     title: $('#ed-out-name').value.trim() || outName(), music });
   toast(r.ok ? 'Making your highlight video — you’ll get a notification' : 'Couldn’t start the export', !r.ok);

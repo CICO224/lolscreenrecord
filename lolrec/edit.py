@@ -196,13 +196,20 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
     total = (CARD_SECONDS if intro else 0) + sum(
         length if length is not None else info_of(clip)["duration"] for clip, _, length in clips)
     if music and Path(music["path"]).exists():
-        # the track loops under the whole video, fades in and out, with the game sound under it
+        # The track loops under the video, fades in and out, with the game sound under it.
+        # "start" skips into the song (to land its drop on a play); "at" is when in the
+        # video the music comes in.
         m_idx = args.count("-i")
         args += ["-stream_loop", "-1", "-i", str(music["path"])]
         mv = max(0.0, min(1.5, float(music.get("volume", 0.6))))
         gv = max(0.0, min(1.5, float(music.get("game", 1.0))))
-        graph += (f";[{m_idx}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total:.3f},asetpts=N/SR/TB,"
-                  f"afade=t=in:d=1,afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,volume={mv:.2f}[mus];"
+        skip = max(0.0, float(music.get("start", 0) or 0))
+        at = max(0.0, min(max(0.0, total - 0.5), float(music.get("at", 0) or 0)))
+        # starting mid-song (on a drop) only gets a short fade, so the hit still lands
+        delay = f"adelay=delays={int(at * 1000)}:all=1," if at > 0 else ""
+        graph += (f";[{m_idx}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                  f"atrim=start={skip:.3f}:duration={total - at:.3f},asetpts=N/SR/TB,afade=t=in:d={0.3 if skip else 1},{delay}"
+                  f"afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,volume={mv:.2f}[mus];"
                   f"[mix]volume={gv:.2f}[game];[game][mus]amix=inputs=2:duration=first:normalize=0[mixed]")
         last = "mixed"
     else:

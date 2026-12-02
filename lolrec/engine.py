@@ -756,7 +756,8 @@ class Engine:
         if not path:
             return None
         try:
-            return {"path": path, "volume": float(music.get("volume", 0.6)), "game": float(music.get("game", 1.0))}
+            return {"path": path, "volume": float(music.get("volume", 0.6)), "game": float(music.get("game", 1.0)),
+                    "start": float(music.get("start", 0) or 0), "at": float(music.get("at", 0) or 0)}
         except (TypeError, ValueError):
             return None
 
