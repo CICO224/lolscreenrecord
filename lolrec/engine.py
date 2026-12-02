@@ -1165,6 +1165,14 @@ class Engine:
             return
         self._smart_compose(game, game_key, parts)
 
+    def smart_video_now(self, game_key: str) -> bool:
+        """Editor › a game › Make a highlight video: what the Smart clipper would have made."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        if not game or not game.get("video") or not self.ffmpeg:
+            return False
+        threading.Thread(target=self._smart_video, args=(game_key,), daemon=True, name="smart-now").start()
+        return True
+
     def _moment_parts(self, game: dict, video: Path, moments: list) -> list:
         """Moments (wall clock) as parts of the full-game video; overlapping ones play as one."""
         t0 = game.get("video_t0") or 0
@@ -1241,6 +1249,10 @@ class Engine:
         opts = self._smart_settings(game)
         try:
             self._look(parts)
+            for p in sorted(parts, key=lambda p: -p.score):  # every candidate, best first
+                vis = p.info.get("vis") or {}
+                log.info("smart candidate: %-40s score %5.1f (was %4.1f)%s", str(p.info.get("title") or p.kind)[:40], p.score,
+                         float(p.info.get("score") or 0), f"  motion {vis['motion']:.2f} flash {vis['flash']:.2f}" if vis else "")
             if s["smart_tight"]:
                 cut.tighten_parts(self.ffmpeg, parts)
             parts = cut.fit_length(parts, s["smart_length"] if length is None else length)
@@ -1256,6 +1268,11 @@ class Engine:
                     log.info("beat sync: %d of %d cuts on a drop", hits, len(parts))
         except Exception:  # noqa: BLE001 -- a plain video is better than none
             log.exception("smart compose")
+        for p in parts:  # what went in, and why (CLIPCO's log)
+            vis = p.info.get("vis") or {}
+            log.info("smart video: %-40s score %5.1f (was %4.1f) %5.1fs%s", str(p.info.get("title") or p.kind)[:40],
+                     p.score, float(p.info.get("score") or 0), p.length,
+                     f"  motion {vis['motion']:.2f} flash {vis['flash']:.2f}" if vis else "")
         self._export_parts(game, game_key, [p.tuple() for p in parts], made="smart", done_text=done_text,
                            cleanup=cleanup, card=card, title=title, **opts)
 

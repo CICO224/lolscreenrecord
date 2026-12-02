@@ -225,3 +225,7 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .egame .meta small.dim { color: var(--text-3); }
 .egame[disabled] { cursor: default; opacity: .5; }
 .egame[disabled]:hover .art { transform: none; }
+.egame .eauto { position: absolute; right: 8px; top: 8px; z-index: 2; font-size: 11.5px; font-weight: 600; color: #fff; padding: 4px 10px;
+  border-radius: 980px; background: rgba(0,0,0,.62); opacity: 0; transition: opacity .15s, background .15s; }
+.egame:hover .eauto, .egame:focus-visible .eauto { opacity: 1; }
+.egame .eauto:hover { background: var(--accent); color: var(--on-accent); }

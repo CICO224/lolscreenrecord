@@ -337,6 +337,8 @@ def make_handler(engine: Engine, on_quit):
             if path == "/api/navigate":
                 engine.navigate(str(body.get("page", "")))
                 return self._json({"ok": True})
+            if path == "/api/smart/make":  # the Smart clipper's video for a past game, on demand
+                return self._json({"ok": engine.smart_video_now(str(body.get("game", "")))})
             if path == "/api/weekly":
                 return self._json({"ok": engine.make_weekly()})
             if path == "/api/taste/reset":

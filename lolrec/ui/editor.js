@@ -33,7 +33,8 @@ async function showEditorHome() {
     const art = g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : '';
     const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
     return `<button class="egame" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
-      <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}</div>
+      <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}
+        ${g.video ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>` : ''}</div>
       <div class="meta"><b>${esc(g.champion || 'Match')}</b><small>${[queueLabel(g), kda].filter(Boolean).map(esc).join(' · ')}</small>
         <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
   };
@@ -50,7 +51,16 @@ async function showEditorHome() {
   $('#ed-pick').innerHTML = `<p class="ed-lede">Pick a game to turn its best moments into a highlight video. To edit a single clip, right-click it in Clips → Edit in Editor.</p>` + html;
   $('#ed-pick').style.display = '';
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });
+document.addEventListener('click', async e => {
+  const auto = e.target.closest('[data-auto]');
+  if (auto) {  // ✨ Make a video: the Smart clipper's video for this game, in the background
+    e.stopPropagation();
+    const r = await api.post('/api/smart/make', { game: auto.dataset.auto });
+    toast(r.ok ? 'Making a highlight video of this game… it shows up in Clips when it’s ready' : 'This game has no full recording', !r.ok);
+    return;
+  }
+  const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open);
+});
 
 function openEditor(key) {
   const g = gamesCache.find(x => x.key === key);
