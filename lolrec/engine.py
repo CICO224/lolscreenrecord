@@ -21,6 +21,7 @@ from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, TreeStats, dete
                      find_ffmpeg, find_game, list_microphones, monitor_count)
 from . import __version__, edit, lcu, share, updater, voice
 from . import smart as cut
+from . import vision as eyes
 from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
@@ -61,6 +62,8 @@ class Engine:
         self.stats = ProcessStats()
         self.tree = TreeStats()  # everything CLIPCO runs, for the sidebar's CPU and memory
         self.taste = cut.Taste(DATA_DIR / "taste.json")  # what you keep / favorite / delete, per kind of play
+        self.vision_setup = eyes.Setup()  # the optional vision model's helper (downloaded on first use)
+        self._vision_lock = threading.Lock()  # one helper at a time
         self._self_handle = ctypes.windll.kernel32.GetCurrentProcess()
 
         self.ffmpeg: str | None = None
@@ -141,6 +144,8 @@ class Engine:
             log.info("ffmpeg=%s encoders=%s", self.ffmpeg, self.encoders)
         if self.settings["hotkey"] and not self.hotkey.set(self.settings["hotkey"]):
             log.warning("hotkey %s unavailable", self.settings["hotkey"])
+        if self.settings["vision"] and not eyes.ready():
+            self.vision_setup.start()
         if self.settings["voice_clip"] and not voice.ready():
             self.voice_setup.start()  # turned on, but the files are gone: fetch them again
         self.ready = True
@@ -643,7 +648,7 @@ class Engine:
              "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"]),
              # pre-pick what clears your "What to keep" level; deaths/assists are there to filter
              "picked": meta["kind"] == "manual" or (meta["kind"] not in ("death", "assist")
-                                                    and (meta.get("score") or 0) * self._likes(meta.get("kinds") or [meta["kind"]])
+                                                    and (meta.get("score") or 0) * self._likes(meta)
                                                     >= THRESHOLDS[self.settings["smart_sensitivity"]])}
         with self._lock:
             self.moments.append(m)
@@ -905,12 +910,20 @@ class Engine:
         try:
             t0 = (game or {}).get("video_t0") or 0
             spans = [(float(r[0]), float(r[1])) for r in ranges]
+            video = self.library.path(game["video"]) if game and game.get("video") else None
+            seen = []
             for m in (game or {}).get("moments") or []:
+                if m.get("kind") not in cut.KINDS:
+                    continue
                 a, b = m["start"] - t0, m["end"] - t0
-                if any(x < b and a < y for x, y in spans):
-                    self.taste.note(m.get("kinds") or [m.get("kind")], +1.0)
-                elif m.get("picked"):
-                    self.taste.note(m.get("kinds") or [m.get("kind")], -0.5)
+                weight = +1.0 if any(x < b and a < y for x, y in spans) else -0.5 if m.get("picked") else 0
+                if weight:
+                    key = f"{game.get('key')}:{m.get('id')}"
+                    self.taste.note(m.get("kinds") or [m.get("kind")], weight)
+                    self.taste.add_example({**m, "length": b - a}, weight, key=key)
+                    if video:
+                        seen.append((key, video, a, (m.get("key") or m["start"]) - m["start"]))
+            self._see_later(seen)
         except Exception:  # noqa: BLE001
             log.exception("taste")
 
@@ -993,12 +1006,22 @@ class Engine:
         kinds, level = PICKS[which]
         if not any(s[kinds[k]] for k in m.get("kinds") or [kind] if k in kinds):
             return False  # not a kind of play it includes (e.g. "only kills")
-        score = (m.get("score") or 0) * self._likes(m.get("kinds") or [kind])
+        score = (m.get("score") or 0) * self._likes(m)
         return kind in ("death", "assist") or score >= THRESHOLDS[s[level]]
 
-    def _likes(self, kinds) -> float:
-        """Learn what I like: 0.6..1.6 from what you've kept, favorited, exported and deleted."""
-        return self.taste.factor(kinds) if self.settings["learn"] else 1.0
+    def _likes(self, item) -> float:
+        """Learn what I like: how much to boost (or lower) a play's score for you. Once the personal keep
+        model has enough examples it decides (0.5..1.5, from the play's details and, with the vision
+        model, how it looks); until then each kind of play is nudged 0.6..1.6 by what you've kept,
+        favorited, exported and deleted."""
+        if not self.settings["learn"]:
+            return 1.0
+        if isinstance(item, dict):
+            p = self.taste.keep_chance(item)
+            if p is not None:
+                return round(0.5 + p, 3)
+            item = item.get("kinds") or [item.get("kind")]
+        return self.taste.factor(item)
 
     def _on_window(self, start: float, end: float, meta: dict) -> None:
         """A finished highlight window:
@@ -1097,9 +1120,9 @@ class Engine:
                 continue
             path = self.library.path(c["id"])
             if path and c.get("duration"):
-                score = (c.get("score") or 0) * self._likes([c["kind"]])
+                score = (c.get("score") or 0) * self._likes(c)
                 parts.append(cut.Part(path, 0.0, c["duration"], c["duration"] * 0.65, score, c["kind"], [c["kind"]],
-                                      False, c.get("created") or at))
+                                      False, c.get("created") or at, info=dict(c)))
         if len(parts) < 3:
             log.info("best of the week: only %d plays, no video", len(parts))
             return False
@@ -1154,7 +1177,7 @@ class Engine:
             if b - a < 0.5:
                 continue
             key = (m.get("key") or m["start"]) - t0
-            score = (m.get("score") or 0) * self._likes(m.get("kinds") or [m.get("kind")])
+            score = (m.get("score") or 0) * self._likes(m)
             last = parts[-1] if parts else None
             if last and a <= last.start + last.length + 1:  # overlaps the previous one: merge
                 end = max(last.start + last.length, b)
@@ -1165,7 +1188,8 @@ class Engine:
                 last.kinds = sorted(set(last.kinds) | set(m.get("kinds") or [m.get("kind")]))
                 continue
             parts.append(cut.Part(video, a, b - a, key - a, score, m.get("kind") or "kill",
-                                  list(m.get("kinds") or [m.get("kind")]), m.get("kind") == "manual", m["start"]))
+                                  list(m.get("kinds") or [m.get("kind")]), m.get("kind") == "manual", m["start"],
+                                  info={**m, "length": b - a}))
         for p in parts:  # how much footage there is around each part (beat sync can use it)
             p.room_before = p.start
             p.room_after = max(0.0, (total or p.start + p.length) - p.start - p.length)
@@ -1177,15 +1201,37 @@ class Engine:
         for start, path, meta in sorted(kept, key=lambda x: x[0]):
             dur = probe_duration(self.ffmpeg, path) if path.exists() else 0
             if dur and dur >= 0.5:
-                score = (meta.get("score") or 0) * self._likes(meta.get("kinds"))
+                info = {**meta, "length": dur}
+                score = (meta.get("score") or 0) * self._likes(info)
                 parts.append(cut.Part(path, 0.0, dur, min(meta.get("key", dur / 2), dur), score, meta.get("kind") or "kill",
-                                      list(meta.get("kinds") or []), bool(meta.get("manual")), start))
+                                      list(meta.get("kinds") or []), bool(meta.get("manual")), start, info=info))
         if not parts:
             shutil.rmtree(temp, ignore_errors=True)
             return
         game = next((g for g in self.library.games() if g.get("key") == game_key), None) or {"key": game_key}
         game.setdefault("champion", self.champion)
         self._smart_compose(game, game_key, parts, cleanup=temp)
+
+    def _look(self, parts: list) -> None:
+        """The vision model (if on): frames of each play, then each score is set again with what they show.
+        With a trained keep model it decides; otherwise more action on screen means a little higher."""
+        if not self.settings["vision"] or not eyes.ready() or not parts:
+            return
+        with self._vision_lock:
+            res, peak = eyes.analyze(self.ffmpeg, [{"id": i, "path": p.path, "start": p.start, "key": p.key}
+                                                   for i, p in enumerate(parts)])
+        for i, p in enumerate(parts):
+            vis = res.get(str(i))
+            if not vis or p.manual:
+                continue
+            p.info["vis"] = vis
+            raw = float(p.info.get("score") or 0)
+            chance = self.taste.keep_chance(p.info) if self.settings["learn"] else None
+            if chance is not None:
+                p.score = raw * (0.5 + chance)
+            else:
+                action = min(1.0, vis.get("motion", 0) * 1.5 + vis.get("flash", 0))
+                p.score = p.score * (0.85 + 0.3 * action)
 
     def _smart_compose(self, game: dict, game_key: str | None, parts: list, cleanup: Path | None = None,
                        card: dict | None = None, title: str = "", length: int | None = None,
@@ -1194,6 +1240,7 @@ class Engine:
         s = self.settings
         opts = self._smart_settings(game)
         try:
+            self._look(parts)
             if s["smart_tight"]:
                 cut.tighten_parts(self.ffmpeg, parts)
             parts = cut.fit_length(parts, s["smart_length"] if length is None else length)
@@ -1406,6 +1453,22 @@ class Engine:
         meta = self.library.meta(name)
         if meta.get("kind") in cut.KINDS:
             self.taste.note(meta["kind"], weight)
+            self.taste.add_example(meta, weight, key=name)
+            path = self.library.path(name)
+            if path and meta.get("duration"):
+                self._see_later([(name, path, 0.0, meta["duration"] * 0.65)])
+
+    def _see_later(self, items: list) -> None:
+        """Vision model on: what the plays you just rated look like, for the keep model (background)."""
+        if not self.settings["vision"] or not self.settings["learn"] or not eyes.ready() or not items:
+            return
+
+        def run():
+            with self._vision_lock:
+                res, _ = eyes.analyze(self.ffmpeg, [{"id": k, "path": p, "start": a, "key": key} for k, p, a, key in items])
+            for k, vis in res.items():
+                self.taste.add_visual(k, vis)
+        threading.Thread(target=run, daemon=True, name="vision-label").start()
 
     def _cleanup(self) -> None:
         try:
@@ -1619,6 +1682,8 @@ class Engine:
         if "hotkey" in applied:
             self._hotkey_pause = None
             self.hotkey.set(applied["hotkey"])
+        if applied.get("vision"):
+            self.vision_setup.start()  # first time on: download the helper
         if "voice_clip" in applied or "voice_mic" in applied or "microphone" in applied:
             self._voice_stop()
             if self.settings["voice_clip"]:
@@ -1668,6 +1733,7 @@ class Engine:
             "encoders": [{"id": e, "name": ENCODER_NAMES.get(e, e)} for e in self.encoders],
             "microphones": self.microphones,
             "taste": self.taste.summary(),  # how much more/less you like each kind of play (1 = neutral)
+            "keep_model": self.taste.model_info(),
             "monitors": monitor_count(),
             "hotkey_ok": self.hotkey.ok,
             "ffmpeg": self.ffmpeg,
@@ -1692,7 +1758,8 @@ class Engine:
             "encoder": ENCODER_NAMES.get(self._encoder(), self._encoder()) if self.ready else None,
             "cpu": round(cpu, 1),
             "memory": round(mem),
-            "memory_parts": use["parts"],  # app (background), recorder (ffmpeg), window (window + WebView2)
+            "memory_parts": use["parts"],
+            "vision": self.vision_setup.info() if self.settings["vision"] else None,  # app (background), recorder (ffmpeg), window (window + WebView2)
             "feed": list(self.feed)[:25],
             "error": self.error,
             "notice": self.notice,

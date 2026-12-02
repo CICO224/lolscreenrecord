@@ -37,6 +37,7 @@ class Part:
     at: float = 0.0            # when it happened (wall clock), for game order
     room_before: float = 0.0   # extra footage available before `start` (for beat sync)
     room_after: float = 0.0    # and after the end
+    info: dict = field(default_factory=dict)  # what the keep model knows about it (kind, tags, visual…)
 
     def tuple(self) -> tuple:
         return (self.path, self.start, self.length)
@@ -275,9 +276,153 @@ class Taste:
 
     def summary(self) -> dict:
         with self._lock:
-            return {k: self.factor(k) for k in KINDS if k in self.data}
+            return {k: self.factor(k) for k in KINDS if k in self.data and not k.startswith("_")}
 
     def reset(self) -> None:
         with self._lock:
             self.data = {}
             self._save()
+        self.model = KeepModel()
+
+    # the personal keep model learns from the same events, with what it knows about each play
+    def add_example(self, item: dict, weight: float, key: str = "") -> None:
+        ex = {"y": 1 if weight > 0 else 0, "w": abs(weight), "s": summarize(item), "key": key, "t": round(__import__("time").time())}
+        with self._lock:
+            exs = self.data.setdefault("_examples", [])
+            if key:  # the same clip again (e.g. favorited, then deleted): the latest opinion wins
+                exs[:] = [e for e in exs if e.get("key") != key]
+            exs.append(ex)
+            del exs[:-1000]
+            self._save()
+        self.retrain_later()
+
+    def add_visual(self, key: str, vis: dict) -> None:
+        with self._lock:
+            for e in self.data.get("_examples", []):
+                if e.get("key") == key:
+                    e["s"]["vis"] = vis
+            self._save()
+        self.retrain_later()
+
+    def retrain_later(self) -> None:
+        """Retrain in the background (a few seconds at most with 1000 examples)."""
+        threading.Thread(target=self.retrain, daemon=True, name="keep-model").start()
+
+    def retrain(self) -> None:
+        with self._lock:
+            exs = list(self.data.get("_examples", []))
+        m = KeepModel()
+        m.train(exs)
+        self.model = m
+
+    def keep_chance(self, item: dict) -> float | None:
+        m = getattr(self, "model", None)
+        if m is None:
+            self.retrain()
+            m = self.model
+        return m.predict(summarize(item))
+
+    def model_info(self) -> dict:
+        m = getattr(self, "model", None) or KeepModel()
+        with self._lock:
+            exs = self.data.get("_examples", [])
+            return {"examples": len(exs), "liked": sum(1 for e in exs if e["y"] > 0), "trained": bool(m.w),
+                    "accuracy": m.accuracy, "with_vision": sum(1 for e in exs if e["s"].get("vis"))}
+
+
+# -- the personal keep model ------------------------------------------------------------------------
+TAGS = {"double": ("multikill", .25), "triple": ("multikill", .5), "quadra": ("multikill", .75),
+        "penta": ("multikill", 1.0), "shutdown": ("shutdown", 1), "solo": ("solo", 1), "outplay": ("outplay", 1),
+        "steal": ("steal", 1), "ace": ("ace", 1)}
+FEATURES = [*(f"k_{k}" for k in KINDS), "score", "multikill", "shutdown", "solo", "outplay", "steal", "ace",
+            "length", "minute", "has_vis", "motion", "flash", "color", "looks_liked"]
+
+
+def summarize(item: dict) -> dict:
+    """The few things the keep model learns from, for a clip or a moment."""
+    kinds = item.get("kinds") or [item.get("kind")]
+    s = {"kinds": [k for k in kinds if k in KINDS], "score": float(item.get("score") or 0),
+         "tags": [str(t)[:40] for t in (item.get("tags") or [])][:8],
+         "length": float(item.get("length") or item.get("duration") or 0),
+         "minute": float(item.get("game_time") or 0) / 60}
+    if item.get("vis"):
+        s["vis"] = item["vis"]
+    return s
+
+
+def _cos(a: list, b: list) -> float:
+    return sum(x * y for x, y in zip(a, b)) / ((math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))) or 1)
+
+
+def features(s: dict, centroids: tuple | None = None) -> list[float]:
+    f = dict.fromkeys(FEATURES, 0.0)
+    for k in s.get("kinds", []):
+        f[f"k_{k}"] = 1.0
+    f["score"] = math.log1p(max(0.0, s.get("score", 0))) / 3
+    for t in s.get("tags", []):
+        low = t.lower()
+        for word, (name, v) in TAGS.items():
+            if word in low:
+                f[name] = max(f[name], v)
+    f["length"] = min(2.0, s.get("length", 0) / 60)
+    f["minute"] = min(1.5, s.get("minute", 0) / 40)
+    vis = s.get("vis")
+    if vis:
+        f["has_vis"], f["motion"], f["flash"], f["color"] = 1.0, vis.get("motion", 0), vis.get("flash", 0), vis.get("color", 0)
+        if centroids and vis.get("emb"):  # does it look like the plays you kept, or the ones you threw away?
+            pos, neg = centroids
+            f["looks_liked"] = (_cos(vis["emb"], pos) if pos else 0) - (_cos(vis["emb"], neg) if neg else 0)
+    return [f[n] for n in FEATURES]
+
+
+class KeepModel:
+    """Logistic regression on your own examples: how likely you are to keep a play like this.
+    Tiny on purpose: about 20 numbers, trained in milliseconds in plain Python."""
+    MIN_EXAMPLES, MIN_EACH = 20, 5
+
+    def __init__(self):
+        self.w: list[float] | None = None
+        self.centroids: tuple | None = None
+        self.n = 0
+        self.accuracy = 0.0
+
+    def train(self, examples: list[dict]) -> bool:
+        pos = [e for e in examples if e["y"] > 0]
+        neg = [e for e in examples if e["y"] <= 0]
+        self.n = len(examples)
+        if self.n < self.MIN_EXAMPLES or len(pos) < self.MIN_EACH or len(neg) < self.MIN_EACH:
+            self.w = None
+            return False
+
+        def centroid(es):
+            embs = [e["s"]["vis"]["emb"] for e in es if e["s"].get("vis", {}).get("emb")]
+            return [sum(c) / len(embs) for c in zip(*embs)] if embs else None
+        self.centroids = (centroid(pos), centroid(neg))
+        X = [features(e["s"], self.centroids) + [1.0] for e in examples]
+        Y = [1.0 if e["y"] > 0 else 0.0 for e in examples]
+        W = [abs(e.get("w", 1.0)) for e in examples]
+        w = [0.0] * len(X[0])
+        lr, l2 = 0.5, 0.01
+        for _ in range(400):
+            grad = [0.0] * len(w)
+            for x, y, wt in zip(X, Y, W):
+                z = max(-30.0, min(30.0, sum(a * b for a, b in zip(w, x))))
+                err = (1 / (1 + math.exp(-z)) - y) * wt
+                for j, xj in enumerate(x):
+                    grad[j] += err * xj
+            tot = sum(W) or 1
+            w = [wj - lr * (g / tot + l2 * wj) for wj, g in zip(w, grad)]
+        self.w = w
+        right = sum((self._p(x) >= .5) == (y > .5) for x, y in zip(X, Y))
+        self.accuracy = round(right / len(X), 2)
+        return True
+
+    def _p(self, x: list[float]) -> float:
+        z = max(-30.0, min(30.0, sum(a * b for a, b in zip(self.w, x))))
+        return 1 / (1 + math.exp(-z))
+
+    def predict(self, s: dict) -> float | None:
+        """0..1, or None until it has enough examples."""
+        if not self.w:
+            return None
+        return self._p(features(s, self.centroids) + [1.0])

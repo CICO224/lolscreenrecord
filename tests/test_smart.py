@@ -88,3 +88,36 @@ class Learn(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeepModelTests(unittest.TestCase):
+    def test_learns_your_taste(self):
+        import random
+        random.seed(3)
+        t = Taste(Path(tempfile.mkdtemp()) / "taste.json")
+        self.assertIsNone(t.keep_chance({"kind": "kill", "score": 5}))  # not enough examples yet
+        for i in range(40):  # you keep objectives and busy fights, delete quiet escapes
+            kind = random.choice(["objective", "escape", "fight"])
+            motion = random.random()
+            liked = kind == "objective" or (kind == "fight" and motion > .5)
+            t.add_example({"kind": kind, "score": random.uniform(3, 10), "duration": 20,
+                           "vis": {"motion": motion, "flash": 0.05, "color": 0.15}}, +1 if liked else -1, key=str(i))
+        t.retrain()
+        info = t.model_info()
+        self.assertTrue(info["trained"])
+        self.assertEqual(info["examples"], 40)
+        obj = t.keep_chance({"kind": "objective", "score": 5, "duration": 20})
+        esc = t.keep_chance({"kind": "escape", "score": 5, "duration": 20})
+        self.assertGreater(obj, 0.6)
+        self.assertLess(esc, 0.4)
+        busy = t.keep_chance({"kind": "fight", "score": 5, "duration": 20, "vis": {"motion": .9, "flash": .05, "color": .15}})
+        calm = t.keep_chance({"kind": "fight", "score": 5, "duration": 20, "vis": {"motion": .1, "flash": .05, "color": .15}})
+        self.assertGreater(busy, calm)
+
+    def test_latest_opinion_wins_and_remembered(self):
+        p = Path(tempfile.mkdtemp()) / "taste.json"
+        t = Taste(p)
+        t.add_example({"kind": "kill", "score": 5}, +1, key="clip.mp4")
+        t.add_example({"kind": "kill", "score": 5}, -1, key="clip.mp4")
+        self.assertEqual(Taste(p).model_info()["examples"], 1)
+        self.assertEqual(Taste(p).model_info()["liked"], 0)

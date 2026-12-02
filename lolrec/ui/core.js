@@ -69,6 +69,7 @@ async function tick() {
   inGameNow = !!s.in_game;
   render(s);
   voiceUI(s.voice);
+  visionUI(s.vision);
 }
 // How often the window asks for the app's state: every second while you're looking at the window,
 // every 3 s when it's in the background (notices and page changes still arrive quickly).

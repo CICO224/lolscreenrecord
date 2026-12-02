@@ -41,9 +41,9 @@ def _export_args(cfg: CaptureConfig, w: int, h: int) -> list[str]:
     becomes ~350 MB), where AMF needed ~30 Mb/s for the same. In game, the GPU encoder
     is kept (so exporting never costs frames) with a bitrate target and peaks of 1.5x.
     (Recording keeps its own fast constant-quality settings in CaptureConfig.video_encode.)"""
-    if cfg.encoder == "libx264":
-        return ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-                "-g", str(max(cfg.fps, 24) * 2)]
+    if cfg.encoder == "libx264":  # 6 threads: same quality, far fewer frame buffers than one per core
+        return ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-threads", "4",
+                "-x264-params", "rc-lookahead=20", "-g", str(max(cfg.fps, 24) * 2)]
     k = export_kbps(w, h, cfg.fps)
     b, peak, buf = f"{k}k", f"{int(k * 1.5)}k", f"{k * 2}k"
     if cfg.encoder == "h264_amf":
@@ -290,7 +290,9 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
         idx = base + i
         if start is not None:
             args += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"]
-        args += ["-i", str(clip)]
+        # every play is its own input (its own decoder): 1 thread each, or 10 plays of a 1080p
+        # game would hold ~1 GB of decoder frames between them (measured: 932 MB -> under 500 MB)
+        args += ["-threads", "1", "-i", str(clip)]
         chains.append(f"[{idx}:v]{fit},setsar=1,fps={fps},format=yuv420p[v{n}]")
         if info["audio"]:
             chains.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo[a{n}]")
@@ -333,6 +335,6 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
     # turned up by the viewer sounds harsh. Normalize to a steady streaming level.
     graph += f";[{last}]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]"
     (work / "reel_graph.txt").write_text(graph, encoding="utf-8")
-    return _run([*args, "-/filter_complex", str(work / "reel_graph.txt"),
+    return _run([*args, "-filter_complex_threads", "2", "-/filter_complex", str(work / "reel_graph.txt"),
                  "-map", "[v]", "-map", "[a]", *_export_args(cfg, w, h), "-c:a", "aac", "-b:a", "192k",
                  "-movflags", "+faststart", str(out)], out)

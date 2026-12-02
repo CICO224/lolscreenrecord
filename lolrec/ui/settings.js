@@ -86,7 +86,10 @@ function renderSettings() {
     $('#taste-note').textContent = !S.learn ? 'Off: every kind of play is scored the same'
       : more.length || less.length ? [more.length && `You like ${more.join(', ')} more`, less.length && `${less.join(', ')} less`].filter(Boolean).join('; ') + '. It keeps learning from your favorites, exports and deletes'
       : 'Favorites, exports and the clips you delete teach it which plays you like';
-    $('#taste-reset').style.display = S.learn && Object.keys(t).length ? '' : 'none';
+    const km = O.keep_model || {};
+    if (S.learn && km.trained) $('#taste-note').textContent = `Personal model trained on ${km.examples} plays you rated (${km.liked} liked, ${Math.round(km.accuracy * 100)}% right on them)${km.with_vision ? `, ${km.with_vision} seen by the vision model` : ''}. It keeps learning`;
+    else if (S.learn && km.examples) $('#taste-note').textContent = ($('#taste-note').textContent.replace(/\.$/, '')) + `. Personal model: ${km.examples} of 20 plays rated (keep favoriting, exporting and deleting)`;
+    $('#taste-reset').style.display = S.learn && (Object.keys(t).length || km.examples) ? '' : 'none';
     $('#weekly-now').style.display = S.weekly ? '' : 'none';
   }
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
@@ -306,4 +309,15 @@ function voiceUI(v) {
     : !v.mic ? 'No microphone found. Plug one in and restart CLIPCO'
     : v.listening ? `Listening to ${v.mic}. Say “clip that”`
     : `Ready. Listens to ${v.mic} during games`;
+}
+
+// vision model: download progress, then what it costs (from the 1 s state poll)
+function visionUI(v) {
+  const n = $('#vision-note'); if (!n) return;
+  const base = 'Looks at a few frames of each play after the game to see how much is happening, and helps it learn what you like';
+  n.classList.toggle('warn', !!(S.vision && v && v.status === 'error'));
+  n.textContent = !S.vision || !v ? base + '. About 120 MB while it runs, only after a game, then it closes; 55 MB download the first time'
+    : v.status === 'downloading' ? `Downloading the vision model… ${Math.round(v.progress * 100)}%`
+    : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
+    : 'Ready. Runs after each game for about half a second per play, using about 120 MB, then closes';
 }

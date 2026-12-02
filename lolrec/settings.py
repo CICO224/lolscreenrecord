@@ -59,6 +59,7 @@ DEFAULTS = {
     "smart_beat": True,         # cut to the beat: highlights end on the song's drops
     "learn": True,              # learn what I like: favorites, exports and deletes nudge the scores
     "weekly": True,             # best of the week: a montage of the week's top plays, every Monday
+    "vision": False,            # vision model: looks at frames of each highlight after the game (~130 MB while it runs)
     "pre_seconds": 15,
     "post_seconds": 5,
     "manual_seconds": 30,
