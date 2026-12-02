@@ -58,7 +58,7 @@ const PV = { t: 0, playing: false, seg: -1, clock: 0, base: 0, segs: [], total: 
 // where the song sits, per game: when it comes in ("at") and how far into the song it starts ("from")
 function pvSync() {
   MSET.sync = MSET.sync || {};
-  const k = ED ? ED.game.key : '_';
+  const q = edQueued(), k = ED ? ED.game.key + (q ? '#' + q.id : '') : '_'; // one by one: each moment has its own
   return MSET.sync[k] = MSET.sync[k] || { at: 0, from: 0 };
 }
 // the picked moments in export order (same merge as the export), after the title card
@@ -66,7 +66,7 @@ function pvBuild() {
   const segs = [];
   let t = 0;
   if (!ED) return { segs, total: 0 };
-  const picked = ED.moments.filter(m => m.picked).map(m => ({ a: m.vs, b: m.ve, kind: m.kind })).sort((x, y) => x.a - y.a);
+  const picked = edOut().map(m => ({ a: m.vs, b: m.ve, kind: m.kind })).sort((x, y) => x.a - y.a);
   const merged = [];
   for (const r of picked) { const l = merged[merged.length - 1]; if (l && r.a <= l.b + 1) l.b = Math.max(l.b, r.b); else merged.push({ ...r }); }
   if (merged.length && $('#ed-intro').checked) { segs.push({ card: true, from: 0, len: 3 }); t = 3; }
@@ -332,11 +332,11 @@ function songDrops() {
 }
 // your best play: the picked moment with the highest score, at its key second in the video
 function bestPlay() {
-  let best = null;
+  let best = null; const out = edOut();
   for (const s of PV.segs) {
     if (s.card) continue;
     for (const m of ED.moments) {
-      if (!m.picked || m.vk < s.a || m.vk > s.b) continue;
+      if (!out.includes(m) || m.vk < s.a || m.vk > s.b) continue;
       if (!best || (m.score || 0) > (best.m.score || 0)) best = { m, t: s.from + m.vk - s.a };
     }
   }
@@ -364,7 +364,7 @@ function pvFrame() {
   const vert = isVert(), f = pvSync().focus ?? 0.5, v = pvV();
   $('#pv-screen').classList.toggle('vert', vert);
   $('#pv-crop').classList.toggle('on', vert);
-  $('#ed-export').textContent = (ED && ED.game.edit_of ? 'Export video' : 'Export highlight video') + (vert ? ' · 9:16' : '');
+  edSplitUI();
   if (document.activeElement !== $('#pv-focus')) $('#pv-focus').value = Math.round(f * 100);
   // export crop: left = clamp(iw*f - cw/2); as object-position that is left / (iw - cw)
   const r = v.videoWidth && v.videoHeight ? Math.min(1, v.videoHeight * 9 / 16 / v.videoWidth) : 0.316;
@@ -394,7 +394,7 @@ edV().addEventListener('play', () => { if (PV.playing) pvPause(); });
 window.addEventListener('resize', () => { if (ED && pvOpen()) pvDrawSong(); });
 // the export's name: a single moment is named after itself
 function outName() {
-  const picked = ED ? ED.moments.filter(m => m.picked) : [];
+  const picked = edOut();
   return picked.length === 1 ? picked[0].title : ED && ED.game.edit_of ? (ED.game.title || 'Clip') : 'Highlights';
 }
 // rank on the title card: only for ranked games, and only if you want it there
@@ -439,18 +439,79 @@ $('#ed-skin-sel').onchange = async e => {
   if (r.ok) { g.skin_id = num; drawPreview(); toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
 };
 $('#ed-intro').addEventListener('change', loadSkins);
-$('#ed-export').onclick = async () => {
-  // picked moments in game order; overlapping ranges merge so nothing plays twice
-  const rs = ED.moments.filter(m => m.picked).map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
+/* export: one video from every picked moment, or one video per moment. One by one, the editor
+   takes you through the moments (each with its own music timing); "same format for all" exports
+   them all straight away with the settings you have now. */
+function edPayload(ms, title, batch) {
+  // moments in game order; overlapping ranges merge so nothing plays twice
+  const rs = ms.map(m => [m.vs, m.ve]).sort((a, b) => a[0] - b[0]);
   const merged = [];
   for (const r of rs) { const last = merged[merged.length - 1]; if (last && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]); else merged.push([...r]); }
-  pvPause();
   const sync = pvSync();
   const music = $('#ed-music').value ? { id: $('#ed-music').value, volume: (MSET.volume ?? 60) / 100, game: (MSET.game ?? 70) / 100,
     at: sync.at, start: sync.from, duck: $('#pv-duck').checked } : null;
-  const r = await api.post('/api/highlights', { game: ED.game.key, ranges: merged, intro: $('#ed-intro').checked,
-    title: $('#ed-out-name').value.trim() || outName(), music, vertical: isVert() ? (sync.focus ?? 0.5) : null,
-    mode: queueLabel(ED.game), rank: showRank() });
+  return { game: ED.game.key, ranges: merged, intro: $('#ed-intro').checked, title, music,
+    vertical: isVert() ? (sync.focus ?? 0.5) : null, mode: queueLabel(ED.game), rank: showRank(), batch };
+}
+const edEach = () => $('#ed-split').value === 'each' && ED.moments.filter(m => m.picked).length > 1;
+function edSplitUI() {
+  const n = ED ? ED.moments.filter(m => m.picked).length : 0, q = ED && ED.queue;
+  $('#ed-split-wrap').style.display = n > 1 && !q ? '' : 'none';
+  $('#ed-same-wrap').style.display = n > 1 && !q && $('#ed-split').value === 'each' ? '' : 'none';
+  $('#ed-q').style.display = q ? '' : 'none';
+  $('#ed-export').textContent = q ? `Export ${ED.qi + 1} of ${q.length}${ED.qi + 1 < q.length ? ' · next' : ''}`
+    : edEach() ? `Export ${n} videos${$('#ed-same').checked ? '' : ' one by one'}`
+    : (ED && ED.game.edit_of ? 'Export video' : 'Export highlight video') + (isVert() ? ' · 9:16' : '');
+}
+$('#ed-split').value = MSET.split === 'each' ? 'each' : 'one';
+$('#ed-same').checked = !!MSET.same;
+$('#ed-split').onchange = e => { MSET.split = e.target.value; saveMSet(); e.target.blur(); if (ED) drawSummary(); };
+$('#ed-same').onchange = e => { MSET.same = e.target.checked; saveMSet(); e.target.blur(); if (ED) drawSummary(); };
+function edQueueShow() { // put the queue's current moment in the editor and the preview
+  const m = edQueued(); if (!m) return edQueueEnd();
+  pvPause(); PV.t = 0;
+  ED.sel = ED.moments.indexOf(m); ED.loop = false; edV().pause(); edV().currentTime = m.vs;
+  $('#ed-out-name').value = '';
+  drawEditor(); if (ED.zoom > 1) followHead();
+  if (!pvOpen()) pvShow(true);
+  $('#ed-pv').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function edQueueEnd(msg) {
+  const done = ED && ED.qDone;
+  if (ED) { ED.queue = null; ED.sel = null; }
+  $('#ed-out-name').value = '';
+  drawEditor();
+  if (msg !== false) toast(done ? `${done} video${done === 1 ? ' is' : 's are'} exporting — you’ll get a notification for each` : 'Nothing exported');
+}
+$('#ed-q-skip').onclick = () => { ED.qi++; ED.qi < ED.queue.length ? edQueueShow() : edQueueEnd(); };
+$('#ed-q-stop').onclick = () => edQueueEnd();
+$('#ed-export').onclick = async () => {
+  pvPause();
+  const picked = ED.moments.filter(m => m.picked).sort((a, b) => a.vs - b.vs);
+  if (ED.queue) { // one by one: export this moment, then show the next
+    const m = edQueued();
+    const r = await api.post('/api/highlights', edPayload([m], $('#ed-out-name').value.trim() || outName()));
+    if (!r.ok) return toast('Couldn’t start the export', true);
+    ED.qDone++; ED.qi++;
+    if (ED.qi < ED.queue.length) { toast(`Exporting “${m.title}” · now set up ${ED.qi + 1} of ${ED.queue.length}`); edQueueShow(); }
+    else edQueueEnd();
+    return;
+  }
+  if (edEach()) {
+    if (!$('#ed-same').checked) {
+      ED.queue = picked.map(m => m.id); ED.qi = 0; ED.qDone = 0;
+      toast(`Moment 1 of ${picked.length}: set it up in the preview, then export`);
+      return edQueueShow();
+    }
+    const base = $('#ed-out-name').value.trim();
+    let ok = 0;
+    for (const [i, m] of picked.entries()) {
+      const r = await api.post('/api/highlights', edPayload([m], base ? `${base} ${i + 1}` : m.title, [i + 1, picked.length]));
+      if (r.ok) ok++;
+    }
+    return toast(ok ? `Making ${ok} videos, one after another — you’ll get a notification when they’re done` : 'Couldn’t start the export', !ok);
+  }
+  const r = await api.post('/api/highlights', edPayload(picked, $('#ed-out-name').value.trim() || outName()));
   toast(r.ok ? 'Making your highlight video — you’ll get a notification' : 'Couldn’t start the export', !r.ok);
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-editor]'); if (b) { e.stopPropagation(); openEditor(b.dataset.editor); } });

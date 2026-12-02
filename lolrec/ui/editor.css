@@ -171,3 +171,7 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .keep .txt { flex: 1; } .keep .txt small { display: block; color: var(--text-2); font-size: 12px; }
 .plink { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plink:hover { color: var(--accent); text-decoration: underline; }
+.ed-hint.keys-link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; font-size: 11.5px; }
+.ed-hint.keys-link:hover { color: var(--accent); }
+.ed-q { display: inline-flex; gap: 8px; margin-left: auto; }
+.ed-foot .sum .qtag { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-weight: 600; }

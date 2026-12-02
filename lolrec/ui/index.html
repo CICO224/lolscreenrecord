@@ -85,6 +85,7 @@
       </button>
     </div>
     <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
+    <div class="banner full" id="full-banner"><svg class="i"><use href="#i-warn"/></svg><span id="full-text"></span><button class="btn primary" id="full-fix">Choose what to delete</button></div>
     <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span class="upd-body"><span id="update-text"></span><span class="upd-bar" id="update-bar"><i id="update-fill"></i></span></span><button class="btn primary" id="update-now">Update now</button></div>
     <div class="tiles">
       <div class="card tile"><small>CPU usage</small><b id="t-cpu">—</b></div>
@@ -156,17 +157,7 @@
       <button class="btn" id="ed-back" style="display:none">‹ All games</button>
       <h1 id="ed-title">Editor</h1>
       <span class="spacer"></span>
-      <span class="ed-hint" id="ed-keys" title="Space  play / pause
-←/→  5 s   (Shift: 1 s)
-, / .  one frame
-I / O  set start / end of the selected moment
-S  split the selected moment at the playhead
-M  start / stop a new moment
-P  add to / remove from video
-Delete  remove the selected moment
-N / B  next / previous moment
-F  fullscreen
-Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
+      <button class="ed-hint keys-link" id="ed-keys">⌨ Keyboard shortcuts</button>
     </div>
     <div id="ed-pick"></div>
     <div class="ed-wrap" id="ed-main" style="display:none">
@@ -258,6 +249,10 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
         <button class="btn primary" id="ed-export">Export highlight video</button>
         <div class="ed-out">
           <label class="fld"><span>Name</span><input id="ed-out-name" maxlength="100" spellcheck="false" placeholder="Highlights"></label>
+          <label class="fld" id="ed-split-wrap" style="display:none"><span>Export as</span><select class="pop" id="ed-split" title="Several moments: one video with all of them, or one video each">
+            <option value="one">One video</option><option value="each">One video per moment</option></select></label>
+          <label class="fld" id="ed-same-wrap" style="display:none" title="On: every moment is exported straight away with the settings you have now. Off: the editor takes you through them one at a time"><span class="switch sm"><input type="checkbox" id="ed-same"><i></i></span>Use the same format for all</label>
+          <span class="ed-q" id="ed-q" style="display:none"><button class="btn" id="ed-q-skip" title="Don’t export this one">Skip</button><button class="btn" id="ed-q-stop">Stop</button></span>
         </div>
       </div>
     </div>
@@ -310,12 +305,10 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
     </div>
     <p class="foot" id="sens-foot"></p>
 
-    <h2>Clip length &amp; extras</h2>
+    <h2>Clip length</h2>
     <div class="list">
       <div class="item"><div class="label">Before the play</div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">After the play</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
-      <div class="item"><div class="label">Always clip my assists</div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
-      <div class="item"><div class="label">Always clip my deaths</div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
     </div>
 
     <h2>Instant replay</h2>
@@ -323,6 +316,10 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
       <div class="item"><div class="label">Shortcut<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
       <div class="item"><div class="label">Clip length</div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
     </div>
+
+    <h2 id="keys-h">Editor shortcuts</h2>
+    <div class="list" id="ed-keymap"></div>
+    <p class="foot">Click a shortcut, then press the key you want. Backspace removes it.</p>
 
     <h2>Video</h2>
     <div class="list">
@@ -347,15 +344,17 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
     <h2>Storage</h2>
     <div class="list">
       <div class="item"><div class="label">Save location</div><span class="value" id="out-dir"></span><button class="btn" id="pick-folder">Change…</button></div>
-      <div class="item"><div class="label">Storage limit<small>Oldest videos are removed when full</small></div>
+      <div class="item"><div class="label">Storage limit<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="500">500 GB</option><option value="0">No limit</option><option value="custom">Custom…</option></select>
         <span id="custom-gb" style="display:none;align-items:center;gap:6px"><input id="custom-gb-in" type="number" min="1" max="2000" step="1" class="keycap" style="min-width:0;width:84px;text-align:right"> GB</span></div>
+      <div class="item" id="row-full"><div class="label">When storage is full<small id="full-note">After the game, CLIPCO asks you what to delete</small></div>
+        <select class="pop" data-k="storage_full"><option value="ask">Ask me what to delete</option><option value="oldest">Delete oldest first</option><option value="biggest">Delete biggest first</option><option value="clips">Delete clips only, oldest first</option></select></div>
       <div class="item"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
     </div>
 
     <div class="list storage-box" id="storage" style="margin-top:12px">
-      <div style="display:flex;align-items:baseline;gap:8px"><b>Storage used</b><span class="spacer"></span><small id="storage-free" style="color:var(--text-2)"></small></div>
+      <div style="display:flex;align-items:center;gap:8px"><b>Storage used</b><span class="spacer"></span><small id="storage-free" style="color:var(--text-2)"></small><button class="btn" id="free-up">Free up space…</button></div>
       <div class="smeter" id="storage-bar"></div>
       <div class="legend" id="storage-legend"></div>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -432,6 +431,11 @@ Ctrl+Z  undo">⌨ Keyboard shortcuts</span>
   <div class="ask-err" id="ask-err"></div>
   <div class="ask-btns"><button type="button" class="btn" id="ask-cancel">Cancel</button><button type="submit" class="btn primary" id="ask-ok">OK</button></div>
 </form></div>
+<div class="sheet" id="cleanup"><div class="box clean">
+  <b>Free up space</b><p id="clean-text"></p>
+  <div class="seg" id="clean-sort"><button data-v="oldest" class="on">Oldest</button><button data-v="biggest">Biggest</button><button data-v="clips">Clips only</button></div>
+  <div class="clean-list" id="clean-list"></div>
+  <div class="btns"><span class="clean-sum" id="clean-sum"></span><button class="btn" id="clean-cancel">Not now</button><button class="btn primary danger-bg" id="clean-go">Delete</button></div></div></div>
 <div class="sheet" id="sheet"><div class="box">
   <b id="sheet-title"></b><p id="sheet-text"></p>
   <input id="sheet-input" class="sheet-in" style="display:none" maxlength="40" spellcheck="false">

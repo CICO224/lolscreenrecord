@@ -520,19 +520,36 @@ class Library:
         return sorted((p for p in self.folder.glob("*.mp4") if not p.name.endswith(".part.mp4")),
                       key=lambda p: p.stat().st_mtime)
 
-    def enforce_limit(self, max_bytes: int) -> None:
-        """Delete the oldest non-favorite videos until the folder fits in max_bytes."""
+    def over_limit(self, max_bytes: int) -> int:
+        """How many bytes the videos are over the limit (0 when they fit or there's no limit)."""
         if max_bytes <= 0:
-            return
-        favs = self._favorites()
+            return 0
+        return max(0, sum(p.stat().st_size for p in self._videos()) - max_bytes)
+
+    def enforce_limit(self, max_bytes: int, order: str = "oldest", clips_only: bool = False,
+                      keep: set[str] | None = None) -> int:
+        """Delete non-favorite videos until the folder fits in max_bytes: oldest or biggest
+        first, optionally only clips (never full games or reels). Videos in `keep` stay.
+        Returns how many bytes are still over the limit."""
+        if max_bytes <= 0:
+            return 0
+        favs, keep = self._favorites(), keep or set()
         files = self._videos()
         total = sum(p.stat().st_size for p in files)
-        for victim in [p for p in files if p.name not in favs]:
+        with self._lock:
+            data = self._load()
+        kind = lambda p: (data.get(p.name) or {}).get("kind", "clip")  # noqa: E731
+        victims = [p for p in files if p.name not in favs and p.name not in keep
+                   and not (clips_only and kind(p) in ("game", "reel"))]
+        if order == "biggest":
+            victims.sort(key=lambda p: p.stat().st_size, reverse=True)
+        for victim in victims:
             if total <= max_bytes:
                 break
             total -= victim.stat().st_size
             log.info("storage limit: deleting %s", victim.name)
             self.delete(victim.name)
+        return max(0, total - max_bytes)
 
     def delete_older_than(self, days: int) -> int:
         """Delete non-favorite videos older than `days`. Returns how many."""

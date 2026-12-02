@@ -79,6 +79,9 @@ function render(s) {
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
 
+  storageOver = s.storage_over || 0; // over the storage limit: ask what to delete (never during a game)
+  $('#full-banner').classList.toggle('show', storageOver > 0 && !s.in_game);
+  $('#full-text').textContent = `Storage full: your videos are ${size(storageOver)} over your limit.` + (s.storage_full === 'ask' ? '' : ' Only favorites and protected videos are left.');
   const up = s.update_progress;
   $('#update-banner').classList.toggle('show', !!(s.update || up));
   $('#update-banner').classList.toggle('busy', !!up);

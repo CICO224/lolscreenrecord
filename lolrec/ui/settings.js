@@ -106,6 +106,14 @@ function renderSettings() {
     everything: 'Anything you were part of, including assists in fights and your team’s objectives.',
   }[S.sensitivity];
   $('#region-auto').textContent = O.detected_region ? `Automatic (${O.regions[O.detected_region] || O.detected_region})` : 'Automatic';
+  $('#full-note').textContent = {
+    ask: 'Nothing is deleted. After the game, CLIPCO asks you what to delete',
+    oldest: 'The oldest videos are deleted automatically',
+    biggest: 'The biggest videos (usually full games) are deleted automatically',
+    clips: 'Only clips are deleted, oldest first. Full games and highlight videos stay',
+  }[S.storage_full] || '';
+  $('#row-full').style.display = S.storage_limit_gb ? '' : 'none';
+  drawKeymap();
   $('#mode-foot').textContent = {
     editor: 'Records every game in full and marks the key moments. Afterwards, open the editor, pick the moments you want and export one highlight video. If you pick nothing, you still have the full game.',
     clips: 'Keeps the last couple of minutes in a small rolling buffer and saves each highlight as its own clip. Uses the least disk space.',
@@ -151,19 +159,102 @@ $('#pick-folder').onclick = async () => {
 $('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">CLIPCO has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
 
 // Hotkey recorder: click, then press a combination (Esc cancels, Backspace clears).
+// While it listens, CLIPCO lets go of the current shortcut, so pressing it here doesn't save a clip.
 const hk = $('#hotkey');
-hk.onclick = () => { hk.classList.add('listening'); hk.textContent = 'Press keys…'; };
-hk.addEventListener('blur', () => { if (hk.classList.contains('listening')) { hk.classList.remove('listening'); renderSettings(); } });
+const hkResume = () => api.post('/api/hotkey/pause', { paused: false }).then(loadSettings);
+hk.onclick = async () => {
+  if (hk.classList.contains('listening')) return;
+  hk.classList.add('listening'); hk.textContent = 'Press keys…';
+  await api.post('/api/hotkey/pause', { paused: true });
+};
+hk.addEventListener('blur', () => { if (hk.classList.contains('listening')) { hk.classList.remove('listening'); renderSettings(); hkResume(); } });
 hk.addEventListener('keydown', e => {
   if (!hk.classList.contains('listening')) return;
   e.preventDefault();
   if (e.key === 'Escape') { hk.blur(); return; }
-  if (e.key === 'Backspace') { hk.classList.remove('listening'); set('hotkey', ''); return; }
+  if (e.key === 'Backspace') { hk.classList.remove('listening'); set('hotkey', '').then(hkResume); return; }
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
   let key = e.code.startsWith('Key') ? e.code.slice(3) : e.code.startsWith('Digit') ? e.code.slice(5) : /^F\d+$/.test(e.key) ? e.key : ({ Home: 'Home', End: 'End', Insert: 'Insert', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause' })[e.key];
   if (!key) return;
   const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean);
   if (!mods.length && !/^F\d+$/.test(key)) { hk.textContent = 'Add Ctrl, Alt or Shift'; return; }
   hk.classList.remove('listening');
-  set('hotkey', [...mods, key].join('+'));
+  const combo = [...mods, key].join('+');
+  if (combo === S.hotkey) toast(`Kept ${combo}`);
+  set('hotkey', combo).then(hkResume);
+  hk.blur();
 });
+
+/* ---------- editor shortcuts ---------- */
+function drawKeymap() {
+  const km = edKeymap(), listening = $('#ed-keymap .keycap.listening');
+  if (listening && document.activeElement === listening) return;
+  const changed = ED_ACTIONS.some(([a, , d]) => km[a] !== d);
+  $('#ed-keymap').innerHTML = ED_ACTIONS.map(([a, label]) => `<div class="item"><div class="label">${esc(label)}</div>
+    <button class="keycap" data-ek="${a}">${esc(keyName(km[a]))}</button></div>`).join('')
+    + `<div class="item"><div class="label">Undo<small>Always Ctrl+Z</small></div><button class="btn" id="keys-reset" ${changed ? '' : 'disabled'}>Reset all</button></div>`;
+}
+function saveKeymap(km) {
+  const diff = Object.fromEntries(ED_ACTIONS.filter(([a, , d]) => km[a] !== d).map(([a]) => [a, km[a]]));
+  set('editor_keys', Object.keys(diff).length ? JSON.stringify(diff) : '').then(() => { drawKeymap(); edKeyTitles(); });
+}
+$('#ed-keymap').addEventListener('click', e => {
+  if (e.target.id === 'keys-reset') return saveKeymap(Object.fromEntries(ED_ACTIONS.map(([a, , d]) => [a, d])));
+  const b = e.target.closest('[data-ek]'); if (!b) return;
+  b.classList.add('listening'); b.textContent = 'Press a key…'; b.focus();
+});
+$('#ed-keymap').addEventListener('focusout', e => { if (e.target.classList.contains('listening')) { e.target.classList.remove('listening'); drawKeymap(); } });
+$('#ed-keymap').addEventListener('keydown', e => {
+  const b = e.target.closest('[data-ek].listening'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (['Control', 'Shift', 'Alt', 'Meta', 'Tab'].includes(e.key)) return;
+  if (e.key === 'Escape') { b.blur(); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey) { b.textContent = 'Use a key without Ctrl or Alt'; return; }
+  const km = edKeymap(), a = b.dataset.ek, key = e.key === 'Backspace' ? '' : normKey(e.key);
+  const other = key && Object.keys(km).find(x => x !== a && km[x] === key);
+  if (other) { km[other] = ''; toast(`${keyName(key)} was “${ED_ACTIONS.find(x => x[0] === other)[1]}” — that one has no key now`); }
+  km[a] = key; b.classList.remove('listening'); b.blur(); saveKeymap(km);
+});
+
+/* ---------- storage full: pick what to delete ---------- */
+let storageOver = 0;
+const KIND_NAMES = { game: 'Full game', reel: 'Highlight video' };
+async function openCleanup(sort) {
+  const box = $('#cleanup');
+  await loadSettings(); // the limit may have just changed
+  sort = sort || (S.storage_full && S.storage_full !== 'ask' ? S.storage_full : 'oldest');
+  $$('#clean-sort button').forEach(b => b.classList.toggle('on', b.dataset.v === sort));
+  let list = (await api.get('/api/clips')).filter(c => !c.fav);
+  if (sort === 'clips') list = list.filter(c => !KIND_NAMES[c.kind]);
+  list.sort(sort === 'biggest' ? (a, b) => b.size - a.size : (a, b) => a.created - b.created);
+  let need = storageOver;
+  const pick = new Set(list.filter(c => need > 0 && (need -= c.size, true)).map(c => c.id));
+  $('#clean-text').textContent = storageOver > 0
+    ? `Your videos are ${size(storageOver)} over your ${S.storage_limit_gb} GB limit. The ones ticked would bring you back under it — change them however you like. Favorites aren’t listed.`
+    : 'You’re within your storage limit. Tick anything you don’t need anymore. Favorites aren’t listed.';
+  $('#clean-list').innerHTML = list.length ? list.map(c => `<label class="clean-row"><input type="checkbox" data-del="${esc(c.id)}" ${pick.has(c.id) ? 'checked' : ''}>
+      <div class="t" ${thumbStyle(c)}></div><span class="txt"><b>${esc(c.title)}</b><small>${KIND_NAMES[c.kind] || 'Clip'} · ${esc(when(c.created))}</small></span>
+      <span class="sz">${size(c.size)}</span></label>`).join('') : '<div class="empty">Nothing to delete here.</div>';
+  const sum = () => {
+    const chosen = list.filter(c => $(`[data-del="${CSS.escape(c.id)}"]`).checked), bytes = chosen.reduce((a, c) => a + c.size, 0);
+    $('#clean-sum').textContent = chosen.length ? `${size(bytes)}` + (storageOver > 0 ? (bytes >= storageOver ? ' · enough' : ` · still ${size(storageOver - bytes)} over`) : '') : '';
+    $('#clean-go').disabled = !chosen.length;
+    $('#clean-go').textContent = chosen.length ? `Delete ${chosen.length} video${chosen.length === 1 ? '' : 's'}` : 'Delete';
+    return chosen;
+  };
+  $('#clean-list').onchange = sum; sum();
+  $('#clean-go').onclick = async () => {
+    const chosen = sum(); if (!chosen.length) return;
+    $('#clean-go').disabled = true;
+    for (const c of chosen) await api.post('/api/clip/delete', { id: c.id });
+    box.classList.remove('show');
+    toast(`Deleted ${chosen.length} video${chosen.length === 1 ? '' : 's'} · ${size(chosen.reduce((a, c) => a + c.size, 0))} freed`);
+    loadClips(); if ($('#settings').classList.contains('on')) loadStorage();
+  };
+  box.classList.add('show');
+}
+$('#clean-sort').onclick = e => { const b = e.target.closest('button'); if (b) openCleanup(b.dataset.v); };
+$('#clean-cancel').onclick = () => $('#cleanup').classList.remove('show');
+$('#cleanup').addEventListener('mousedown', e => { if (e.target.id === 'cleanup') $('#cleanup').classList.remove('show'); });
+$('#full-fix').onclick = () => openCleanup();
+$('#free-up').onclick = () => openCleanup();

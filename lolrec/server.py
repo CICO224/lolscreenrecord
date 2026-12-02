@@ -28,6 +28,14 @@ UI_DIR = Path(__file__).resolve().parent / "ui"
 PORT = int(os.environ.get("LOLREC_PORT", "47321"))  # override only for testing
 
 
+def _batch(value) -> tuple[int, int] | None:
+    """[i, n] for video i of n in a one-by-one export, else None."""
+    if (isinstance(value, list) and len(value) == 2 and all(type(x) is int for x in value)
+            and 1 <= value[0] <= value[1] <= 500):
+        return value[0], value[1]
+    return None
+
+
 def make_handler(engine: Engine, on_quit):
     allowed_hosts = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 
@@ -254,7 +262,10 @@ def make_handler(engine: Engine, on_quit):
                     body.get("music") if isinstance(body.get("music"), dict) else None,
                     float(body["vertical"]) if isinstance(body.get("vertical"), (int, float))
                     and math.isfinite(body["vertical"]) else None,
-                    str(body.get("mode") or ""), bool(body.get("rank")))})
+                    str(body.get("mode") or ""), bool(body.get("rank")), _batch(body.get("batch")))})
+            if path == "/api/hotkey/pause":
+                engine.pause_hotkey(bool(body.get("paused")))
+                return self._json({"ok": True})
             if path == "/api/rank":
                 return self._json({"rank": engine.rank(str(body.get("game", "")))})
             if path == "/api/loudness":

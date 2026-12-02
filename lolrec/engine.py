@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import ctypes
+import itertools
 import json
 import logging
 import math
@@ -80,6 +81,11 @@ class Engine:
         self._tasks_lock = threading.Lock()
         self._lock = threading.RLock()
         self._restarts = 0
+        self._hotkey_pause = None
+        self._storage_warned = False  # one "storage full" warning per game
+        self._export_cv = threading.Condition()  # exports run one after another, in order
+        self._export_tickets = itertools.count()
+        self._export_next = 0
 
     # -- background tasks --------------------------------------------------------
     @property
@@ -225,7 +231,7 @@ class Engine:
                                      duration=dur, game=game_key)
                     self._notify(f"Saved {title.lower()} ({int(dur // 60)}:{int(dur % 60):02d})",
                                  toast=False)  # the post-game summary is the notification
-                    self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+                    self._enforce_storage(keep=out.name)
                 else:
                     self._notify("Couldn't save the full game", error=True)
             finally:
@@ -327,6 +333,7 @@ class Engine:
                 self._snapshot_scores()
                 self._game_id += 1
                 self.feed.clear()
+                self._storage_warned = False
                 self._feed("Game started", "info")
                 threading.Thread(target=self._label_game, args=(self.game_key,), daemon=True,
                                  name="queue").start()
@@ -810,13 +817,31 @@ class Engine:
 
     def export_highlights(self, game_key: str, ranges: list, intro: bool, title: str = "",
                           music: dict | None = None, vertical: float | None = None,
-                          mode: str = "", show_rank: bool = False) -> bool:
-        """Cut the picked moments (seconds into the full-game video) into one video."""
+                          mode: str = "", show_rank: bool = False, batch: tuple[int, int] | None = None) -> bool:
+        """Cut the picked moments (seconds into the full-game video) into one video.
+        `batch` (i, n): this is video i of n exported one by one; only the last one notifies."""
         game, parts = self._parts(game_key, ranges)
         if not parts:
             return False
 
-        def work():
+        ticket = next(self._export_tickets)  # several exports wait their turn instead of sharing the CPU
+
+        def run():
+            with self._export_cv:
+                self._export_cv.wait_for(lambda: self._export_next == ticket)
+            try:
+                with self._task(f"Making video {batch[0]} of {batch[1]}…" if batch else "Making your highlight video…"):
+                    try:
+                        build()
+                    except Exception:  # noqa: BLE001
+                        log.exception("export failed")
+                        self._notify("Making your highlight video failed", error=True)
+            finally:
+                with self._export_cv:
+                    self._export_next += 1
+                    self._export_cv.notify_all()
+
+        def build():
             champ = game.get("champion")
             card = self._title_card(game, mode, show_rank) if intro else None
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
@@ -830,9 +855,12 @@ class Engine:
                            min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
             self.library.add(out, title=name or f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
                              kind="reel", champion=champ, duration=dur, game=game_key)
-            self._notify("Your highlight video is ready", page="library")
+            if not batch:
+                self._notify("Your highlight video is ready", page="library")
+            elif batch[0] >= batch[1]:
+                self._notify(f"All {batch[1]} videos are ready", page="library")
 
-        self._job("Making your highlight video…", work)
+        threading.Thread(target=run, daemon=True, name="export").start()
         return True
 
     def frame(self, game_key: str, t: float) -> Path | None:
@@ -898,7 +926,7 @@ class Engine:
         self.game_clips.append({"path": out, "title": title, "kind": kind,
                                 "score": score if score is not None else 5,
                                 "at": start})
-        self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+        self._enforce_storage(keep=out.name)
         self._notify(f"Saved: {title}")
 
     def _make_reel(self, clips: list[dict], champ: str | None, game_key: str | None = None) -> None:
@@ -1029,9 +1057,33 @@ class Engine:
             n = self.library.delete_older_than(int(self.settings["auto_delete_days"]))
             if n:
                 log.info("auto-cleanup removed %d old clips", n)
-            self.library.enforce_limit(int(self.settings["storage_limit_gb"] * 1024**3))
+            self._enforce_storage()
         except Exception:  # noqa: BLE001
             log.exception("cleanup failed")
+
+    def _enforce_storage(self, keep: str | None = None) -> None:
+        """Keep the video folder under the storage limit the way the user chose: delete
+        automatically (oldest, biggest or clips only), or leave everything and ask after the game."""
+        limit_gb = self.settings["storage_limit_gb"]
+        limit, policy = int(limit_gb * 1024**3), self.settings["storage_full"]
+        if policy == "ask":
+            over = self.library.over_limit(limit)
+        else:
+            over = self.library.enforce_limit(limit, "biggest" if policy == "biggest" else "oldest",
+                                              clips_only=policy == "clips", keep={keep} if keep else None)
+        if over <= 0:
+            self._storage_warned = False
+        elif not self.in_game and not self._storage_warned:  # never interrupt a game
+            self._storage_warned = True
+            self._notify(f"Storage full: {over / 1024**3:.1f} GB over your {limit_gb} GB limit. "
+                         "Open CLIPCO to choose what to delete", page="home")
+
+    def storage_over(self) -> int:
+        """Bytes over the storage limit, recounted only when the library or the limit changes."""
+        key = (self.library.version, self.settings["storage_limit_gb"], id(self.library))
+        if getattr(self, "_over_cache", (None, 0))[0] != key:
+            self._over_cache = (key, self.library.over_limit(int(self.settings["storage_limit_gb"] * 1024**3)))
+        return self._over_cache[1]
 
     def _session_summary(self, clips: list[dict]) -> None:
         """One notification after each game: result, how many highlights, the best one."""
@@ -1208,6 +1260,7 @@ class Engine:
     def apply_settings(self, changes: dict) -> dict:
         applied = self.settings.update(changes)
         if "hotkey" in applied:
+            self._hotkey_pause = None
             self.hotkey.set(applied["hotkey"])
         if "output_dir" in applied:
             self.library = Library(self.settings.output_dir)
@@ -1226,6 +1279,16 @@ class Engine:
             if "clip_fights" in applied:
                 self.collector.fights = applied["clip_fights"]
         return applied
+
+    def pause_hotkey(self, paused: bool) -> None:
+        """While Settings records a new shortcut, the current one is let go, so pressing it
+        there types the keys instead of saving a clip. It comes back by itself after 30 s."""
+        self._hotkey_pause = token = object() if paused else None
+        if paused:
+            self.hotkey.stop()
+            threading.Timer(30, lambda: self._hotkey_pause is token and self.pause_hotkey(False)).start()
+        elif self.settings["hotkey"] and not self.hotkey.ok:
+            self.hotkey.set(self.settings["hotkey"])
 
     def region(self) -> str:
         """op.gg region: the user's choice, else detected from the League client config."""
@@ -1274,6 +1337,8 @@ class Engine:
             "busy": self.busy,
             "hotkey": self.settings["hotkey"],
             "hotkey_ok": self.hotkey.ok,
+            "storage_over": self.storage_over(),
+            "storage_full": self.settings["storage_full"],
             "library_version": self.library.version,
             "nav": self.nav,
             "update": self.update,

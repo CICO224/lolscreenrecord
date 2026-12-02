@@ -163,10 +163,10 @@ class Detector:
                 m.tags.append((40, f"Solo kill on {v}", "kill"))
             return m
         if any(self.is_me(a) for a in assisters):
-            if o["clip_assists"]:
+            if o.get("clip_assists"):  # the editor marks every assist; Clips only skips them
                 return Moment(score=2, tags=[(5, "Assist", "assist")], force=True, **base)
             return Moment(score=1, involved=o["clip_fights"], **base)
-        if self.is_me(victim) and o["clip_deaths"]:
+        if self.is_me(victim) and o.get("clip_deaths"):
             return Moment(score=2, tags=[(3, "Death", "death")], force=True, **base)
         # Not you: context for teamfight detection.
         return Moment(score=1, involved=False, **base)

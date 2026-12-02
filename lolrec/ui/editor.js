@@ -9,6 +9,9 @@ const FILTERS = [['all', 'All'], ['picked', 'Picked'], ['kill', 'Kills'], ['figh
 let ED = null; // { game, t0, moments, sel, filter, zoom }
 const edV = () => $('#ed-video');
 { const v = $('#ed-video'), play = v.play; v.play = function () { return play.call(this).catch(() => {}); }; } // pause() mid-start is fine
+// what the export and the preview are made of: the picked moments, or, while exporting one by one, the current one
+const edQueued = () => ED && ED.queue ? ED.moments.find(m => m.id === ED.queue[ED.qi]) || null : null;
+const edOut = () => { if (!ED) return []; const q = edQueued(); return q ? [q] : ED.moments.filter(m => m.picked); };
 const edDur = () => { const d = edV().duration; return isFinite(d) && d > 0 ? d : Math.max(60, ...(ED ? ED.moments.map(m => m.ve) : [60])); };
 
 async function showEditorHome() {
@@ -49,7 +52,7 @@ function openEditor(key) {
   ED.moments.sort((a, b) => a.vs - b.vs);
   $('#ed-title').textContent = g.edit_of ? g.title || 'Clip' : `${g.champion || 'Match'} · ${g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Game'}`;
   $('#ed-export').textContent = (g.edit_of ? 'Export video' : 'Export highlight video') + (isVert() ? ' · 9:16' : '');
-  loadSkins(); loadRank();
+  loadSkins(); loadRank(); edKeyTitles();
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
@@ -148,9 +151,10 @@ function drawEditor() {
 const mmss1 = t => `${mmss(t)}.${Math.floor(((t || 0) % 1) * 10)}`;
 function drawInspector() {
   const m = ED.sel != null ? ED.moments[ED.sel] : null, box = $('#ed-insp');
-  if (!m) { box.innerHTML = '<span class="ed-hint">Click a moment to edit it, double-click to add it to your video. Drag its edges to trim, or press M to mark your own.</span>'; return; }
+  if (!m) { box.innerHTML = `<span class="ed-hint">Click a moment to edit it, double-click to add it to your video. Drag its edges to trim, or press ${keyName(edKeymap().mark)} to mark your own.</span>`; return; }
   const types = [['kill', 'Kill'], ['fight', 'Teamfight'], ['objective', 'Objective'], ['escape', 'Escape'], ['assist', 'Assist'], ['death', 'Death'], ['manual', 'My moment']];
   const S_ = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  const km = edKeymap(), kk = a => km[a] ? ` (${keyName(km[a])})` : '';
   box.innerHTML = `<div class="ins-top">
       <span class="kbadge" style="--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">${KICON(m.kind)}</span>
       <input class="name" id="ed-name" value="${esc(m.title)}" spellcheck="false" title="Rename this moment">
@@ -164,25 +168,30 @@ function drawInspector() {
       <div class="grp"><button class="tb" data-ia="play" title="Play this moment">${S_('M8 5v14l11-7z')}Play</button>
         <button class="tb ${ED.loop ? 'on' : ''}" data-ia="loop" title="Loop this moment">${S_('M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4')}Loop</button></div>
       <div class="grp">
-        <button class="tb" data-ia="in" title="Start at the playhead (I)">${S_('M6 4v16M10 12h10M14 8l-4 4 4 4')}Start here</button>
+        <button class="tb" data-ia="in" title="Start at the playhead${kk('in')}">${S_('M6 4v16M10 12h10M14 8l-4 4 4 4')}Start here</button>
         <span class="tc"><button class="tb" data-ia="s-" title="Start 0.5 s earlier">−</button><small>IN</small><input class="tin" data-t="vs" value="${mmss1(m.vs)}" title="Start (type a time like 1:23.5)"><button class="tb" data-ia="s+" title="Start 0.5 s later">+</button></span>
         <span class="tc"><button class="tb" data-ia="e-" title="End 0.5 s earlier">−</button><small>OUT</small><input class="tin" data-t="ve" value="${mmss1(m.ve)}" title="End (type a time like 1:40)"><button class="tb" data-ia="e+" title="End 0.5 s later">+</button></span>
         <span class="tc"><small>LENGTH</small><input class="tin" data-t="len" value="${(m.ve - m.vs).toFixed(1)}s" title="Length in seconds — type e.g. 20"></span>
-        <button class="tb" data-ia="out" title="End at the playhead (O)">End here${S_('M18 4v16M4 12h10M10 8l4 4-4 4')}</button></div>
-      <div class="grp"><button class="tb" data-ia="split" title="Split at the playhead (S)">${S_('M6 7a2.6 2.6 0 1 0 0 .01M6 17a2.6 2.6 0 1 0 0 .01M8.2 8.4L20 18M8.2 15.6L20 6')}Split</button>
+        <button class="tb" data-ia="out" title="End at the playhead${kk('out')}">End here${S_('M18 4v16M4 12h10M10 8l4 4-4 4')}</button></div>
+      <div class="grp"><button class="tb" data-ia="split" title="Split at the playhead${kk('split')}">${S_('M6 7a2.6 2.6 0 1 0 0 .01M6 17a2.6 2.6 0 1 0 0 .01M8.2 8.4L20 18M8.2 15.6L20 6')}Split</button>
         <button class="tb" data-ia="dup" title="Duplicate">${S_('M8 8h11v11H8zM5 16V5h11')}Duplicate</button></div>
       <span class="spacer"></span>
-      <button class="btn ${m.picked ? '' : 'primary'}" data-ia="pick" title="P">${m.picked ? '✓ In your video' : '＋ Add to video'}</button>
-      <button class="icon-btn" data-ia="del" title="Delete moment (Del)" style="color:var(--red)"><svg class="i"><use href="#i-trash"/></svg></button>
+      <button class="btn ${m.picked ? '' : 'primary'}" data-ia="pick" title="Add to / remove from your video${kk('pick')}">${m.picked ? '✓ In your video' : '＋ Add to video'}</button>
+      <button class="icon-btn" data-ia="del" title="Delete moment${kk('del')}" style="color:var(--red)"><svg class="i"><use href="#i-trash"/></svg></button>
     </div>`;
 }
 function drawSummary() {
-  const picked = ED.moments.filter(m => m.picked);
+  const picked = edOut(), q = edQueued();
   const total = picked.reduce((a, m) => a + m.ve - m.vs, 0) + (picked.length && $('#ed-intro').checked ? 3 : 0);
-  $('#ed-sum').innerHTML = picked.length
+  $('#ed-sum').innerHTML = q
+    ? `<span class="qtag">${ED.qi + 1} of ${ED.queue.length}</span><b>${esc(q.title)}</b> · <b>${mmss(total)}</b>`
+    : picked.length > 1 && edEach()
+    ? `<b>${picked.length} moments</b>, each its own video`
+    : picked.length
     ? `<b>${picked.length} moment${picked.length === 1 ? '' : 's'}</b> in your video · <b>${mmss(total)}</b> long`
     : 'Pick moments to build a highlight video. Pick nothing and you keep the full game.';
   $('#ed-export').disabled = !picked.length;
+  edSplitUI();
   $('#ed-out-name').placeholder = outName();
   drawPreview();
 }
@@ -338,30 +347,58 @@ function stepMoment(dir) {
   const hit = dir > 0 ? list.find(([m]) => m.vs > t + .5) : [...list].reverse().find(([m]) => m.vs < t - 1);
   if (hit) { ED.sel = hit[1]; edV().currentTime = hit[0].vs; drawEditor(); if (ED.zoom > 1) followHead(); }
 }
+/* keyboard shortcuts: every action can be rebound in Settings → Editor shortcuts */
+const ED_ACTIONS = [
+  ['play', 'Play / pause', ' '], ['back', 'Back 5 s (hold Shift: 1 s)', 'ArrowLeft'], ['fwd', 'Forward 5 s (hold Shift: 1 s)', 'ArrowRight'],
+  ['fprev', 'Previous frame', ','], ['fnext', 'Next frame', '.'], ['mark', 'Start / stop a new moment', 'm'],
+  ['next', 'Next moment', 'n'], ['prev', 'Previous moment', 'b'], ['pick', 'Add to / remove from video', 'p'],
+  ['in', 'Start the moment at the playhead', 'i'], ['out', 'End the moment at the playhead', 'o'],
+  ['split', 'Split the moment at the playhead', 's'], ['loop', 'Loop the moment', 'l'],
+  ['del', 'Delete the moment', 'Delete'], ['full', 'Fullscreen', 'f'],
+];
+function edKeymap() {
+  let mine = {};
+  try { mine = JSON.parse((typeof S !== 'undefined' && S.editor_keys) || '{}') || {}; } catch (_) { }
+  return Object.fromEntries(ED_ACTIONS.map(([a, , d]) => [a, typeof mine[a] === 'string' ? mine[a] : d]));
+}
+const normKey = k => k.length === 1 ? k.toLowerCase() : k;
+const keyName = k => !k ? '—' : ({ ' ': 'Space', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' })[k] || (k.length === 1 ? k.toUpperCase() : k);
+// tooltips show whatever keys you picked
+function edKeyTitles() {
+  const km = edKeymap(), k = a => km[a] ? ` (${keyName(km[a])})` : '';
+  $('#ed-play').title = 'Play/Pause' + k('play'); $('#ed-back5').title = 'Back 5 s' + k('back'); $('#ed-fwd5').title = 'Forward 5 s' + k('fwd');
+  $('#ed-fb').title = 'Previous frame' + k('fprev'); $('#ed-ff').title = 'Next frame' + k('fnext');
+  $('#ed-full').title = (edIsFull() ? 'Exit fullscreen' : 'Fullscreen') + k('full');
+  $('#ed-add').title = 'Mark where your moment starts, then press again where it ends' + k('mark');
+  $('#ed-keys').title = ED_ACTIONS.map(([a, label]) => `${keyName(km[a]).padEnd(7)} ${label}`).join('\n') + '\nCtrl+Z  Undo\n\nClick to change them';
+}
+$('#ed-keys').onclick = () => { go('settings'); setTimeout(() => $('#keys-h').scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); };
 document.addEventListener('keydown', e => {
   if (!ED || !$('#editor').classList.contains('on') || e.target.closest('input, textarea') || current >= 0) return;
   const v = edV();
-  const k = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); edUndo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); edUndo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('select')) return;
-  if (e.key === ' ') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); edSeek(e.shiftKey ? 1 : 5); }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); edSeek(e.shiftKey ? -1 : -5); }
-  else if (e.key === ',') { v.pause(); edSeek(-FRAME); }
-  else if (e.key === '.') { v.pause(); edSeek(FRAME); }
-  else if (k === 'm') markMoment();
-  else if (k === 'n') stepMoment(1);
-  else if (k === 'b') stepMoment(-1);
-  else if (k === 'p') edAction('pick');
-  else if (k === 'i') edAction('in');
-  else if (k === 'o') edAction('out');
-  else if (k === 's') edAction('split');
-  else if (k === 'l') edAction('loop');
-  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); edAction('del'); }
-  else if (k === 'f') edFull();
-  else if (e.key === 'Escape' && edIsFull()) edFull(false);
-  else if (e.key === 'Escape' && ED.sel != null) { ED.sel = null; ED.loop = false; drawEditor(); }
+  const km = edKeymap(), key = normKey(e.key);
+  const act = Object.keys(km).find(a => km[a] === key) || (key === 'Backspace' && !Object.values(km).includes('Backspace') && km.del === 'Delete' ? 'del' : null);
+  if (!act) {
+    if (e.key === 'Escape' && edIsFull()) edFull(false);
+    else if (e.key === 'Escape' && ED.sel != null) { ED.sel = null; ED.loop = false; drawEditor(); }
+    return;
+  }
+  if (act === 'play' || act === 'back' || act === 'fwd' || act === 'del') e.preventDefault();
+  switch (act) {
+    case 'play': v.paused ? v.play() : v.pause(); break;
+    case 'back': edSeek(e.shiftKey ? -1 : -5); break;
+    case 'fwd': edSeek(e.shiftKey ? 1 : 5); break;
+    case 'fprev': v.pause(); edSeek(-FRAME); break;
+    case 'fnext': v.pause(); edSeek(FRAME); break;
+    case 'mark': markMoment(); break;
+    case 'next': stepMoment(1); break;
+    case 'prev': stepMoment(-1); break;
+    case 'full': edFull(); break;
+    default: edAction(act); // pick, in, out, split, loop, del
+  }
 });
 
 /* fullscreen editor: the app window fills the screen and the stage fills the window */
@@ -371,7 +408,7 @@ function edFull(on = !edIsFull()) {
   $('#ed-fs').classList.toggle('full', on);
   const b = $('#ed-full');
   b.classList.toggle('active', on);
-  b.title = on ? 'Exit fullscreen (F / Esc)' : 'Fullscreen (F)';
+  edKeyTitles();
   const pw = window.pywebview && window.pywebview.api;
   if (pw && pw.fullscreen) pw.fullscreen(on).catch(() => {});
   else if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});

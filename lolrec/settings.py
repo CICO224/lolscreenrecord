@@ -39,8 +39,6 @@ DEFAULTS = {
     "clip_fights": True,        # teamfights, aces
     "clip_objectives": True,    # dragon/baron/herald, steals, towers, victory
     "clip_escapes": True,       # survived a burst at low HP
-    "clip_assists": False,      # always clip assists
-    "clip_deaths": False,       # always clip deaths
     "highlight_reel": True,     # stitch the game's best clips into one video
     "pre_seconds": 15,
     "post_seconds": 5,
@@ -58,6 +56,8 @@ DEFAULTS = {
     "hotkey": "Alt+F10",
     "output_dir": "",
     "storage_limit_gb": 20,
+    "storage_full": "ask",      # ask (warn after the game) | oldest | biggest | clips (auto-delete)
+    "editor_keys": "",          # JSON {action: key} for editor shortcuts you changed
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
     "appearance": "auto",       # auto | light | dark
@@ -72,6 +72,7 @@ DEFAULTS = {
 CHOICES = {
     "mode": {"editor", "clips"},
     "keep_games": {"auto", "ask"},
+    "storage_full": {"ask", "oldest", "biggest", "clips"},
     "sensitivity": {"best", "balanced", "everything"},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
@@ -85,6 +86,19 @@ CHOICES = {
 RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
           "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365),
           "game_volume": (25, 400)}
+
+
+def _valid_keys(value: str) -> bool:
+    """Editor shortcuts: '' (defaults) or a small JSON object of action -> key name."""
+    if not value:
+        return True
+    try:
+        keys = json.loads(value)
+    except ValueError:
+        return False
+    return (isinstance(keys, dict) and len(keys) <= 40 and len(value) <= 2000
+            and all(isinstance(k, str) and isinstance(v, str) and len(k) <= 20 and len(v) <= 20
+                    for k, v in keys.items()))
 
 
 class Settings:
@@ -145,6 +159,8 @@ class Settings:
                 if key in RANGES:
                     lo, hi = RANGES[key]
                     value = max(lo, min(hi, value))
+                if key == "editor_keys" and not _valid_keys(value):
+                    continue
                 if key == "output_dir" and not value.strip():
                     value = default_output()
                 if self.data[key] != value:

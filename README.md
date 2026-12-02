@@ -53,7 +53,11 @@ The best moments come pre-picked. **Pick nothing and you still have the full gam
 
 - **Edit precisely:** drag a moment's edges or type its start, end or length; step frame by frame,
   slow down to 0.25×, loop, split, duplicate, rename, re-categorize, and undo anything
-  (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Keyboard shortcuts for all of it, and a fullscreen mode.
+  (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Keyboard shortcuts for all of it (change any of them in
+  Settings → Editor shortcuts), and a fullscreen mode.
+- **One video or one each:** with several moments picked, export them as one video or as **one
+  video per moment**. One by one, the editor takes you through each moment so you can set its
+  music and format; or tick *Use the same format for all* and they all export in one go.
 - **Edit any clip:** right-click a clip in Clips → *Edit in Editor*.
 - **Compact exports:** finished videos are encoded for quality per megabyte, about a third of the
   recording's size with no visible difference. (While a game is running, exports use the graphics
@@ -147,8 +151,11 @@ League's video settings.
 <summary><b>How much disk space does it use?</b></summary>
 
 A full game takes about 2 GB per 30 minutes on *Standard* quality, and about twice that on *High*.
-Set a **storage limit** (any size you like, or no limit) and **auto-delete** in Settings → Storage;
-favorites are never deleted.
+Set a **storage limit** (any size you like, or no limit) in Settings → Storage, and choose what
+happens when it's full: by default CLIPCO deletes nothing and, after the game, **asks you what to
+delete** (it suggests the oldest, biggest or clips-only videos that would bring you back under the
+limit). Or let it delete automatically: **oldest first**, **biggest first**, or **clips only**.
+Favorites are never deleted.
 Prefer tiny files? Choose **Clips only** mode, which only keeps short clips of your highlights.
 </details>
 

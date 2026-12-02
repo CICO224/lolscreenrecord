@@ -16,3 +16,4 @@ tick();
 window.addEventListener('pywebviewready', setupNativeWindow);
 setupNativeWindow();
 loadMusic();
+loadSettings(); // editor shortcuts and the rest of your settings
