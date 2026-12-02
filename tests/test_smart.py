@@ -38,6 +38,18 @@ class Tighten(unittest.TestCase):
         self.assertEqual(smart.tighten([-20.0] * 5, 1.0, 20.0), (0.0, 20.0))
 
 
+class DeadScreens(unittest.TestCase):
+    def test_flags_shop_death_and_menus(self):
+        normal = (85.0, 23.0, 33.0)
+        rows = [(90, 22, 35), (35, 12, 8), (69, 11, 13), (52, 26, 31), (100, 30, 40), (60, 22, 9)]
+        self.assertEqual(smart.dead_flags(rows, normal), [False, True, True, False, False, True])
+
+    def test_default_length_is_two_minutes(self):
+        from lolrec.settings import DEFAULTS
+        self.assertEqual(DEFAULTS["smart_length"], 120)
+        self.assertFalse(DEFAULTS["smart_assists"])
+
+
 class Length(unittest.TestCase):
     def test_keeps_the_best_and_your_own_clips_in_order(self):
         parts = [part(20, score=2, at=1), part(20, score=9, at=2), part(20, score=1, at=3, manual=True),

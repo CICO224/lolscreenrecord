@@ -110,6 +110,95 @@ def tighten_parts(ffmpeg: str, parts: list[Part]) -> list[Part]:
     return parts
 
 
+# -- dead screens: dead, shopping, picking an augment -----------------------------------------------
+def screen_stats(ffmpeg: str, path: Path, start: float, length: float, rate: int = 2) -> list[tuple]:
+    """(brightness, colour, change) of the middle of the screen, `rate` times a second. The shop, the
+    augment pick and the death screen all make it darker, greyer and nearly still."""
+    args = [ffmpeg, "-hide_banner", "-nostats", "-loglevel", "error", "-threads", "2"]
+    if start:
+        args += ["-ss", f"{max(0.0, start):.3f}"]
+    args += ["-t", f"{length:.3f}", "-i", str(path), "-an", "-vf",
+             f"fps={rate},crop=iw*0.46:ih*0.62:iw*0.27:ih*0.12,scale=240:-2,signalstats,metadata=print:file=-",
+             "-f", "null", "-"]
+    try:
+        out = run_quiet(args, timeout=120).stdout or ""
+    except Exception:  # noqa: BLE001
+        return []
+    rows, cur = [], {}
+    for line in out.splitlines():
+        if "pts_time" in line:
+            if cur:
+                rows.append(cur)
+            cur = {}
+        m = re.search(r"signalstats\.(YAVG|SATAVG|YDIF)=([\d.]+)", line)
+        if m:
+            cur[m[1]] = float(m[2])
+    if cur:
+        rows.append(cur)
+    return [(r.get("YAVG", 0), r.get("SATAVG", 0), r.get("YDIF", 0)) for r in rows]
+
+
+def dead_flags(stats: list[tuple], normal: tuple) -> list[bool]:
+    """Which samples look like a dead screen, compared with the game's normal (median) look."""
+    y0, s0, d0 = normal
+    out = []
+    for y, s, d in stats:
+        dim = y < 0.65 * y0 and s < 0.8 * s0             # dark and grey: death screen, shop
+        grey = s < 0.55 * s0                               # colour drained: augment pick, grey death
+        still = d < 0.4 * d0 and y < 0.8 * y0              # a menu over a frozen picture
+        out.append(bool(dim or grey or still))
+    return out
+
+
+def avoid_dead(parts: list[Part], ffmpeg: str, rate: int = 2, dead_times: list | None = None) -> list[Part]:
+    """Trim each play to its longest stretch without a dead screen (keeping the key second when it can),
+    and move plays that are mostly dead time down the list. `dead_times`: [(start, end)] in the parts'
+    own time base when CLIPCO knows (your HP was 0), used alongside what the screen shows."""
+    stats = {i: screen_stats(ffmpeg, p.path, p.start, p.length, rate) for i, p in enumerate(parts)}
+    pool = [s for v in stats.values() for s in v]
+    if len(pool) < 10:
+        return parts
+    normal = tuple(statistics.median(s[k] for s in pool) for k in range(3))
+    for i, p in enumerate(parts):
+        flags = dead_flags(stats[i], normal)
+        for a, b in dead_times or []:  # HP was 0: definitely dead
+            for j in range(len(flags)):
+                t = p.start + j / rate
+                if a <= t < b:
+                    flags[j] = True
+        if not flags or not any(flags):
+            continue
+        p.info["dead_share"] = round(sum(flags) / len(flags), 2)
+        # longest live stretch, preferring the one with the key second in it
+        runs, j = [], 0
+        while j < len(flags):
+            if flags[j]:
+                j += 1
+                continue
+            k = j
+            while k < len(flags) and not flags[k]:
+                k += 1
+            runs.append((j, k))
+            j = k
+        if not runs:
+            p.score *= 0.2
+            continue
+        keyi = int(p.key * rate)
+        best = max(runs, key=lambda r: ((r[0] <= keyi < r[1]) * 1000) + (r[1] - r[0]))
+        a, b = best[0] / rate, min(p.length, best[1] / rate)
+        if b - a < 4:  # almost all dead time: keep it whole, but it goes to the back of the line
+            p.score *= 0.3
+            continue
+        if not (a <= p.key < b):
+            p.score *= 0.5  # the play itself happened on a dead screen (you were dead or in the shop)
+        p.room_before += a
+        p.room_after += p.length - b
+        p.start, p.length, p.key = p.start + a, b - a, max(0.0, min(b - a, p.key - a))
+        if p.info.get("dead_share", 0) > 0.4:
+            p.score *= 0.7
+    return parts
+
+
 # -- 7. length target -------------------------------------------------------------------------------
 def fit_length(parts: list[Part], target: float) -> list[Part]:
     """The best parts that fit in about `target` seconds (10% over is fine), your own clips first,

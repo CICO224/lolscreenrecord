@@ -243,6 +243,39 @@ def game_loudness(ffmpeg: str, clips: list) -> float | None:
 DUCK_THRESHOLD, DUCK_RATIO = 0.16, 10
 
 
+def _prejoin(cfg: CaptureConfig, clips: list, work: Path, info_of) -> Path | None:
+    """Cut each (path, start, length) into a near-lossless temporary part of the same size, frame rate and
+    sound (one ffmpeg at a time), then join them without re-encoding. Returns the joined file."""
+    first = info_of(clips[0][0])
+    w, h = first["w"] - first["w"] % 2, first["h"] - first["h"] % 2
+    fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    parts = []
+    for i, (clip, start, length) in enumerate(clips):
+        info = info_of(clip)
+        dur = length if length is not None else info["duration"]
+        part = work / f"part-{i:03d}.mp4"
+        args = [cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-threads", "2"]
+        if start is not None:
+            args += ["-ss", f"{start:.3f}"]
+        args += ["-t", f"{dur:.3f}", "-i", str(clip)]
+        if not info["audio"]:
+            args += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        args += ["-map", "0:v:0", "-map", "0:a:0" if info["audio"] else "1:a:0",
+                 "-vf", f"{fit},fps={cfg.fps},format=yuv420p", "-af", "aresample=48000,aformat=channel_layouts=stereo",
+                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-threads", "4",
+                 "-c:a", "aac", "-b:a", "256k", "-shortest", str(part)]
+        if run_quiet(args, timeout=600).returncode != 0 or not part.exists():
+            return None
+        parts.append(part)
+    joined = work / "joined.mp4"
+    lst = work / "parts.txt"
+    lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
+    r = run_quiet([cfg.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
+                   "-i", str(lst), "-c", "copy", str(joined)], timeout=600)
+    lst.unlink(missing_ok=True)
+    return joined if r.returncode == 0 and joined.exists() else None
+
+
 def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
                intro: dict | tuple | None = None, music: dict | None = None,
                vertical: float | None = None) -> bool:
@@ -260,6 +293,20 @@ def build_reel(cfg: CaptureConfig, clips: list, out: Path, work: Path,
         if path not in probes:
             probes[path] = probe(cfg.ffmpeg, path)
         return probes[path]
+
+    if len(clips) > 2:
+        # One play at a time: each is cut into a temporary file of the same size, rate and sound, and
+        # those are joined without re-encoding, so the final pass has one video input instead of one per
+        # play (ffmpeg's memory no longer grows with the number of plays: 15 plays measured 592 MB).
+        joined = _prejoin(cfg, clips, work, info_of)
+        if not joined:
+            return False
+        try:
+            return build_reel(cfg, [joined], out, work, intro, music, vertical)
+        finally:
+            for f in work.glob("part-*.mp4"):
+                f.unlink(missing_ok=True)
+            joined.unlink(missing_ok=True)
 
     first = info_of(clips[0][0])
     w, h = first["w"] - first["w"] % 2, first["h"] - first["h"] % 2

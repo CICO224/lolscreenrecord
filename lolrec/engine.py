@@ -82,7 +82,9 @@ class Engine:
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
         self._smart_parts: list = []
-        self._smart_after: set = set()  # games whose highlight video is made once the full game is saved  # (wall-clock start, file): highlights kept aside for the Smart clipper
+        self._smart_after: set = set()
+        self.dead_times: list = []  # (from, to) wall clock: you were dead (HP 0) this game
+        self._dead_since: float | None = None  # games whose highlight video is made once the full game is saved  # (wall-clock start, file): highlights kept aside for the Smart clipper
         self.moments: list[dict] = []
         self.game_key: str | None = None
         self._clock: tuple[float, float] | None = None  # (wall time, game seconds)
@@ -393,6 +395,7 @@ class Engine:
                 self.game_started = now
                 self.game_clips = []
                 self._smart_parts = []
+                self.dead_times, self._dead_since = [], None
                 self.moments = []
                 self._force_screen = False
                 self.game_key = time.strftime("%Y%m%d-%H%M%S")
@@ -611,15 +614,29 @@ class Engine:
                     self._snapshot_scores()
                 except Exception:  # noqa: BLE001
                     log.exception("score snapshot failed")
-            if self.collector and self.detector and (self.settings["clip_escapes"]
-                                                     or self.settings["clip_kills"]):
+            if self.collector and self.detector:
                 ratio = self.client.health_ratio()
+                self._track_dead(ratio)
                 with self._lock:
-                    m = self.detector.on_health(ratio, time.time()) if self.detector else None
+                    m = self.detector.on_health(ratio, time.time()) if self.detector and (
+                        self.settings["clip_escapes"] or self.settings["clip_kills"]) else None
                     if m and self.collector:
                         self.collector.add(m)
                         self._feed("Close escape", "escape")
             time.sleep(0.5)
+
+    def _track_dead(self, ratio) -> None:
+        """When your HP is 0 you're dead: remember those seconds (wall clock) so the Smart clipper keeps
+        the death screen out of its videos."""
+        now = time.time()
+        dead = ratio is not None and ratio <= 0
+        if dead and self._dead_since is None:
+            self._dead_since = now
+        elif not dead and self._dead_since is not None:
+            self.dead_times.append((self._dead_since, now))
+            self._dead_since = None
+            if self.game_key:
+                self.library.set_game(self.game_key, dead=[list(d) for d in self.dead_times][-200:])
 
     def _feed(self, text: str, kind: str, game_time: float | None = None) -> None:
         self.feed.appendleft({"text": text, "kind": kind, "time": game_time, "at": time.time()})
@@ -1220,6 +1237,17 @@ class Engine:
         game.setdefault("champion", self.champion)
         self._smart_compose(game, game_key, parts, cleanup=temp)
 
+    def _dead_for(self, game: dict, parts: list) -> list:
+        """The times you were dead (HP 0) in this game, in the parts' own time base (video seconds for a
+        full game; nothing for separate clip files, which the screen check covers)."""
+        dead = (game or {}).get("dead") or []
+        if not dead or not parts or not game.get("video_t0"):
+            return []
+        if any(p.path.name != game.get("video") for p in parts):
+            return []
+        t0 = game["video_t0"]
+        return [(a - t0, b - t0) for a, b in dead]
+
     def _look(self, parts: list) -> None:
         """The vision model (if on): frames of each play, then each score is set again with what they show.
         With a trained keep model it decides; otherwise more action on screen means a little higher."""
@@ -1249,6 +1277,7 @@ class Engine:
         opts = self._smart_settings(game)
         try:
             self._look(parts)
+            cut.avoid_dead(parts, self.ffmpeg, dead_times=self._dead_for(game, parts))
             for p in sorted(parts, key=lambda p: -p.score):  # every candidate, best first
                 vis = p.info.get("vis") or {}
                 log.info("smart candidate: %-40s score %5.1f (was %4.1f)%s", str(p.info.get("title") or p.kind)[:40], p.score,
