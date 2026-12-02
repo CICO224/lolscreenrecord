@@ -74,7 +74,8 @@ $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b
 function renderSettings() {
   applyLook(S.appearance, S.accent);
   // the Smart clipper's own settings: dimmed (still editable) while it's off
-  $('#smart-list').classList.toggle('off', !S.rec_auto && !S.rec_clips);
+  $('#clips-list').classList.toggle('off', !S.rec_clips);
+  $('#smart-list').classList.toggle('off', !S.rec_auto);
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
     sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
@@ -108,11 +109,12 @@ function renderSettings() {
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
   $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
-  $('#sens-foot').textContent = (S.rec_auto || S.rec_clips ? '' : 'Clips and Smart clipper are off, so this isn’t used yet. ') + {
-    best: 'Only standout plays: multikills, shutdowns, outplays, steals and won teamfights.',
+  const levelText = { best: 'Only standout plays: multikills, shutdowns, outplays, steals and won teamfights.',
     balanced: 'Every kill plus anything exciting. Quiet moments are skipped.',
-    everything: 'Anything you were part of, including assists in fights and your team’s objectives.',
-  }[S.sensitivity] + (S.rec_full ? ' In the editor, moments at this level come pre-picked.' : '');
+    everything: 'Anything you were part of, including assists in fights and your team’s objectives.' };
+  $('#sens-foot').textContent = (S.rec_clips ? '' : 'Clips is off, turn it on under Recording. ') + levelText[S.sensitivity];
+  $('#smart-foot').textContent = (S.rec_auto ? '' : 'Smart clipper is off, turn it on under Recording. ') + levelText[S.smart_sensitivity]
+    + ' The video uses your Editor music and title card settings.' + (S.rec_full ? ' In the editor, moments at this level come pre-picked.' : '');
   $('#region-auto').textContent = O.detected_region ? `Automatic (${O.regions[O.detected_region] || O.detected_region})` : 'Automatic';
   $('#full-note').textContent = {
     ask: 'Nothing is deleted. After the game, CLIPCO asks you what to delete',

@@ -278,19 +278,33 @@
     </div>
     <p class="foot" id="mode-foot"></p>
 
-    <h2 id="smart-h">Highlights</h2>
-    <div class="list" id="smart-list">
+    <h2 id="clips-h">Clips</h2>
+    <div class="list" id="clips-list">
       <div class="item"><div class="label">What to keep</div>
         <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
-      <div class="item sub-h"><div class="label">Plays that count<small>For Clips and the Smart clipper, e.g. only kills. Clips you save yourself always count</small></div></div>
+      <div class="item sub-h"><div class="label">Plays saved as clips<small>e.g. only kills. Clips you save with the shortcut or your voice are always saved</small></div></div>
       <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="clip_kills"><i></i></label></div>
       <div class="item"><div class="label">Teamfights<small>Fights you took part in, start to finish, including aces</small></div><label class="switch"><input type="checkbox" data-k="clip_fights"><i></i></label></div>
       <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="clip_objectives"><i></i></label></div>
       <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="clip_escapes"><i></i></label></div>
-      <div class="item"><div class="label">My assists<small id="ad-note-a">Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
-      <div class="item"><div class="label">My deaths<small id="ad-note-d">Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
+      <div class="item"><div class="label">My assists<small>Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="clip_assists"><i></i></label></div>
+      <div class="item"><div class="label">My deaths<small>Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="clip_deaths"><i></i></label></div>
     </div>
     <p class="foot" id="sens-foot"></p>
+
+    <h2 id="smart-h">Smart clipper</h2>
+    <div class="list" id="smart-list">
+      <div class="item"><div class="label">What to keep</div>
+        <div class="seg" data-k="smart_sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
+      <div class="item sub-h"><div class="label">Plays in the highlight video<small>Can differ from Clips. Clips you save yourself are always in it</small></div></div>
+      <div class="item"><div class="label">Kills &amp; outplays<small>Multikills, shutdowns, solo kills, kills at low HP</small></div><label class="switch"><input type="checkbox" data-k="smart_kills"><i></i></label></div>
+      <div class="item"><div class="label">Teamfights<small>Fights you took part in, start to finish, including aces</small></div><label class="switch"><input type="checkbox" data-k="smart_fights"><i></i></label></div>
+      <div class="item"><div class="label">Objectives &amp; steals<small>Dragon, Baron, Herald, towers and the winning push</small></div><label class="switch"><input type="checkbox" data-k="smart_objectives"><i></i></label></div>
+      <div class="item"><div class="label">Close escapes<small>You got burst to low HP and survived</small></div><label class="switch"><input type="checkbox" data-k="smart_escapes"><i></i></label></div>
+      <div class="item"><div class="label">My assists<small>Every assist, even when it isn’t exciting</small></div><label class="switch"><input type="checkbox" data-k="smart_assists"><i></i></label></div>
+      <div class="item"><div class="label">My deaths<small>Every death, to look back at what went wrong</small></div><label class="switch"><input type="checkbox" data-k="smart_deaths"><i></i></label></div>
+    </div>
+    <p class="foot" id="smart-foot"></p>
 
     <h2>Highlight length</h2>
     <div class="list">

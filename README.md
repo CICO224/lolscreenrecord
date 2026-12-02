@@ -50,8 +50,9 @@ each recording.
 - **Smart clipper** makes a **highlight video for you after each game**: your best plays and the clips you saved,
   with the title card and your default music. All three are on by default.
 
-**Highlights** settings decide what counts (for Clips and the Smart clipper): how picky to be, and which
-plays (for example **only kills**). Clips you save yourself always count.
+**Clips** and the **Smart clipper** each have their own settings: how picky to be, and which plays count. For
+example, Clips can save **only kills** while the Smart clipper's video also has teamfights and objectives.
+Clips you save yourself always count.
 
 **🎙️ Voice clipping (beta):** say **"clip that"** or **"ClipCo, clip that"** in game and it saves a
 clip, like the shortcut. Speech is recognized on your PC by [Vosk](https://alphacephei.com/vosk),

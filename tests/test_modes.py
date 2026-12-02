@@ -20,6 +20,12 @@ def settings(stored=None):
 
 
 class ModeSettings(unittest.TestCase):
+    def test_smart_clipper_starts_from_your_clip_choices(self):
+        s = settings({"rec_full": True, "sensitivity": "best", "clip_kills": True, "clip_fights": False, "clip_deaths": True})
+        self.assertEqual((s["smart_sensitivity"], s["smart_kills"], s["smart_fights"], s["smart_deaths"]), ("best", True, False, True))
+        s.update({"smart_fights": True})
+        self.assertFalse(s["clip_fights"])  # separate from now on
+
     def test_new_install_has_all_three_on(self):
         s = settings()
         self.assertTrue(s["rec_full"] and s["rec_clips"] and s["rec_auto"])
@@ -88,12 +94,26 @@ class Windows(unittest.TestCase):
         self.assertTrue(self.engine(clip_deaths=True)._smart_wants({"kind": "death", "score": 2, "kinds": ["death"]}))
 
     def test_only_kills(self):
-        e = self.engine(clip_kills=True, clip_fights=False, clip_objectives=False, clip_escapes=False)
+        e = self.engine(smart_kills=True, smart_fights=False, smart_objectives=False, smart_escapes=False)
         self.assertTrue(e._smart_wants({"kind": "kill", "score": 9, "kinds": ["kill"]}))
         self.assertTrue(e._smart_wants({"kind": "fight", "score": 9, "kinds": ["fight", "kill"]}))  # a fight you got kills in
         self.assertFalse(e._smart_wants({"kind": "fight", "score": 9, "kinds": ["fight"]}))
         self.assertFalse(e._smart_wants({"kind": "objective", "score": 9, "kinds": ["objective"]}))
         self.assertTrue(e._smart_wants({"kind": "manual", "score": None}))
+
+    def test_clips_and_smart_clipper_pick_separately(self):
+        # Clips: only kills, picky. Smart clipper: everything.
+        opts = dict(clip_kills=True, clip_fights=False, clip_objectives=False, clip_escapes=False, sensitivity="best",
+                    smart_sensitivity="everything", smart_kills=True, smart_fights=True, smart_objectives=True,
+                    smart_escapes=True)
+        baron = {"kind": "objective", "score": 4, "kinds": ["objective"]}
+        kill = {"kind": "kill", "score": 3, "kinds": ["kill"]}
+        triple = {"kind": "kill", "score": 9, "kinds": ["kill"]}
+        self.assertEqual(self.run_window(baron, full=False, **opts), ([], [], ["objective"]))   # video only
+        self.assertEqual(self.run_window(kill, full=False, **opts), ([], [], ["kill"]))         # not "best": video only
+        self.assertEqual(self.run_window(triple, full=False, **opts), ([], [("kill", True)], []))  # a clip, in the video too
+        e = self.engine(full=False, **opts)
+        self.assertEqual(e._collect_threshold(False), 0.5)  # finds what the less picky one wants
 
     def test_video_settings_come_from_editor_defaults(self):
         e = self.engine(editor_music="rise", editor_music_volume=40, editor_game_volume=80, editor_rank=True)

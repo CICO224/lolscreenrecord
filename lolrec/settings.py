@@ -45,7 +45,15 @@ DEFAULTS = {
     "clip_escapes": True,       # survived a burst at low HP
     "clip_assists": False,      # always clip assists
     "clip_deaths": False,       # always clip deaths
-    "highlight_reel": True,     # stitch the game's best clips into one video
+    "highlight_reel": True,     # (no longer used: the Smart clipper's video replaced it)
+    # The Smart clipper's own picks for its highlight video (the ones above are for Clips)
+    "smart_sensitivity": "balanced",
+    "smart_kills": True,
+    "smart_fights": True,
+    "smart_objectives": True,
+    "smart_escapes": True,
+    "smart_assists": False,
+    "smart_deaths": False,
     "pre_seconds": 15,
     "post_seconds": 5,
     "manual_seconds": 30,
@@ -86,6 +94,7 @@ CHOICES = {
     "keep_games": {"auto", "ask"},
     "storage_full": {"ask", "oldest", "biggest", "clips"},
     "sensitivity": {"best", "balanced", "everything"},
+    "smart_sensitivity": {"best", "balanced", "everything"},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
     "appearance": {"auto", "light", "dark"},
@@ -133,6 +142,12 @@ class Settings:
             full = self.data["mode"] != "clips"
             self.data.update(rec_full=full, rec_clips=not full, rec_auto=not full)
         self.data["mode"] = "editor" if self.data["rec_full"] else "clips"
+        if isinstance(stored, dict) and stored:
+            # the Smart clipper starts from the choices you had made for both
+            for k in ("sensitivity", "kills", "fights", "objectives", "escapes", "assists", "deaths"):
+                src, dst = (k, "smart_" + k) if k == "sensitivity" else ("clip_" + k, "smart_" + k)
+                if dst not in stored:
+                    self.data[dst] = self.data[src]
         old_videos = Path.home() / "Videos" / OLD_NAME
         if not self.data["output_dir"]:
             self.data["output_dir"] = str(old_videos) if old_videos.exists() else default_output()

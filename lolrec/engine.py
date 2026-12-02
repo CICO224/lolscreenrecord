@@ -41,9 +41,11 @@ def _safe(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*]+', "", name).strip()
 
 
-# The Smart clipper's "Save as clips" switches, per kind of moment.
-SMART_KINDS = {"kill": "clip_kills", "fight": "clip_fights", "objective": "clip_objectives",
-               "escape": "clip_escapes", "assist": "clip_assists", "death": "clip_deaths"}
+# The "plays that count" switches, per kind of moment: Clips' own, and the Smart clipper's own.
+CLIP_KINDS = {"kill": "clip_kills", "fight": "clip_fights", "objective": "clip_objectives",
+              "escape": "clip_escapes", "assist": "clip_assists", "death": "clip_deaths"}
+SMART_KINDS = {k: v.replace("clip_", "smart_") for k, v in CLIP_KINDS.items()}
+PICKS = {"clips": (CLIP_KINDS, "sensitivity"), "smart": (SMART_KINDS, "smart_sensitivity")}
 
 
 class Engine:
@@ -191,9 +193,8 @@ class Engine:
         # Full game marks key moments on the recording; Smart clipper saves highlights as files.
         # With Full game on, every moment is collected and _on_window picks the ones worth a file.
         self.collector = Collector(self._on_window, s["pre_seconds"], s["post_seconds"],
-                                   THRESHOLDS["everything" if ring is None else s["sensitivity"]],
-                                   RING_SECONDS - 10,
-                                   fights=s["clip_fights"] or ring is None)
+                                   self._collect_threshold(ring is None), RING_SECONDS - 10,
+                                   fights=s["clip_fights"] or s["smart_fights"] or ring is None)
         self.error = self.session.audio_note
         if s["capture_target"] == "game" and not window:
             self.error = "League window not found — recording the whole screen"
@@ -353,8 +354,10 @@ class Engine:
                             self.champions[p[key].split("#")[0].casefold()] = p["championName"]
                 opts = self.settings.data
                 if opts["rec_full"]:  # the editor marks every kind of moment and lets you filter;
-                    # the Smart clipper's own switches then decide which become clip files
-                    opts = {**opts, **dict.fromkeys(SMART_KINDS.values(), True)}
+                    # Clips' and the Smart clipper's own switches then decide what they take
+                    opts = {**opts, **dict.fromkeys(CLIP_KINDS.values(), True)}
+                else:  # find what either Clips or the Smart clipper wants
+                    opts = {**opts, **{c: opts[c] or opts[SMART_KINDS[k]] for k, c in CLIP_KINDS.items()}}
                 self.detector = Detector(self.player, players, opts)
                 self.detector.prime(ev.get("Backlog") or [])
                 self._teams = {}
@@ -620,7 +623,7 @@ class Engine:
              "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"]),
              # pre-pick what clears your "What to keep" level; deaths/assists are there to filter
              "picked": meta["kind"] == "manual" or (meta["kind"] not in ("death", "assist")
-                                                    and (meta.get("score") or 0) >= THRESHOLDS[self.settings["sensitivity"]])}
+                                                    and (meta.get("score") or 0) >= THRESHOLDS[self.settings["smart_sensitivity"]])}
         with self._lock:
             self.moments.append(m)
             self.library.set_game(self.game_key, moments=list(self.moments))
@@ -943,16 +946,17 @@ class Engine:
         return out
 
     # -- clips -----------------------------------------------------------------
-    def _smart_wants(self, m: dict) -> bool:
-        """Does the Smart clipper put this moment in its highlight video? Your own saved clips always;
-        otherwise a kind of play it's set to include that clears "What to keep" (assists and deaths
-        are in whenever they're switched on)."""
+    def _smart_wants(self, m: dict, which: str = "smart") -> bool:
+        """Is this moment a highlight for the Smart clipper's video ("smart") or for Clips ("clips")?
+        Each has its own "What to keep" and plays. Clips you saved yourself always count; otherwise a
+        kind of play that's on and clears "What to keep" (assists and deaths count whenever they're on)."""
         s, kind = self.settings, m.get("kind")
         if kind == "manual":
             return True
-        if not any(s[SMART_KINDS[k]] for k in m.get("kinds") or [kind] if k in SMART_KINDS):
+        kinds, level = PICKS[which]
+        if not any(s[kinds[k]] for k in m.get("kinds") or [kind] if k in kinds):
             return False  # not a kind of play it includes (e.g. "only kills")
-        return kind in ("death", "assist") or (m.get("score") or 0) >= THRESHOLDS[s["sensitivity"]]
+        return kind in ("death", "assist") or (m.get("score") or 0) >= THRESHOLDS[s[level]]
 
     def _on_window(self, start: float, end: float, meta: dict) -> None:
         """A finished highlight window:
@@ -967,12 +971,16 @@ class Engine:
         full = session.mode == "editor"
         if full:
             self._add_moment(start, end, meta)
-        if not self._smart_wants(meta):
-            return
-        if s["rec_clips"]:
-            self._save_auto(start, end, meta, smart=s["rec_auto"] and not full)
-        elif s["rec_auto"] and not full:
+        to_video = s["rec_auto"] and not full and self._smart_wants(meta, "smart")
+        if s["rec_clips"] and self._smart_wants(meta, "clips"):
+            self._save_auto(start, end, meta, smart=to_video)  # the clip file goes in the video too
+        elif to_video:
             self._smart_keep(session, start, end, meta)
+
+    def _collect_threshold(self, full: bool) -> float:
+        """Full game marks everything; otherwise the less picky of Clips and the Smart clipper."""
+        s = self.settings
+        return THRESHOLDS["everything"] if full else min(THRESHOLDS[s["sensitivity"]], THRESHOLDS[s["smart_sensitivity"]])
 
     def _smart_keep(self, session, start: float, end: float, meta: dict) -> None:
         d = DATA_DIR / "smart" / _safe(self.game_key or "game")
@@ -1443,10 +1451,11 @@ class Engine:
                         self.collector.flush()
                     self._stop_capture(assemble=True)
         if self.collector:
-            if "sensitivity" in applied and not (self.session and self.session.mode == "editor"):
-                self.collector.threshold = THRESHOLDS[applied["sensitivity"]]
-            if "clip_fights" in applied and not (self.session and self.session.mode == "editor"):
-                self.collector.fights = applied["clip_fights"]
+            full = bool(self.session and self.session.mode == "editor")
+            if not full and {"sensitivity", "smart_sensitivity"} & set(applied):
+                self.collector.threshold = self._collect_threshold(False)
+            if not full and {"clip_fights", "smart_fights"} & set(applied):
+                self.collector.fights = self.settings["clip_fights"] or self.settings["smart_fights"]
         return applied
 
     def pause_hotkey(self, paused: bool) -> None:
