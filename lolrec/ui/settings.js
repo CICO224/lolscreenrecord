@@ -74,7 +74,7 @@ $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b
 function renderSettings() {
   applyLook(S.appearance, S.accent);
   // the Smart clipper's own settings: dimmed (still editable) while it's off
-  $('#smart-list').classList.toggle('off', !S.rec_auto);
+  $('#smart-list').classList.toggle('off', !S.rec_auto && !S.rec_clips);
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
     sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
@@ -108,7 +108,7 @@ function renderSettings() {
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
   $('#hk-note').innerHTML = S.hotkey && !O.hotkey_ok ? '<span class="warn">This shortcut is used by another app. Pick another one.</span>' : 'Works while the game is focused';
-  $('#sens-foot').textContent = (S.rec_auto ? '' : 'Smart clipper is off, turn it on under Recording. ') + {
+  $('#sens-foot').textContent = (S.rec_auto || S.rec_clips ? '' : 'Clips and Smart clipper are off, so this isn’t used yet. ') + {
     best: 'Only standout plays: multikills, shutdowns, outplays, steals and won teamfights.',
     balanced: 'Every kill plus anything exciting. Quiet moments are skipped.',
     everything: 'Anything you were part of, including assists in fights and your team’s objectives.',
@@ -123,10 +123,11 @@ function renderSettings() {
   $('#row-full').style.display = S.storage_limit_gb ? '' : 'none';
   drawKeymap();
   $('#mode-foot').textContent = [
-    S.rec_full && 'Every game is recorded in full. Afterwards, open the editor, pick the moments you want and export one highlight video.',
-    S.rec_clips && `Press ${S.hotkey || 'the shortcut'} to save the last ${S.manual_seconds} seconds${S.rec_full ? ' as a clip (it’s also marked in the editor)' : ''}.`,
-    S.rec_auto && 'Highlights that clear “What to keep” are saved as clips by themselves.',
-    !S.rec_full && 'Without Full game, only a couple of minutes are kept in a small rolling buffer. Uses the least disk space.',
+    S.rec_full && 'Every game is recorded in full, with markers for its key moments and your saved clips.',
+    S.rec_clips && `Highlights are saved as clips, and so is anything you save with ${S.hotkey || 'the shortcut'} or by saying “clip that”.`,
+    !S.rec_clips && S.rec_full && `${S.hotkey || 'The shortcut'} and “clip that” add a marker for the editor.`,
+    S.rec_auto && 'After each game, the Smart clipper makes a highlight video with the title card and your music (Settings › Editor).',
+    !S.rec_full && 'Without Full game, only a couple of minutes are kept in a small rolling buffer, so it uses the least disk space.',
   ].filter(Boolean).join(' ');
 }
 $$('input[type=checkbox][data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));

@@ -73,6 +73,8 @@ class Engine:
         self.detector: Detector | None = None
         self.collector: Collector | None = None
         self.game_clips: list[dict] = []
+        self._smart_parts: list = []
+        self._smart_after: set = set()  # games whose highlight video is made once the full game is saved  # (wall-clock start, file): highlights kept aside for the Smart clipper
         self.moments: list[dict] = []
         self.game_key: str | None = None
         self._clock: tuple[float, float] | None = None  # (wall time, game seconds)
@@ -271,6 +273,9 @@ class Engine:
                     self._notify(f"Saved {title.lower()} ({int(dur // 60)}:{int(dur % 60):02d})",
                                  toast=False)  # the post-game summary is the notification
                     self._enforce_storage(keep=out.name)
+                    if game_key in self._smart_after:
+                        self._smart_after.discard(game_key)
+                        self._smart_video(game_key)
                 else:
                     self._notify("Couldn't save the full game", error=True)
             finally:
@@ -362,6 +367,7 @@ class Engine:
                     self._count_objective(old)
                 self.game_started = now
                 self.game_clips = []
+                self._smart_parts = []
                 self.moments = []
                 self._force_screen = False
                 self.game_key = time.strftime("%Y%m%d-%H%M%S")
@@ -384,14 +390,17 @@ class Engine:
             if name == DISCONNECTED:
                 if self.collector:
                     self.collector.flush()
+                full = bool(self.session and self.session.mode == "editor")
+                if self.settings["rec_auto"] and full and self.game_key:
+                    self._smart_after.add(self.game_key)  # made once the full game is saved
                 self._stop_capture(assemble=True)
                 self.in_game = False
                 self._feed("Game ended", "info")
-                clips, champ = list(self.game_clips), self.champion
-                files = [c for c in clips if c.get("path")]
-                if self.settings["rec_auto"] and self.settings["highlight_reel"] and len(files) >= 2:
-                    threading.Thread(target=self._make_reel, args=(files, champ, self.game_key),
-                                     daemon=True).start()
+                clips = list(self.game_clips)
+                if self.settings["rec_auto"] and not full and self._smart_parts:
+                    kept, self._smart_parts = list(self._smart_parts), []
+                    threading.Thread(target=self._smart_from_clips, daemon=True, args=(
+                        self.game_key, kept, DATA_DIR / "smart" / _safe(self.game_key or "game"))).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
                 threading.Thread(target=self._backfill_queues, args=(self.game_key,), daemon=True).start()
                 if self.settings["keep_games"] == "ask" and self.game_key:
@@ -864,7 +873,14 @@ class Engine:
         game, parts = self._parts(game_key, ranges)
         if not parts:
             return False
+        return self._export_parts(game, game_key, parts, intro, title, music, vertical, mode, show_rank, batch)
 
+    def _export_parts(self, game: dict | None, game_key: str | None, parts: list, intro: bool, title: str = "",
+                      music: dict | None = None, vertical: float | None = None, mode: str = "",
+                      show_rank: bool = False, batch: tuple[int, int] | None = None, made: str = "editor",
+                      done_text: str = "Your highlight video is ready", cleanup: Path | None = None) -> bool:
+        """Join parts ((path, start, length) or whole files) into one highlight video, in the export queue."""
+        game = game or {}
         ticket = next(self._export_tickets)  # several exports wait their turn instead of sharing the CPU
 
         def run():
@@ -878,6 +894,8 @@ class Engine:
                         log.exception("export failed")
                         self._notify("Making your highlight video failed", error=True)
             finally:
+                if cleanup:
+                    shutil.rmtree(cleanup, ignore_errors=True)
                 with self._export_cv:
                     self._export_next += 1
                     self._export_cv.notify_all()
@@ -895,9 +913,10 @@ class Engine:
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                            min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
             self.library.add(out, title=name or f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
-                             kind="reel", made="editor", champion=champ, duration=dur, game=game_key)
+                             kind="reel", made=made, champion=champ, duration=dur, game=game_key)
+            self._enforce_storage(keep=out.name)
             if not batch:
-                self._notify("Your highlight video is ready", page="library")
+                self._notify(done_text, page="library")
             elif batch[0] >= batch[1]:
                 self._notify(f"All {batch[1]} videos are ready", page="library")
 
@@ -924,24 +943,100 @@ class Engine:
         return out
 
     # -- clips -----------------------------------------------------------------
-    def _on_window(self, start: float, end: float, meta: dict) -> None:
-        """A finished highlight window: a marker for the editor (Full game) and/or a clip
-        file (Smart clipper) when it clears your "What to keep" level."""
-        session, s = self.session, self.settings
-        if session and session.mode == "editor":
-            self._add_moment(start, end, meta)
-        if not s["rec_auto"] or not session:
-            return
-        kind = meta["kind"]
-        if not any(s[SMART_KINDS[k]] for k in meta.get("kinds") or [kind] if k in SMART_KINDS):
-            return  # not a kind of play the Smart clipper saves (e.g. "only kills")
-        exciting = meta.get("score", 0) >= THRESHOLDS[s["sensitivity"]]
-        if kind in ("death", "assist") or exciting or (meta.get("force") and session.mode != "editor"):
-            self._save_auto(start, end, meta)
+    def _smart_wants(self, m: dict) -> bool:
+        """Does the Smart clipper put this moment in its highlight video? Your own saved clips always;
+        otherwise a kind of play it's set to include that clears "What to keep" (assists and deaths
+        are in whenever they're switched on)."""
+        s, kind = self.settings, m.get("kind")
+        if kind == "manual":
+            return True
+        if not any(s[SMART_KINDS[k]] for k in m.get("kinds") or [kind] if k in SMART_KINDS):
+            return False  # not a kind of play it includes (e.g. "only kills")
+        return kind in ("death", "assist") or (m.get("score") or 0) >= THRESHOLDS[s["sensitivity"]]
 
-    def _save_auto(self, start: float, end: float, meta: dict) -> None:
+    def _on_window(self, start: float, end: float, meta: dict) -> None:
+        """A finished highlight window:
+        - Full game: a marker for the editor (every moment; you filter there).
+        - Clips: a clip file, when it's a highlight (clears "What to keep", a kind of play that's on).
+        - Smart clipper without Full game: the clip file (or, without Clips, a copy kept aside, not in
+          your library) goes into the highlight video it makes after the game. With Full game, it picks
+          from the markers once the full game is saved."""
+        session, s = self.session, self.settings
+        if not session:
+            return
+        full = session.mode == "editor"
+        if full:
+            self._add_moment(start, end, meta)
+        if not self._smart_wants(meta):
+            return
+        if s["rec_clips"]:
+            self._save_auto(start, end, meta, smart=s["rec_auto"] and not full)
+        elif s["rec_auto"] and not full:
+            self._smart_keep(session, start, end, meta)
+
+    def _smart_keep(self, session, start: float, end: float, meta: dict) -> None:
+        d = DATA_DIR / "smart" / _safe(self.game_key or "game")
+        d.mkdir(parents=True, exist_ok=True)
+        out = d / f"{len(self._smart_parts):03d}.mp4"
+        if session.save_range(out, start, end) is not None:
+            self._smart_parts.append((start, out))
+            self.game_clips.append({"title": meta["title"], "kind": meta["kind"],
+                                    "score": meta.get("score") or 5, "at": start})
+            self._notify(f"Highlight: {meta['title']}", toast=False)
+
+    def _smart_settings(self, game: dict) -> dict:
+        """Your Settings › Editor defaults, for the video the Smart clipper makes."""
+        s = self.settings
+        music = None
+        if s["editor_music"]:
+            music = {"id": s["editor_music"], "volume": s["editor_music_volume"] / 100,
+                     "game": s["editor_game_volume"] / 100, "start": 0, "at": 0, "duck": True}
+        ranked = "rank" in str(game.get("queue_name") or "").lower()
+        return {"intro": True, "music": music, "mode": game.get("queue_name") or "",
+                "show_rank": bool(s["editor_rank"] and ranked)}
+
+    def _smart_video(self, game_key: str) -> None:
+        """Full game + Smart clipper: once the full game is saved, cut its best moments (and every
+        clip you saved) into one highlight video with the title card and your default music."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        if not game or not game.get("video"):
+            return
+        t0 = game.get("video_t0") or 0
+        ranges = []
+        for m in sorted(game.get("moments") or [], key=lambda m: m.get("start", 0)):
+            if not self._smart_wants(m):
+                continue
+            a, b = max(0.0, m["start"] - t0), m["end"] - t0
+            if ranges and a <= ranges[-1][1] + 1:
+                ranges[-1][1] = max(ranges[-1][1], b)
+            elif b - a >= 0.5:
+                ranges.append([a, b])
+        if not ranges:
+            self._notify("No highlights this game, so the Smart clipper made no video", toast=False)
+            return
+        game, parts = self._parts(game_key, ranges)
+        if parts:
+            self._export_parts(game, game_key, parts, made="smart", done_text="Your Smart clipper highlight video is ready",
+                               **self._smart_settings(game))
+
+    def _smart_from_clips(self, game_key: str | None, kept: list, temp: Path) -> None:
+        """Without Full game: the highlights kept during the game (plus your saved clips), in game order."""
+        parts = []
+        for _, path in sorted(kept, key=lambda x: x[0]):
+            dur = probe_duration(self.ffmpeg, path) if path.exists() else 0
+            if dur and dur >= 0.5:
+                parts.append((path, 0.0, dur))
+        if not parts:
+            shutil.rmtree(temp, ignore_errors=True)
+            return
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None) or {"key": game_key}
+        game.setdefault("champion", self.champion)
+        self._export_parts(game, game_key, parts, made="smart", done_text="Your Smart clipper highlight video is ready",
+                           cleanup=temp, **self._smart_settings(game))
+
+    def _save_auto(self, start: float, end: float, meta: dict, smart: bool = False) -> None:
         self._save(start, end, meta["title"], meta["kind"], meta["key_at"],
-                   score=meta["score"], tags=meta["tags"])
+                   score=meta["score"], tags=meta["tags"], smart=smart)
 
     def save_manual(self) -> bool:
         if not self.session:
@@ -957,6 +1052,11 @@ class Engine:
                                                "kind": "manual", "score": None, "tags": []})
             marked = True
         if not self.settings["rec_clips"]:
+            if not marked and self.settings["rec_auto"]:  # only the Smart clipper: it goes in its video
+                secs, session = self.settings["manual_seconds"], self.session
+                threading.Thread(target=self._smart_keep, daemon=True, args=(
+                    session, now - secs, now, {"title": "Saved moment", "kind": "manual", "score": None})).start()
+                return True
             if not marked:
                 self._notify("Shortcut clips are off. Turn on Clips in Settings", error=True)
             return marked
@@ -966,7 +1066,7 @@ class Engine:
         return True
 
     def _save(self, start: float, end: float, title: str, kind: str, key_at: float,
-              score: float | None = None, tags: list | None = None) -> None:
+              score: float | None = None, tags: list | None = None, smart: bool = False) -> None:
         session = self.session
         if not session:
             return
@@ -987,6 +1087,8 @@ class Engine:
         self.game_clips.append({"path": out, "title": title, "kind": kind,
                                 "score": score if score is not None else 5,
                                 "at": start})
+        if smart or (kind == "manual" and session.mode != "editor" and self.settings["rec_auto"]):
+            self._smart_parts.append((start, out))  # also goes in the Smart clipper's video
         self._enforce_storage(keep=out.name)
         self._notify(f"Saved: {title}")
 
@@ -1161,7 +1263,8 @@ class Engine:
         if highlights:
             best = max(highlights, key=lambda c: c["score"])
             text = (f"{result}{kda} · {len(highlights)} {noun}{'s' if len(highlights) != 1 else ''}"
-                    f" · best: {best['title']}" + (" · open the editor to make your video" if editor else ""))
+                    f" · best: {best['title']}" + (" · making your highlight video" if self.settings["rec_auto"]
+                                                    else " · open the editor to make your video" if editor else ""))
         else:
             text = f"{result}{kda} · no highlights this time"
         if self.settings["keep_games"] == "ask":

@@ -44,10 +44,14 @@ each recording.
 
 ## Features
 
-**Three modes, use any mix** (Settings → Recording): **Full game** records the whole match for the
-editor, **Clips** saves a clip when you press the shortcut, and **Smart clipper** saves your
-highlights as clips by itself. All three are on by default. The Smart clipper has its own settings:
-which plays it keeps (for example **only kills**), how picky it is, and the highlight reel.
+**Three modes, use any mix** (Settings → Recording):
+- **Full game** records the whole match, with markers for its key moments and for every clip you save, ready for the editor.
+- **Clips** saves your highlights as clips, plus a clip whenever you press the shortcut or say "clip that".
+- **Smart clipper** makes a **highlight video for you after each game**: your best plays and the clips you saved,
+  with the title card and your default music. All three are on by default.
+
+**Highlights** settings decide what counts (for Clips and the Smart clipper): how picky to be, and which
+plays (for example **only kills**). Clips you save yourself always count.
 
 **🎙️ Voice clipping (beta):** say **"clip that"** or **"ClipCo, clip that"** in game and it saves a
 clip, like the shortcut. Speech is recognized on your PC by [Vosk](https://alphacephei.com/vosk),

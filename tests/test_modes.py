@@ -50,40 +50,58 @@ class ModeSettings(unittest.TestCase):
 class Windows(unittest.TestCase):
     """What a finished highlight window turns into, per mode."""
 
-    def run_window(self, meta, full=True, auto=True, **opts):
+    def engine(self, full=True, auto=True, **opts):
         e = object.__new__(Engine)
         e.settings = settings({"rec_full": full, "rec_clips": True, "rec_auto": auto, "sensitivity": "balanced", **opts})
         e.session = types.SimpleNamespace(mode="editor" if full else "clips")
-        marks, files = [], []
+        return e
+
+    def run_window(self, meta, full=True, auto=True, clips=True, **opts):
+        e = self.engine(full, auto, rec_clips=clips, **opts)
+        marks, files, kept = [], [], []
         e._add_moment = lambda a, b, m: marks.append(m["kind"])
-        e._save_auto = lambda a, b, m: files.append(m["kind"])
+        e._save_auto = lambda a, b, m, smart=False: files.append((m["kind"], smart))
+        e._smart_keep = lambda session, a, b, m: kept.append(m["kind"])
         e._on_window(0, 10, {"kind": "kill", "score": 0, "force": False, **meta})
-        return marks, files
+        return marks, files, kept
 
-    def test_full_and_smart_clipper_together(self):
-        self.assertEqual(self.run_window({"score": 6}), (["kill"], ["kill"]))
+    def test_full_game_marks_every_moment(self):
+        self.assertEqual(self.run_window({"score": 1}, clips=False, auto=False), (["kill"], [], []))
+        # the Smart clipper picks from the markers once the full game is saved: nothing kept aside
+        self.assertEqual(self.run_window({"score": 9}, clips=False), (["kill"], [], []))
 
-    def test_quiet_moment_only_marked(self):
-        self.assertEqual(self.run_window({"score": 1}), (["kill"], []))
+    def test_clips_saves_highlights_as_files(self):
+        self.assertEqual(self.run_window({"score": 9}, full=False, auto=False), ([], [("kill", False)], []))
+        self.assertEqual(self.run_window({"score": 1}, full=False, auto=False), ([], [], []))  # too quiet
+        self.assertEqual(self.run_window({"score": 9}), (["kill"], [("kill", False)], []))  # full game too
 
-    def test_deaths_marked_but_saved_only_when_asked(self):
-        death = {"kind": "death", "score": 2, "force": True}
-        self.assertEqual(self.run_window(death), (["death"], []))
-        self.assertEqual(self.run_window(death, clip_deaths=True), (["death"], ["death"]))
+    def test_smart_clipper_uses_the_clip_files_or_keeps_copies(self):
+        self.assertEqual(self.run_window({"score": 9}, full=False), ([], [("kill", True)], []))
+        self.assertEqual(self.run_window({"score": 9}, full=False, clips=False), ([], [], ["kill"]))
 
-    def test_full_game_only(self):
-        self.assertEqual(self.run_window({"score": 9}, auto=False), (["kill"], []))
+    def test_what_goes_in_the_video(self):
+        e = self.engine()
+        self.assertTrue(e._smart_wants({"kind": "manual", "score": None}))   # your own clips, always
+        self.assertTrue(e._smart_wants({"kind": "kill", "score": 6, "kinds": ["kill"]}))
+        self.assertFalse(e._smart_wants({"kind": "kill", "score": 1, "kinds": ["kill"]}))
+        self.assertFalse(e._smart_wants({"kind": "death", "score": 2, "kinds": ["death"]}))
+        self.assertTrue(self.engine(clip_deaths=True)._smart_wants({"kind": "death", "score": 2, "kinds": ["death"]}))
 
     def test_only_kills(self):
-        only = dict(clip_kills=True, clip_fights=False, clip_objectives=False, clip_escapes=False)
-        self.assertEqual(self.run_window({"score": 9, "kinds": ["kill"]}, **only), (["kill"], ["kill"]))
-        # a teamfight where you got kills counts; one without your kills, or a Baron, doesn't
-        self.assertEqual(self.run_window({"kind": "fight", "score": 9, "kinds": ["fight", "kill"]}, **only)[1], ["fight"])
-        self.assertEqual(self.run_window({"kind": "fight", "score": 9, "kinds": ["fight"]}, **only), (["fight"], []))
-        self.assertEqual(self.run_window({"kind": "objective", "score": 9, "kinds": ["objective"]}, **only), (["objective"], []))
+        e = self.engine(clip_kills=True, clip_fights=False, clip_objectives=False, clip_escapes=False)
+        self.assertTrue(e._smart_wants({"kind": "kill", "score": 9, "kinds": ["kill"]}))
+        self.assertTrue(e._smart_wants({"kind": "fight", "score": 9, "kinds": ["fight", "kill"]}))  # a fight you got kills in
+        self.assertFalse(e._smart_wants({"kind": "fight", "score": 9, "kinds": ["fight"]}))
+        self.assertFalse(e._smart_wants({"kind": "objective", "score": 9, "kinds": ["objective"]}))
+        self.assertTrue(e._smart_wants({"kind": "manual", "score": None}))
 
-    def test_smart_clipper_only(self):
-        self.assertEqual(self.run_window({"score": 9}, full=False), ([], ["kill"]))
+    def test_video_settings_come_from_editor_defaults(self):
+        e = self.engine(editor_music="rise", editor_music_volume=40, editor_game_volume=80, editor_rank=True)
+        o = e._smart_settings({"queue_name": "Ranked Solo/Duo"})
+        self.assertEqual((o["intro"], o["music"]["id"], o["music"]["volume"], o["music"]["game"], o["show_rank"]),
+                         (True, "rise", 0.4, 0.8, True))
+        self.assertFalse(e._smart_settings({"queue_name": "ARAM"})["show_rank"])
+        self.assertIsNone(self.engine()._smart_settings({})["music"])
 
 
 if __name__ == "__main__":
