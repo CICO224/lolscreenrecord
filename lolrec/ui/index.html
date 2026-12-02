@@ -294,6 +294,14 @@
         <div class="item"><div class="label">What to keep</div>
           <div class="seg" data-k="smart_sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
         <div class="item stack"><div class="label">Plays in the highlight video<small>Can differ from Clips. Clips you save yourself are always in it</small></div><div class="pills"><button class="pill" data-pk="smart_kills">Kills</button><button class="pill" data-pk="smart_fights">Teamfights</button><button class="pill" data-pk="smart_objectives">Objectives</button><button class="pill" data-pk="smart_escapes">Escapes</button><button class="pill" data-pk="smart_assists">Assists</button><button class="pill" data-pk="smart_deaths">Deaths</button></div></div>
+        <div class="item"><div class="label">Video length<small>About how long each highlight video is. The best plays are kept</small></div>
+          <div class="seg" data-k="smart_length"><button data-v="0">Any</button><button data-v="30">30 s</button><button data-v="60">1 min</button><button data-v="120">2 min</button></div></div>
+        <div class="item"><div class="label">Tighter cuts<small>Trims each play to the action, using the game’s sound, so there’s less walking up and no dead time after</small></div><label class="switch"><input type="checkbox" data-k="smart_tight"><i></i></label></div>
+        <div class="item"><div class="label">Cut to the beat<small>Each play ends on one of the song’s drops (needs a song in Settings › Editor)</small></div><label class="switch"><input type="checkbox" data-k="smart_beat"><i></i></label></div>
+        <div class="item"><div class="label">Learn what I like<small id="taste-note">Favorites, exports and the clips you delete teach it which plays you like</small></div>
+          <button class="btn" id="taste-reset">Reset</button><label class="switch"><input type="checkbox" data-k="learn"><i></i></label></div>
+        <div class="item"><div class="label">Best of the week<small>Every Monday, a montage of last week’s top plays across all your games</small></div>
+          <button class="btn" id="weekly-now">Make one now</button><label class="switch"><input type="checkbox" data-k="weekly"><i></i></label></div>
         <p class="sub-foot" id="smart-foot"></p>
       </div></div>
       </div>

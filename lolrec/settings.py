@@ -54,6 +54,11 @@ DEFAULTS = {
     "smart_escapes": True,
     "smart_assists": False,
     "smart_deaths": False,
+    "smart_length": 0,          # about how long the video is: 0 (no limit), 30, 60 or 120 seconds
+    "smart_tight": True,        # tighter cuts: trim each highlight to the action, from the game's sound
+    "smart_beat": True,         # cut to the beat: highlights end on the song's drops
+    "learn": True,              # learn what I like: favorites, exports and deletes nudge the scores
+    "weekly": True,             # best of the week: a montage of the week's top plays, every Monday
     "pre_seconds": 15,
     "post_seconds": 5,
     "manual_seconds": 30,
@@ -98,6 +103,7 @@ CHOICES = {
     "storage_full": {"ask", "oldest", "biggest", "clips"},
     "sensitivity": {"best", "balanced", "everything"},
     "smart_sensitivity": {"best", "balanced", "everything"},
+    "smart_length": {0, 30, 60, 120},
     "capture_target": {"game", "screen"},
     "audio_source": {"game", "system"},
     "appearance": {"auto", "light", "dark"},

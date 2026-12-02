@@ -337,10 +337,15 @@ def make_handler(engine: Engine, on_quit):
             if path == "/api/navigate":
                 engine.navigate(str(body.get("page", "")))
                 return self._json({"ok": True})
+            if path == "/api/weekly":
+                return self._json({"ok": engine.make_weekly()})
+            if path == "/api/taste/reset":
+                engine.taste.reset()
+                return self._json({"ok": True})
             if path == "/api/clip/save":
                 return self._json({"ok": engine.save_manual()})
             if path == "/api/clip/delete":
-                engine.library.delete(str(body.get("id", "")))
+                engine.delete_clip(str(body.get("id", "")))
                 return self._json({"ok": True})
             if path == "/api/clip/rename":
                 engine.library.rename(str(body.get("id", "")), str(body.get("title", "")))

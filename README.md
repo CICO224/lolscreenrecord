@@ -50,6 +50,11 @@ each recording.
 - **Smart clipper** makes a **highlight video for you after each game**: your best plays and the clips you saved,
   with the title card and your default music. All three are on by default.
 
+The Smart clipper's videos get **tighter cuts** (each play trimmed to the action using the game's sound), a
+**length target** (about 30 s, 1 min or 2 min, keeping your best plays), and are **cut to the beat** (plays end
+on the song's drops). It **learns what you like** from your favorites, exports and deletes, and every Monday
+it makes a **Best of the week** montage of your top plays. All of it runs on your PC.
+
 **Clips** and the **Smart clipper** each have their own settings: how picky to be, and which plays count. For
 example, Clips can save **only kills** while the Smart clipper's video also has teamfights and objectives.
 Clips you save yourself always count.

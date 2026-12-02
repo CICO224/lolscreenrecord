@@ -60,6 +60,8 @@ class Windows(unittest.TestCase):
         e = object.__new__(Engine)
         e.settings = settings({"rec_full": full, "rec_clips": True, "rec_auto": auto, "sensitivity": "balanced", **opts})
         e.session = types.SimpleNamespace(mode="editor" if full else "clips")
+        from lolrec.smart import Taste
+        e.taste = Taste(Path(tempfile.mkdtemp()) / "taste.json")
         return e
 
     def run_window(self, meta, full=True, auto=True, clips=True, **opts):

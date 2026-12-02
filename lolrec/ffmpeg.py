@@ -59,8 +59,11 @@ def find_ffmpeg() -> str | None:
 BELOW_NORMAL_PRIORITY = 0x00004000
 
 
-def run_quiet(args: list[str], timeout: float = 60, low_priority: bool = False) -> subprocess.CompletedProcess:
+def run_quiet(args: list[str], timeout: float = 60, low_priority: bool = False,
+              binary: bool = False) -> subprocess.CompletedProcess:
     flags = NO_WINDOW | (BELOW_NORMAL_PRIORITY if low_priority else 0)
+    if binary:  # raw output (e.g. PCM audio)
+        return subprocess.run(args, capture_output=True, timeout=timeout, creationflags=flags)
     return subprocess.run(args, capture_output=True, text=True, errors="replace",
                           timeout=timeout, creationflags=flags)
 

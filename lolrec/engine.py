@@ -20,6 +20,7 @@ from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, TreeStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
 from . import __version__, edit, lcu, share, updater, voice
+from . import smart as cut
 from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
@@ -59,6 +60,7 @@ class Engine:
         self.hotkey = Hotkey(self.save_manual)
         self.stats = ProcessStats()
         self.tree = TreeStats()  # everything CLIPCO runs, for the sidebar's CPU and memory
+        self.taste = cut.Taste(DATA_DIR / "taste.json")  # what you keep / favorite / delete, per kind of play
         self._self_handle = ctypes.windll.kernel32.GetCurrentProcess()
 
         self.ffmpeg: str | None = None
@@ -142,6 +144,7 @@ class Engine:
         if self.settings["voice_clip"] and not voice.ready():
             self.voice_setup.start()  # turned on, but the files are gone: fetch them again
         self.ready = True
+        self._later(60, self._weekly_check)  # Best of the week, once things have settled
         self._cleanup()
         self._upgrade_library()
         for event in watch_events(self.client, poll_interval=0.5, idle_interval=3.0):
@@ -421,6 +424,7 @@ class Engine:
                     threading.Thread(target=self._smart_from_clips, daemon=True, args=(
                         self.game_key, kept, DATA_DIR / "smart" / _safe(self.game_key or "game"))).start()
                 threading.Thread(target=self._cleanup, daemon=True).start()
+                self._later(120, self._weekly_check)
                 threading.Thread(target=self._backfill_queues, args=(self.game_key,), daemon=True).start()
                 if self.settings["keep_games"] == "ask" and self.game_key:
                     self.library.set_game(self.game_key, pending=True)
@@ -639,7 +643,8 @@ class Engine:
              "tags": meta.get("tags", []), "game_time": self.game_clock(meta["key_at"]),
              # pre-pick what clears your "What to keep" level; deaths/assists are there to filter
              "picked": meta["kind"] == "manual" or (meta["kind"] not in ("death", "assist")
-                                                    and (meta.get("score") or 0) >= THRESHOLDS[self.settings["smart_sensitivity"]])}
+                                                    and (meta.get("score") or 0) * self._likes(meta.get("kinds") or [meta["kind"]])
+                                                    >= THRESHOLDS[self.settings["smart_sensitivity"]])}
         with self._lock:
             self.moments.append(m)
             self.library.set_game(self.game_key, moments=list(self.moments))
@@ -892,12 +897,28 @@ class Engine:
         game, parts = self._parts(game_key, ranges)
         if not parts:
             return False
+        self._taste_export(game, ranges)
         return self._export_parts(game, game_key, parts, intro, title, music, vertical, mode, show_rank, batch)
+
+    def _taste_export(self, game: dict | None, ranges: list) -> None:
+        """You exported these moments (+1 for their kinds); pre-picked ones you unticked get -0.5."""
+        try:
+            t0 = (game or {}).get("video_t0") or 0
+            spans = [(float(r[0]), float(r[1])) for r in ranges]
+            for m in (game or {}).get("moments") or []:
+                a, b = m["start"] - t0, m["end"] - t0
+                if any(x < b and a < y for x, y in spans):
+                    self.taste.note(m.get("kinds") or [m.get("kind")], +1.0)
+                elif m.get("picked"):
+                    self.taste.note(m.get("kinds") or [m.get("kind")], -0.5)
+        except Exception:  # noqa: BLE001
+            log.exception("taste")
 
     def _export_parts(self, game: dict | None, game_key: str | None, parts: list, intro: bool, title: str = "",
                       music: dict | None = None, vertical: float | None = None, mode: str = "",
                       show_rank: bool = False, batch: tuple[int, int] | None = None, made: str = "editor",
-                      done_text: str = "Your highlight video is ready", cleanup: Path | None = None) -> bool:
+                      done_text: str = "Your highlight video is ready", cleanup: Path | None = None,
+                      card: dict | None = None) -> bool:
         """Join parts ((path, start, length) or whole files) into one highlight video, in the export queue."""
         game = game or {}
         ticket = next(self._export_tickets)  # several exports wait their turn instead of sharing the CPU
@@ -921,11 +942,11 @@ class Engine:
 
         def build():
             champ = game.get("champion")
-            card = self._title_card(game, mode, show_rank) if intro else None
+            card_ = card or (self._title_card(game, mode, show_rank) if intro else None)
             stamp = time.strftime("%Y-%m-%d %H.%M.%S")
             name = title.strip()[:100]
             out = self.settings.output_dir / _safe(f"{stamp} {name or 'Highlights'}{' - ' + champ if champ else ''}.mp4")
-            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card, self._music_opts(music),
+            if not edit.build_reel(self._edit_cfg(), parts, out, DATA_DIR / "reel", card_, self._music_opts(music),
                                    vertical):
                 raise RuntimeError("export failed")
             dur = probe_duration(self.ffmpeg, out)
@@ -972,7 +993,12 @@ class Engine:
         kinds, level = PICKS[which]
         if not any(s[kinds[k]] for k in m.get("kinds") or [kind] if k in kinds):
             return False  # not a kind of play it includes (e.g. "only kills")
-        return kind in ("death", "assist") or (m.get("score") or 0) >= THRESHOLDS[s[level]]
+        score = (m.get("score") or 0) * self._likes(m.get("kinds") or [kind])
+        return kind in ("death", "assist") or score >= THRESHOLDS[s[level]]
+
+    def _likes(self, kinds) -> float:
+        """Learn what I like: 0.6..1.6 from what you've kept, favorited, exported and deleted."""
+        return self.taste.factor(kinds) if self.settings["learn"] else 1.0
 
     def _on_window(self, start: float, end: float, meta: dict) -> None:
         """A finished highlight window:
@@ -1002,8 +1028,9 @@ class Engine:
         d = DATA_DIR / "smart" / _safe(self.game_key or "game")
         d.mkdir(parents=True, exist_ok=True)
         out = d / f"{len(self._smart_parts):03d}.mp4"
-        if session.save_range(out, start, end) is not None:
-            self._smart_parts.append((start, out))
+        clip_start = session.save_range(out, start, end)
+        if clip_start is not None:
+            self._smart_parts.append((start, out, self._part_meta(meta, clip_start)))
             self.game_clips.append({"title": meta["title"], "kind": meta["kind"],
                                     "score": meta.get("score") or 5, "at": start})
             self._notify(f"Highlight: {meta['title']}", toast=False)
@@ -1019,44 +1046,171 @@ class Engine:
         return {"intro": True, "music": music, "mode": game.get("queue_name") or "",
                 "show_rank": bool(s["editor_rank"] and ranked)}
 
-    def _smart_video(self, game_key: str) -> None:
-        """Full game + Smart clipper: once the full game is saved, cut its best moments (and every
-        clip you saved) into one highlight video with the title card and your default music."""
-        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
-        if not game or not game.get("video"):
+    @staticmethod
+    @staticmethod
+    def _later(seconds: float, fn) -> None:
+        t = threading.Timer(seconds, fn)
+        t.daemon = True  # never holds up quitting
+        t.start()
+
+    def _weekly_check(self) -> None:
+        """Best of the week: the first time CLIPCO runs after a week ends (Monday to Sunday), it makes a
+        montage of that week's top plays. Never during a game; once per week."""
+        if not self.settings["weekly"] or self.in_game or not self.ffmpeg:
             return
-        t0 = game.get("video_t0") or 0
-        ranges = []
-        for m in sorted(game.get("moments") or [], key=lambda m: m.get("start", 0)):
-            if not self._smart_wants(m):
+        now = time.localtime()
+        monday = time.mktime((now.tm_year, now.tm_mon, now.tm_mday - now.tm_wday, 0, 0, 0, 0, 0, -1))
+        start, end = monday - 7 * 86400, monday
+        mark = DATA_DIR / "weekly.json"
+        try:
+            done = json.loads(mark.read_text()).get("week")
+        except (OSError, ValueError):
+            done = None
+        week = time.strftime("%Y-%m-%d", time.localtime(start))
+        if done == week:
+            return
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(json.dumps({"week": week}))
+        self.make_weekly(start, end)
+
+    def make_weekly(self, start: float | None = None, end: float | None = None) -> bool:
+        """A montage of the top plays between start and end (default: the last 7 days), from your full
+        games' moments and, for games without one, the Smart clipper's clips. About 2 minutes."""
+        end = end or time.time()
+        start = start or end - 7 * 86400
+        games = [g for g in self.library.games() if start <= (g.get("started") or 0) < end]
+        parts: list = []
+        with_video = set()
+        for g in games:
+            video = self.library.path(g["video"]) if g.get("video") else None
+            if not video:
                 continue
-            a, b = max(0.0, m["start"] - t0), m["end"] - t0
-            if ranges and a <= ranges[-1][1] + 1:
-                ranges[-1][1] = max(ranges[-1][1], b)
-            elif b - a >= 0.5:
-                ranges.append([a, b])
-        if not ranges:
+            with_video.add(g.get("key"))
+            moments = [m for m in g.get("moments") or [] if m.get("kind") not in ("death", "assist", "manual")
+                       and self._smart_wants(m)]
+            for p in self._moment_parts(g, video, moments):
+                p.manual = False  # in a weekly montage, only the best plays count
+                parts.append(p)
+        for c in self.library.items():
+            at = c.get("match_started") or c.get("created") or 0
+            if not (start <= at < end) or c["kind"] not in cut.KINDS or c["kind"] in ("death", "assist")                     or c.get("game") in with_video:
+                continue
+            path = self.library.path(c["id"])
+            if path and c.get("duration"):
+                score = (c.get("score") or 0) * self._likes([c["kind"]])
+                parts.append(cut.Part(path, 0.0, c["duration"], c["duration"] * 0.65, score, c["kind"], [c["kind"]],
+                                      False, c.get("created") or at))
+        if len(parts) < 3:
+            log.info("best of the week: only %d plays, no video", len(parts))
+            return False
+        parts = sorted(sorted(parts, key=lambda p: -(p.score or 0))[:30], key=lambda p: p.at)
+        champs = collections.Counter(g.get("champion") for g in games if g.get("champion"))
+        champ = champs.most_common(1)[0][0] if champs else None
+        a, b = time.localtime(start), time.localtime(end - 1)
+        span = (f"{a.tm_mday} – {b.tm_mday} {time.strftime('%b', b)}" if a.tm_mon == b.tm_mon
+                else f"{a.tm_mday} {time.strftime('%b', a)} – {b.tm_mday} {time.strftime('%b', b)}")
+        art = None
+        if champ:
+            try:
+                art = self.ddragon.splash(champ, None)
+            except Exception:  # noqa: BLE001
+                log.exception("splash art")
+        card = {"name": "Best of the week", "result": span, "art": art, "mode": "", "rank": "", "tier": "",
+                "sub": f"{len(games)} game{'s' if len(games) != 1 else ''}" + (f"  ·  mostly {champ}" if champ else "")}
+        game = {"champion": champ, "key": None}
+        threading.Thread(target=self._smart_compose, daemon=True, name="weekly", args=(game, None, parts), kwargs={
+            "card": card, "title": f"Best of the week · {span}", "length": 120,
+            "done_text": "Your Best of the week video is ready"}).start()
+        return True
+
+    @staticmethod
+    def _part_meta(meta: dict, clip_start: float) -> dict:
+        return {"key": max(0.0, (meta.get("key_at") or clip_start) - clip_start), "score": meta.get("score") or 0,
+                "kind": meta.get("kind"), "kinds": meta.get("kinds") or [meta.get("kind")],
+                "manual": meta.get("kind") == "manual"}
+
+    def _smart_video(self, game_key: str) -> None:
+        """Full game + Smart clipper: once the full game is saved, its best moments (and every clip you
+        saved) become one highlight video: tighter cuts, your length target, cut to the beat."""
+        game = next((g for g in self.library.games() if g.get("key") == game_key), None)
+        video = self.library.path(game["video"]) if game and game.get("video") else None
+        if not video:
+            return
+        parts = self._moment_parts(game, video, [m for m in game.get("moments") or [] if self._smart_wants(m)])
+        if not parts:
             self._notify("No highlights this game, so the Smart clipper made no video", toast=False)
             return
-        game, parts = self._parts(game_key, ranges)
-        if parts:
-            self._export_parts(game, game_key, parts, made="smart", done_text="Your Smart clipper highlight video is ready",
-                               **self._smart_settings(game))
+        self._smart_compose(game, game_key, parts)
+
+    def _moment_parts(self, game: dict, video: Path, moments: list) -> list:
+        """Moments (wall clock) as parts of the full-game video; overlapping ones play as one."""
+        t0 = game.get("video_t0") or 0
+        total = probe_duration(self.ffmpeg, video) or 0
+        parts: list = []
+        for m in sorted(moments, key=lambda m: m.get("start", 0)):
+            a, b = max(0.0, m["start"] - t0), m["end"] - t0
+            if total:
+                b = min(b, total)
+            if b - a < 0.5:
+                continue
+            key = (m.get("key") or m["start"]) - t0
+            score = (m.get("score") or 0) * self._likes(m.get("kinds") or [m.get("kind")])
+            last = parts[-1] if parts else None
+            if last and a <= last.start + last.length + 1:  # overlaps the previous one: merge
+                end = max(last.start + last.length, b)
+                if score > last.score:
+                    last.key, last.score, last.kind = key - last.start, score, m.get("kind")
+                last.length = end - last.start
+                last.manual = last.manual or m.get("kind") == "manual"
+                last.kinds = sorted(set(last.kinds) | set(m.get("kinds") or [m.get("kind")]))
+                continue
+            parts.append(cut.Part(video, a, b - a, key - a, score, m.get("kind") or "kill",
+                                  list(m.get("kinds") or [m.get("kind")]), m.get("kind") == "manual", m["start"]))
+        for p in parts:  # how much footage there is around each part (beat sync can use it)
+            p.room_before = p.start
+            p.room_after = max(0.0, (total or p.start + p.length) - p.start - p.length)
+        return parts
 
     def _smart_from_clips(self, game_key: str | None, kept: list, temp: Path) -> None:
-        """Without Full game: the highlights kept during the game (plus your saved clips), in game order."""
+        """Without Full game: the highlights kept during the game (plus your saved clips)."""
         parts = []
-        for _, path in sorted(kept, key=lambda x: x[0]):
+        for start, path, meta in sorted(kept, key=lambda x: x[0]):
             dur = probe_duration(self.ffmpeg, path) if path.exists() else 0
             if dur and dur >= 0.5:
-                parts.append((path, 0.0, dur))
+                score = (meta.get("score") or 0) * self._likes(meta.get("kinds"))
+                parts.append(cut.Part(path, 0.0, dur, min(meta.get("key", dur / 2), dur), score, meta.get("kind") or "kill",
+                                      list(meta.get("kinds") or []), bool(meta.get("manual")), start))
         if not parts:
             shutil.rmtree(temp, ignore_errors=True)
             return
         game = next((g for g in self.library.games() if g.get("key") == game_key), None) or {"key": game_key}
         game.setdefault("champion", self.champion)
-        self._export_parts(game, game_key, parts, made="smart", done_text="Your Smart clipper highlight video is ready",
-                           cleanup=temp, **self._smart_settings(game))
+        self._smart_compose(game, game_key, parts, cleanup=temp)
+
+    def _smart_compose(self, game: dict, game_key: str | None, parts: list, cleanup: Path | None = None,
+                       card: dict | None = None, title: str = "", length: int | None = None,
+                       done_text: str = "Your Smart clipper highlight video is ready") -> None:
+        """Tighter cuts -> length target -> cut to the beat -> export (with the title card and music)."""
+        s = self.settings
+        opts = self._smart_settings(game)
+        try:
+            if s["smart_tight"]:
+                cut.tighten_parts(self.ffmpeg, parts)
+            parts = cut.fit_length(parts, s["smart_length"] if length is None else length)
+            music = opts.get("music")
+            song = self.music_path(music["id"]) if music else None
+            if song and s["smart_beat"]:
+                peaks, _ = cut.song_peaks(self.ffmpeg, song)
+                card_s = edit.CARD_SECONDS if opts.get("intro") else 0.0
+                d0, hits = cut.beat_sync(parts, cut.song_drops(peaks), card_s)
+                if hits:  # the first part starts on drop d0
+                    off = card_s - d0
+                    music["at"], music["start"] = max(0.0, off), max(0.0, -off)
+                    log.info("beat sync: %d of %d cuts on a drop", hits, len(parts))
+        except Exception:  # noqa: BLE001 -- a plain video is better than none
+            log.exception("smart compose")
+        self._export_parts(game, game_key, [p.tuple() for p in parts], made="smart", done_text=done_text,
+                           cleanup=cleanup, card=card, title=title, **opts)
 
     def _save_auto(self, start: float, end: float, meta: dict, smart: bool = False) -> None:
         self._save(start, end, meta["title"], meta["kind"], meta["key_at"],
@@ -1112,7 +1266,8 @@ class Engine:
                                 "score": score if score is not None else 5,
                                 "at": start})
         if smart or (kind == "manual" and session.mode != "editor" and self.settings["rec_auto"]):
-            self._smart_parts.append((start, out))  # also goes in the Smart clipper's video
+            self._smart_parts.append((start, out, self._part_meta(  # also goes in the Smart clipper's video
+                {"kind": kind, "score": score, "key_at": key_at, "kinds": [kind]}, clip_start)))
         self._enforce_storage(keep=out.name)
         self._notify(f"Saved: {title}")
 
@@ -1180,6 +1335,7 @@ class Engine:
         src = self.library.path(name)
         if not src or not self.ffmpeg:
             return False
+        self._taste_clip(name, +0.5)  # shared or exported it: you liked it
         if preset == "copy":
             ok = copy_file_to_clipboard(src)
             self._notify("Copied — paste it into Discord or a chat" if ok else "Couldn't copy",
@@ -1238,6 +1394,18 @@ class Engine:
 
     def set_favorite(self, name: str, fav: bool) -> None:
         self.library.set_meta(name, fav=bool(fav))
+        if fav:
+            self._taste_clip(name, +1.0)
+
+    def delete_clip(self, name: str) -> None:
+        """You deleted it yourself (not the storage cleanup): a small "less of this"."""
+        self._taste_clip(name, -1.0)
+        self.library.delete(name)
+
+    def _taste_clip(self, name: str, weight: float) -> None:
+        meta = self.library.meta(name)
+        if meta.get("kind") in cut.KINDS:
+            self.taste.note(meta["kind"], weight)
 
     def _cleanup(self) -> None:
         try:
@@ -1499,6 +1667,7 @@ class Engine:
             "regions": REGION_NAMES, "detected_region": self.region() if self.settings["region"] == "auto" else None,
             "encoders": [{"id": e, "name": ENCODER_NAMES.get(e, e)} for e in self.encoders],
             "microphones": self.microphones,
+            "taste": self.taste.summary(),  # how much more/less you like each kind of play (1 = neutral)
             "monitors": monitor_count(),
             "hotkey_ok": self.hotkey.ok,
             "ffmpeg": self.ffmpeg,

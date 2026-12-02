@@ -80,6 +80,15 @@ function renderSettings() {
   $('#clips-card').classList.toggle('open', !!S.rec_clips);
   $('#smart-card').classList.toggle('open', !!S.rec_auto);
   $$('.pill[data-pk]').forEach(b => { b.classList.toggle('on', !!S[b.dataset.pk]); b.setAttribute('aria-pressed', !!S[b.dataset.pk]); });
+  { // what it has learned: kinds you like more or less than average
+    const t = O.taste || {}, names = { kill: 'kills', fight: 'teamfights', objective: 'objectives', escape: 'escapes', assist: 'assists', death: 'deaths' };
+    const more = Object.keys(t).filter(k => t[k] >= 1.15).map(k => names[k]), less = Object.keys(t).filter(k => t[k] <= 0.87).map(k => names[k]);
+    $('#taste-note').textContent = !S.learn ? 'Off: every kind of play is scored the same'
+      : more.length || less.length ? [more.length && `You like ${more.join(', ')} more`, less.length && `${less.join(', ')} less`].filter(Boolean).join('; ') + '. It keeps learning from your favorites, exports and deletes'
+      : 'Favorites, exports and the clips you delete teach it which plays you like';
+    $('#taste-reset').style.display = S.learn && Object.keys(t).length ? '' : 'none';
+    $('#weekly-now').style.display = S.weekly ? '' : 'none';
+  }
   { const sel = $('#def-music'), want = S.editor_music || '';  // the songs, for the default-music picker
     sel.innerHTML = '<option value="">No music</option>' + MUSIC.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
@@ -137,6 +146,15 @@ function renderSettings() {
   ].filter(Boolean).join(' ');
 }
 $$('input[type=checkbox][data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
+$('#taste-reset').onclick = async () => {
+  const ok = await sheet('Forget what it learned?', 'Every kind of play is scored the same again, and it starts learning from scratch.', [
+    { label: 'Reset', value: true, primary: true }, { label: 'Cancel', value: false }]);
+  if (ok) { await api.post('/api/taste/reset'); await loadSettings(); toast('Starting fresh'); }
+};
+$('#weekly-now').onclick = async () => {
+  const r = await api.post('/api/weekly');
+  toast(r.ok ? 'Making your Best of the week video from the last 7 days…' : 'Not enough plays in the last 7 days yet', !r.ok);
+};
 $$('.pill[data-pk]').forEach(b => b.onclick = () => { b.classList.toggle('on'); set(b.dataset.pk, !S[b.dataset.pk]); });
 $$('input[data-rk]').forEach(r => { r.oninput = () => { $('#' + r.id + '-val').textContent = r.value + '%'; }; r.onchange = () => set(r.dataset.rk, +r.value); });
 $('#game-vol').oninput = e => { $('#game-vol-val').textContent = e.target.value + '%'; };
