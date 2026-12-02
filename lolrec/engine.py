@@ -19,7 +19,7 @@ from . import api
 from .api import CONNECTED, DISCONNECTED, LiveClient, same_player, watch_events
 from .ffmpeg import (ENCODER_NAMES, CaptureConfig, ProcessStats, detect_encoders,
                      find_ffmpeg, find_game, list_microphones, monitor_count)
-from . import __version__, edit, lcu, share, updater
+from . import __version__, edit, lcu, share, updater, voice
 from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
@@ -56,6 +56,8 @@ class Engine:
         self.ffmpeg: str | None = None
         self.encoders: list[str] = []
         self.microphones: list[str] = []
+        self.voice_setup = voice.Setup()      # downloads the speech engine + model once
+        self.voice: voice.Listener | None = None
         self.ready = False
 
         self.in_game = False
@@ -127,6 +129,8 @@ class Engine:
             log.info("ffmpeg=%s encoders=%s", self.ffmpeg, self.encoders)
         if self.settings["hotkey"] and not self.hotkey.set(self.settings["hotkey"]):
             log.warning("hotkey %s unavailable", self.settings["hotkey"])
+        if self.settings["voice_clip"] and not voice.ready():
+            self.voice_setup.start()  # turned on, but the files are gone: fetch them again
         self.ready = True
         self._cleanup()
         self._upgrade_library()
@@ -187,8 +191,38 @@ class Engine:
         if s["capture_target"] == "game" and not window:
             self.error = "League window not found — recording the whole screen"
         self._restarts = 0
+        self._voice_start()
+
+    # -- voice clipping ("ClipCo, clip that") ----------------------------------------
+    def voice_mic(self) -> str | None:
+        s = self.settings
+        mic = s["voice_mic"] or s["microphone"]
+        if mic and mic in self.microphones:
+            return mic
+        return self.microphones[0] if self.microphones else None
+
+    def _voice_start(self) -> None:
+        """Listen while you're in a game, if voice clipping is on and set up."""
+        if self.voice or not self.session or not self.ffmpeg or not self.settings["voice_clip"]                 or not voice.ready():
+            return
+        mic = self.voice_mic()
+        if not mic:
+            self._feed("Voice clipping: no microphone found", "info")
+            return
+        self.voice = voice.Listener(self.ffmpeg, mic, self._voice_clip).start()
+
+    def _voice_stop(self) -> None:
+        v, self.voice = self.voice, None
+        if v:
+            v.stop()
+
+    def _voice_clip(self) -> None:
+        if self.session:
+            self._feed("You said “clip that”", "manual")
+            self.save_manual()
 
     def _stop_capture(self, assemble: bool, background: bool = True) -> None:
+        self._voice_stop()
         session, self.session = self.session, None
         self.collector = None
         if not session:
@@ -1283,6 +1317,10 @@ class Engine:
         if "hotkey" in applied:
             self._hotkey_pause = None
             self.hotkey.set(applied["hotkey"])
+        if "voice_clip" in applied or "voice_mic" in applied or "microphone" in applied:
+            self._voice_stop()
+            if self.settings["voice_clip"]:
+                self.voice_setup.start(on_ready=self._voice_start)
         if "output_dir" in applied:
             self.library = Library(self.settings.output_dir)
             threading.Thread(target=self._upgrade_library, daemon=True).start()
@@ -1358,6 +1396,9 @@ class Engine:
             "busy": self.busy,
             "hotkey": self.settings["hotkey"],
             "hotkey_ok": self.hotkey.ok,
+            "voice": {**self.voice_setup.info(), "listening": bool(self.voice and not self.voice.error),
+                      "error": (self.voice.error if self.voice else "") or self.voice_setup.error,
+                      "mic": self.voice_mic()},
             "storage_over": self.storage_over(),
             "storage_full": self.settings["storage_full"],
             "library_version": self.library.version,

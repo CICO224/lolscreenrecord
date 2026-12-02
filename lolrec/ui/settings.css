@@ -71,3 +71,6 @@ input.rn { display: block; width: 100%; margin: 7px 0 1px; border: 0; border-rad
 .sheet .box.clean .btns { display: flex; align-items: center; gap: 8px; }
 .clean-sum { flex: 1; color: var(--text-2); }
 .btn.danger-bg { background: var(--red); color: #fff; }
+.beta-tag { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); vertical-align: 1px; }
+small.warn { color: var(--orange, #ff9f0a); }

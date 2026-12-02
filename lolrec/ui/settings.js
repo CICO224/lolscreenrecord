@@ -97,6 +97,9 @@ function renderSettings() {
   $('#sel-monitor').innerHTML = Array.from({ length: O.monitors || 1 }, (_, i) => `<option value="${i}">Display ${i + 1}${i ? '' : ' (main)'}</option>`).join('');
   $('#sel-mic').innerHTML = '<option value="">None</option>' + (O.microphones || []).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
   if ($('#sel-region').options.length === 1 && O.regions) $('#sel-region').insertAdjacentHTML('beforeend', Object.entries(O.regions).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join(''));
+  $('#sel-vmic').innerHTML = '<option value="">Same as recording</option>' + (O.microphones || []).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  $('#row-vmic').style.display = S.voice_clip ? '' : 'none';
+  $('#voice-foot').style.display = S.voice_clip ? '' : 'none';
   $$('select[data-k]').forEach(s => s.value = String(S[s.dataset.k]));
   { // a limit that isn't one of the presets shows as "Custom" with its value
     const sel = $('select[data-k="storage_limit_gb"]'), preset = [...sel.options].some(o => o.value === String(S.storage_limit_gb));
@@ -266,3 +269,17 @@ $('#clean-cancel').onclick = () => $('#cleanup').classList.remove('show');
 $('#cleanup').addEventListener('mousedown', e => { if (e.target.id === 'cleanup') $('#cleanup').classList.remove('show'); });
 $('#full-fix').onclick = () => openCleanup();
 $('#free-up').onclick = () => openCleanup();
+
+// voice clipping: download progress, then whether it's listening (from the 1 s state poll)
+function voiceUI(v) {
+  const n = $('#voice-note'); if (!n || !v) return;
+  const base = 'Say “clip that” or “ClipCo, clip that” in game to save a clip';
+  n.classList.toggle('warn', !!(S.voice_clip && (v.status === 'error' || v.error)));
+  n.textContent = !S.voice_clip ? base
+    : v.status === 'downloading' ? `Downloading the speech recognizer… ${Math.round(v.progress * 100)}%`
+    : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
+    : v.error ? `Stopped listening: ${v.error}`
+    : !v.mic ? 'No microphone found. Plug one in and restart CLIPCO'
+    : v.listening ? `Listening to ${v.mic}. Say “clip that”`
+    : `Ready. Listens to ${v.mic} during games`;
+}

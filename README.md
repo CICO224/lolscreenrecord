@@ -48,6 +48,12 @@ each recording.
 editor, **Clips** saves a clip when you press the shortcut, and **Smart clipper** saves your
 highlights as clips by itself. All three are on by default.
 
+**🎙️ Voice clipping (beta):** say **"clip that"** or **"ClipCo, clip that"** in game and it saves a
+clip, like the shortcut. Speech is recognized on your PC by [Vosk](https://alphacephei.com/vosk),
+which only knows a few phrases, so other talk (and sound-alikes like "flip that") is ignored. It
+only listens to your microphone and only during games. Turn it on in Settings → Shortcut; the
+recognizer (about 70 MB) downloads the first time.
+
 ### 🎬 Full game + highlight editor
 Every game is recorded in full and its moments are laid out as blocks on a timeline: multikills,
 shutdowns, solo kills, low-HP outplays, whole teamfights you were part of (with aces), objective steals, close

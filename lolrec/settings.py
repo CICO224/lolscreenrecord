@@ -60,6 +60,8 @@ DEFAULTS = {
     "audio_source": "game",     # game (League only) | system (everything you hear)
     "microphone": "",
     "hotkey": "Alt+F10",
+    "voice_clip": False,        # say "clip that" (or "ClipCo, clip that") in game to save a clip
+    "voice_mic": "",            # microphone it listens to ("" = the recording mic, else the first one)
     "output_dir": "",
     "storage_limit_gb": 20,
     "storage_full": "ask",      # ask (warn after the game) | oldest | biggest | clips (auto-delete)
@@ -177,7 +179,7 @@ class Settings:
                     value = max(lo, min(hi, value))
                 if key == "editor_keys" and not _valid_keys(value):
                     continue
-                if key == "editor_music" and len(value) > 200:
+                if key in ("editor_music", "voice_mic") and len(value) > 200:
                     continue
                 if key == "mode":  # older callers: one choice -> the three switches
                     full = value == "editor"

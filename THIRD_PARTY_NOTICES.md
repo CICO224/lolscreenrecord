@@ -12,6 +12,13 @@ also ships these separate components, each under its own license:
 | Microsoft WebView2 SDK (`Microsoft.Web.WebView2.*.dll`) | Microsoft WebView2 SDK license (redistributable) | Uses the WebView2 runtime that ships with Windows |
 | [PyInstaller](https://pyinstaller.org) bootloader | GPL v2 with bootloader exception | Allows distributing the packaged app under any license |
 
+**Voice clipping** (off by default) downloads, the first time you turn it on, the
+[Vosk](https://alphacephei.com/vosk) speech recognizer (`libvosk.dll` and its MinGW runtime
+DLLs, from the official `vosk` 0.3.45 Windows wheel on PyPI) and the
+`vosk-model-small-en-us-0.15` model, both Apache License 2.0, into
+`%LOCALAPPDATA%\CLIPCO\voice`. They are not part of the installer; each download is checked
+against a pinned SHA-256 hash before it's unpacked.
+
 Champion, item, rune and summoner-spell images are loaded at runtime from Riot Games'
 public [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) service and
 are not included in this repository.

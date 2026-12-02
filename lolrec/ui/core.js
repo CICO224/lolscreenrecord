@@ -60,6 +60,7 @@ async function tick() {
   if (document.hidden) return;
   let s; try { s = await api.get('/api/state'); } catch { return; }
   render(s);
+  voiceUI(s.voice);
 }
 function render(s) {
   const orb = $('#orb'); orb.className = 'orb' + (s.recording ? ' rec' : s.in_game ? ' live' : '');
