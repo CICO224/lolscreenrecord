@@ -23,22 +23,31 @@ async function showEditorHome() {
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
   $('#ed-title').textContent = 'Editor';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
-  const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)), edits = gamesCache.filter(g => g.edit_of);
-  const editCards = edits.length ? `<h2>Clips you’re editing</h2><div class="ed-games">${edits.map(g => `<button class="card ed-game" data-open="${esc(g.key)}">
-      <div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
-      <div class="txt"><b>${esc(g.title || 'Clip')}</b><small>${esc(g.champion || '')}${g.started ? ' · ' + esc(when(g.started)) : ''}</small>
-        <small>${(g.moments || []).length} part${(g.moments || []).length === 1 ? '' : 's'}</small></div>
-      <span class="btn primary" style="pointer-events:none">Open</span></button>`).join('')}</div>` : '';
-  const tip = '<p class="foot" style="margin-top:14px">To edit a single clip, right-click it in Clips → Edit in Editor.</p>';
-  $('#ed-pick').innerHTML = (games.length ? `<h2 style="margin-top:0">Recent games</h2><div class="ed-games">${games.map(g => {
-    const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : 'Played';
+  const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)).sort((a, b) => (b.started || 0) - (a.started || 0));
+  const edits = gamesCache.filter(g => g.edit_of);
+  // one card per game: the champion's splash in the skin you played, the result, mode, KDA and length
+  const gameCard = g => {
+    const res = g.result === 'win' ? '<span class="eres win">Victory</span>' : g.result === 'lose' ? '<span class="eres lose">Defeat</span>' : '';
     const n = (g.moments || []).length;
-    return `<button class="card ed-game" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
-      <div class="champ" ${g.champion ? bg(dd('champion', g.champion_id || g.champion)) : ''}></div>
-      <div class="txt"><b>${esc(g.champion || 'Match')} · ${res}</b><small>${esc(when(g.started))}${g.game_seconds ? ' · ' + mmss(g.game_seconds) : ''}</small>
-        <small>${g.video ? `${n} moment${n === 1 ? '' : 's'}${g.pending ? ' · not kept yet' : ''}` : 'No full recording'}</small></div>
-      ${g.video ? '<span class="btn primary" style="pointer-events:none">Open</span>' : ''}</button>`;
-  }).join('')}</div>` : '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>') + editCards + tip;
+    const kda = g.kills != null && (g.kills || g.deaths || g.assists) ? `${g.kills} / ${g.deaths} / ${g.assists}` : '';
+    const art = g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : '';
+    const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+    return `<button class="egame" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
+      <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}</div>
+      <div class="meta"><b>${esc(g.champion || 'Match')}</b><small>${[queueLabel(g), kda].filter(Boolean).map(esc).join(' · ')}</small>
+        <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
+  };
+  let html = '';
+  if (games.length) {
+    const days = new Map();
+    for (const g of games) { const d = dayLabel(g.started); if (!days.has(d)) days.set(d, []); days.get(d).push(g); }
+    html = [...days].map(([d, gs]) => `<h2 class="eday">${esc(d)}<small>${gs.length} game${gs.length === 1 ? '' : 's'}</small></h2><div class="egames">${gs.map(gameCard).join('')}</div>`).join('');
+  } else html = '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>';
+  if (edits.length) html += `<h2 class="eday">Clips you’re editing</h2><div class="egames">${edits.map(g => `<button class="egame" data-open="${esc(g.key)}">
+      <div class="art" ${g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : ''}></div>
+      <div class="meta"><b>${esc(g.title || 'Clip')}</b><small>${esc(g.champion || '')}${g.started ? ' · ' + esc(when(g.started)) : ''}</small>
+        <small class="dim">${(g.moments || []).length} part${(g.moments || []).length === 1 ? '' : 's'}</small></div></button>`).join('')}</div>`;
+  $('#ed-pick').innerHTML = `<p class="ed-lede">Pick a game to turn its best moments into a highlight video. To edit a single clip, right-click it in Clips → Edit in Editor.</p>` + html;
   $('#ed-pick').style.display = '';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open); });

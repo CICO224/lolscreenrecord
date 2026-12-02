@@ -393,6 +393,7 @@ class Library:
                     "game": m.get("game"),
                     "game_time": m.get("game_time"),
                     "folder": m.get("folder") or "",
+                    "made": m.get("made") or "",  # "editor" for highlight videos made in the editor
                     "match_started": (games.get(m.get("game")) or {}).get("started"),
                 })
             out.sort(key=lambda x: x["created"], reverse=True)

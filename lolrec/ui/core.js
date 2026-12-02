@@ -25,14 +25,20 @@ const dates = c => c.match_started
 const ago = t => { const d = Date.now() / 1000 - t; if (d < 60) return 'just now'; if (d < 3600) return `${Math.floor(d / 60)} min ago`; if (d < 86400) return `${Math.floor(d / 3600)} h ago`; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const I = id => `<svg class="i"><use href="#${id}"/></svg>`;
-const KICON = k => `<svg class="ki"><use href="#k-${['kill', 'death', 'assist', 'fight', 'objective', 'escape', 'manual', 'game', 'reel'].includes(k) ? k : 'clip'}"/></svg>`;
-const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'Saved', game: 'Game', clip: 'Clip',
-  fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel' };
+const KICON = k => `<svg class="ki"><use href="#k-${['kill', 'death', 'assist', 'fight', 'objective', 'escape', 'manual', 'game', 'reel', 'video'].includes(k) ? k : 'clip'}"/></svg>`;
+const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'My clip', game: 'Full game', clip: 'Clip',
+  fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel', video: 'Video' };
 const HOT = 9; // score that earns the orange "hot" badge
-const matches = (c, f) => f === 'all' || c.kind === f
-  || (f === 'fav' && c.fav)
-  || (f === 'best' && (c.score || 0) >= HOT && c.kind !== 'reel')
-  || (f === 'other' && ['assist', 'death', 'escape', 'manual'].includes(c.kind));
+// What CLIPCO made it as: a highlight video from the editor, a highlight reel, a full game,
+// a clip you saved (shortcut or voice), or a Smart clipper clip.
+function clipCat(c) {
+  if (c.kind === 'game') return 'game';
+  if (c.kind === 'reel') return c.made === 'editor' || !/^Highlight reel \(/.test(c.title || '') ? 'video' : 'reel';
+  if (c.kind === 'manual') return 'mine';
+  return 'smart';
+}
+const badgeKind = c => (clipCat(c) === 'video' ? 'video' : c.kind);
+const matches = (c, f) => f === 'all' || (f === 'fav' ? !!c.fav : clipCat(c) === f);
 
 /* ---------- navigation ---------- */
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));

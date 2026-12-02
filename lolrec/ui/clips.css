@@ -81,3 +81,7 @@
 .clip .thumb .gbadge b.win { color: #5bd67a; } .clip .thumb .gbadge b.lose { color: #ff6b6b; }
 .clip .thumb .gbadge span { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .clip .thumb .dur, .clip .thumb .kind { z-index: 1; }
+.kind.video { background: linear-gradient(135deg, #ff375f, #ff9f0a); }
+/* day headers in the grid, like Photos */
+.grid .gday { grid-column: 1 / -1; margin: 10px 0 -8px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.grid .gday:first-child { margin-top: 0; }

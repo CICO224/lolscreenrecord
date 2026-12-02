@@ -895,7 +895,7 @@ class Engine:
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                            min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
             self.library.add(out, title=name or f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
-                             kind="reel", champion=champ, duration=dur, game=game_key)
+                             kind="reel", made="editor", champion=champ, duration=dur, game=game_key)
             if not batch:
                 self._notify("Your highlight video is ready", page="library")
             elif batch[0] >= batch[1]:
@@ -1043,7 +1043,7 @@ class Engine:
                 raise RuntimeError("trim failed")
             dur = probe_duration(self.ffmpeg, out)
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg", dur / 2)
-            keep = {k: meta[k] for k in ("kind", "champion", "score", "tags", "game") if k in meta}
+            keep = {k: meta[k] for k in ("kind", "made", "champion", "score", "tags", "game") if k in meta}
             self.library.add(out, **keep, title=title, duration=dur)
             self._notify(f"Saved trimmed copy: {title}")
 

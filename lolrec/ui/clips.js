@@ -37,7 +37,7 @@ function gameBadge(c) {
 function card(c, i) {
   const g = clipGame(c);
   return `<div class="clip" data-i="${i}">
-    <div class="thumb" ${thumbStyle(c)}><span class="kind ${c.kind}">${KICON(c.kind)}${KIND[c.kind] || 'Clip'}</span>${gameBadge(c)}
+    <div class="thumb" ${thumbStyle(c)}><span class="kind ${badgeKind(c)}">${KICON(badgeKind(c))}${KIND[badgeKind(c)] || 'Clip'}</span>${gameBadge(c)}
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
@@ -150,19 +150,43 @@ function fillChampions() {
 function renderGrid() {
   fillChampions(); renderFolders();
   const q = ($('#search').value || '').trim().toLowerCase();
-  const hay = c => [clipName(c), c.champion, KIND[c.kind], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
-  const [from, to] = dateWindow(), champ = $('#f-champ').value;
+  const hay = c => [clipName(c), c.champion, KIND[badgeKind(c)], ...(c.tags || []), dates(c), c.id].join(' ').toLowerCase();
+  const [from, to] = dateWindow(), champ = $('#f-champ').value, play = $('#f-play').value;
   const at = c => c.match_started || c.created || 0;
   const list = clips.map((c, i) => [c, i]).filter(([c]) => matches(c, filter) && (!q || q.split(/\s+/).every(w => hay(c).includes(w)))
-    && at(c) >= from && at(c) < to && (!champ || c.champion === champ) && (!folderSel || c.folder === folderSel));
-  const sort = filter === 'best' && $('#f-sort').value === 'new' ? 'score' : $('#f-sort').value;
+    && at(c) >= from && at(c) < to && (!champ || c.champion === champ) && (!folderSel || c.folder === folderSel)
+    && (!play || c.kind === play || (c.tags || []).some(t => playTag(t) === play)));
+  const sort = $('#f-sort').value;
   const by = { new: c => -(c.created || 0), old: c => c.created || 0, score: c => -(c.score || 0), long: c => -(c.duration || 0), big: c => -(c.size || 0) }[sort];
   list.sort((a, b) => by(a[0]) - by(b[0]));
-  const active = $('#f-date').value !== 'any' || champ || sort !== 'new' || q;
+  const active = $('#f-date').value !== 'any' || champ || play || sort !== 'new' || q;
   $('#f-reset').style.display = active ? '' : 'none';
   $('#f-count').textContent = clips.length ? `${list.length} of ${clips.length} clip${clips.length === 1 ? '' : 's'}` : '';
-  $('#grid').innerHTML = list.length ? list.map(([c, i]) => card(c, i)).join('')
+  // newest/oldest first: grouped under the day they were made (Today, Yesterday, Monday…), like Photos
+  let last = null;
+  const byDay = sort === 'new' || sort === 'old';
+  $('#grid').innerHTML = list.length ? list.map(([c, i]) => {
+    const d = byDay ? dayLabel(c.created) : null, head = d && d !== last ? `<h3 class="gday">${esc(d)}</h3>` : '';
+    last = d; return head + card(c, i);
+  }).join('')
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${folderSel && !clips.some(c => c.folder === folderSel) ? 'This folder is empty. Drag clips onto it, or right-click a clip → Move to Folder.' : clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
+}
+// a highlight's tags ("Triple kill", "Teamfight won 3–1", "Baron steal"…) -> the kind of play
+function playTag(t) {
+  t = String(t).toLowerCase();
+  return /teamfight|ace/.test(t) ? 'fight' : /kill|shutdown|outplay/.test(t) ? 'kill' : /dragon|baron|herald|grub|atakhan|tower|inhibitor|victory|steal|secured/.test(t) ? 'objective'
+    : /escape/.test(t) ? 'escape' : /assist/.test(t) ? 'assist' : /death/.test(t) ? 'death' : '';
+}
+// "Today", "Yesterday", "Monday" (this week), "Mon, 24 Nov", "Mon, 24 Nov 2025"
+function dayLabel(ts) {
+  if (!ts) return 'Earlier';
+  const d = new Date(ts * 1000), day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((today - day) / 86400000);
+  if (diff <= 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  if (diff < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 function renderRecent() {
   $('#recent').innerHTML = clips.length ? clips.slice(0, 4).map(card).join('')
@@ -187,9 +211,9 @@ $('#f-date').onchange = () => {
   }
   renderGrid();
 };
-['#f-from', '#f-to', '#f-champ', '#f-sort'].forEach(id => $(id).onchange = renderGrid);
+['#f-from', '#f-to', '#f-champ', '#f-play', '#f-sort'].forEach(id => $(id).onchange = renderGrid);
 $('#f-reset').onclick = () => {
-  $('#f-date').value = 'any'; $('#f-range').style.display = 'none'; $('#f-champ').value = ''; $('#f-sort').value = 'new'; $('#search').value = '';
+  $('#f-date').value = 'any'; $('#f-range').style.display = 'none'; $('#f-champ').value = ''; $('#f-play').value = ''; $('#f-sort').value = 'new'; $('#search').value = '';
   renderGrid();
 };
 

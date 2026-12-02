@@ -61,6 +61,7 @@ shutdowns, solo kills, low-HP outplays, whole teamfights you were part of (with 
 escapes, the winning push, your assists, and every death as its own moment. Filter to **only kills**,
 **only deaths**, **only teamfights**…, tick the moments you want, and export one highlight video.
 The best moments come pre-picked. **Pick nothing and you still have the full game.**
+The Editor opens on your games grouped by day, as big cards with your champion, result, mode and KDA.
 
 - **Edit precisely:** drag a moment's edges or type its start, end or length; step frame by frame,
   slow down to 0.25×, loop, split, duplicate, rename, re-categorize, and undo anything
@@ -108,7 +109,8 @@ Press <kbd>Alt</kbd>+<kbd>F10</kbd> in game to mark a moment yourself (a soft ch
 <img src="docs/screenshots/now.png" alt="Now page" width="860">
 
 ### ✂️ Edit and share
-Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
+Everything is sorted by what CLIPCO made: **Highlight videos**, **Smart clips**, **My clips**, **Full games** and
+**Reels**, grouped by day (Today, Yesterday, Monday…), with a filter for the kind of play. Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
 under 10 MB, frame a **vertical 9:16** video for TikTok/Shorts, or **upload and copy a link**.
 Sort clips into **folders** (drag them in), rename them right on the card, and right-click any clip
 for everything else.
