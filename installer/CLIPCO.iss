@@ -76,6 +76,7 @@ Filename: "{app}\{#AppExe}"; Parameters: "--background"; Flags: nowait; Check: I
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\CLIPCO\buffer"
 Type: filesandordirs; Name: "{localappdata}\CLIPCO\voice"
+Type: filesandordirs; Name: "{localappdata}\CLIPCO\vision"
 
 [Code]
 function IsUpdate: Boolean;

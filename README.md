@@ -54,6 +54,9 @@ The Smart clipper's videos get **tighter cuts** (each play trimmed to the action
 **length target** (about 30 s, 1 min or 2 min, keeping your best plays), and are **cut to the beat** (plays end
 on the song's drops). It **learns what you like** from your favorites, exports and deletes, and every Monday
 it makes a **Best of the week** montage of your top plays. All of it runs on your PC.
+Two optional AI features, both on your PC: a **personal keep model** (trained in milliseconds on the plays you
+rate, once there are 20) and a **vision model** (MobileNetV2, ~120 MB while it runs after a game, never during
+one) that sees how much is happening on screen. Turn the vision model off on a weaker PC.
 
 **Clips** and the **Smart clipper** each have their own settings: how picky to be, and which plays count. For
 example, Clips can save **only kills** while the Smart clipper's video also has teamfights and objectives.

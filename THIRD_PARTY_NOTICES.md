@@ -19,6 +19,12 @@ DLLs, from the official `vosk` 0.3.45 Windows wheel on PyPI) and the
 `%LOCALAPPDATA%\CLIPCO\voice`. They are not part of the installer; each download is checked
 against a pinned SHA-256 hash before it's unpacked.
 
+The optional **vision model** (off by default) downloads, the first time you turn it on, into
+`%LOCALAPPDATA%\CLIPCO\vision`: the embeddable [Python](https://www.python.org) 3.13.17 (PSF License),
+[ONNX Runtime](https://onnxruntime.ai) 1.32.0 (MIT) and [NumPy](https://numpy.org) 2.5.5 (BSD 3-Clause) from
+PyPI, and MobileNetV2 from the [ONNX model zoo](https://github.com/onnx/models) (Apache License 2.0). They run
+as a separate helper process after a game; each download is checked against a pinned SHA-256.
+
 Champion, item, rune and summoner-spell images are loaded at runtime from Riot Games'
 public [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) service and
 are not included in this repository.
