@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "CLIPCO's window: the page is served by CLIPCO itself on 127.0.0.1 and may call its window commands",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "allow-win-minimize",
+    "allow-win-close",
+    "allow-win-is-zoomed",
+    "allow-win-zoom",
+    "allow-win-fullscreen",
+    "allow-win-drag",
+    "allow-win-bounds",
+    "allow-win-set-bounds"
+  ]
+}

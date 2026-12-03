@@ -1,0 +1,276 @@
+//! The local web server the window talks to (127.0.0.1 only): the page, its API and the videos.
+//! Same routes and the same protections as the Python app, so the page works unchanged.
+
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::Router;
+use percent_encoding::percent_decode_str;
+use regex::Regex;
+use rust_embed::RustEmbed;
+use serde_json::{json, Map, Value};
+use std::io::SeekFrom;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+use crate::core::App;
+use crate::library::plain_name;
+use crate::settings::VERSION;
+use crate::winutil;
+
+#[derive(RustEmbed)]
+#[folder = "../lolrec/ui/"]
+struct Ui;
+
+pub type QuitFn = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Clone)]
+struct Ctx { app: Arc<App>, port: u16, quit: QuitFn }
+
+pub async fn serve(app: Arc<App>, listener: std::net::TcpListener, quit: QuitFn) -> std::io::Result<()> {
+    let port = listener.local_addr()?.port();
+    let listener = tokio::net::TcpListener::from_std(listener)?;
+    let router = Router::new().fallback(handle).with_state(Ctx { app, port, quit });
+    axum::serve(listener, router).await
+}
+
+fn json_resp(v: Value) -> Response { json_status(StatusCode::OK, v) }
+fn json_status(code: StatusCode, v: Value) -> Response {
+    (code, [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string()).into_response()
+}
+fn not_found() -> Response { json_status(StatusCode::NOT_FOUND, json!({"error": "not found"})) }
+fn forbidden() -> Response { json_status(StatusCode::FORBIDDEN, json!({"error": "forbidden"})) }
+
+async fn handle(State(cx): State<Ctx>, method: Method, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
+    // Only this PC's own page: the right Host (blocks DNS rebinding) and no requests from other websites.
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    if host != format!("127.0.0.1:{}", cx.port) && host != format!("localhost:{}", cx.port) { return forbidden(); }
+    let site = headers.get("sec-fetch-site").and_then(|h| h.to_str().ok()).unwrap_or("none");
+    if site != "same-origin" && site != "none" { return forbidden(); }
+    let path = percent_decode_str(uri.path()).decode_utf8_lossy().into_owned();
+    match method {
+        Method::GET => get(cx, &path, uri.query().unwrap_or(""), &headers).await,
+        Method::POST => {
+            // a custom header means other websites' requests need a preflight, which is never approved
+            if headers.get("x-lolrec").and_then(|h| h.to_str().ok()) != Some("1") { return forbidden(); }
+            if body.len() > 1_000_000 { return json_status(StatusCode::PAYLOAD_TOO_LARGE, json!({"error": "bad request"})); }
+            let body: Map<String, Value> = serde_json::from_slice::<Value>(&body).ok()
+                .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None }).unwrap_or_default();
+            post(cx, &path, body).await
+        }
+        _ => not_found(),
+    }
+}
+
+/// Run blocking work (file IO, downloads, ffmpeg) off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(f).await.expect("blocking task")
+}
+
+async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response {
+    let app = cx.app.clone();
+    match path {
+        "/" | "/index.html" => return page(&app),
+        "/api/ping" => return json_resp(json!({"app": "lolrec"})),
+        "/api/state" => return json_resp(blocking(move || app.state()).await),
+        "/api/folders" => return json_resp(json!(app.library().folders())),
+        "/api/music" => return json_resp(json!(app.music())),
+        "/api/clips" => return json_resp(json!(blocking(move || app.library().items()).await)),
+        "/api/games" => return json_resp(json!(blocking(move || app.library().games()).await)),
+        "/api/storage" => return json_resp(blocking(move || app.storage()).await),
+        "/api/settings" => return json_resp(json!({"settings": app.settings.all(), "options": app.options()})),
+        "/api/review" => {
+            let game = query.split('&').find_map(|kv| kv.strip_prefix("game="))
+                .map(|v| percent_decode_str(v).decode_utf8_lossy().into_owned()).unwrap_or_default();
+            return json_resp(blocking(move || app.review(&game)).await);
+        }
+        _ => {}
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    if let Some(name) = path.strip_prefix("/ui/") {
+        return ui_file(name);
+    }
+    if let Some(name) = path.strip_prefix("/media/") {
+        return match app.library().path(name) { Some(p) => file(p, headers, false).await, None => not_found() };
+    }
+    if let Some(id) = path.strip_prefix("/music/") {
+        return match app.music_path(id) { Some(p) => file(p, headers, false).await, None => not_found() };
+    }
+    if let Some(name) = path.strip_prefix("/thumb/") {
+        let Some(n) = plain_name(name) else { return not_found() };
+        return file(app.library().thumbs().join(n), headers, true).await;
+    }
+    if let Some(champ) = path.strip_prefix("/skins/") {
+        let champ = champ.to_string();
+        return json_resp(json!(blocking(move || app.ddragon.skins(&champ)).await));
+    }
+    let found: Option<PathBuf> = match parts.as_slice() {
+        ["", "splash", champ, skin] => {
+            let (champ, skin) = (champ.to_string(), skin.trim_end_matches(".jpg").parse::<i64>().unwrap_or(0));
+            blocking(move || app.ddragon.splash(&champ, skin)).await
+        }
+        ["", "frame", key, t] => {
+            let (key, t) = (key.to_string(), t.trim_end_matches(".jpg").parse::<f64>().unwrap_or(f64::NAN));
+            blocking(move || app.frame(&key, t)).await
+        }
+        ["", "ddragon", kind, key] => {
+            let (kind, key) = (kind.to_string(), key.to_string());
+            blocking(move || app.ddragon.icon(&kind, &key)).await
+        }
+        _ => return not_found(),
+    };
+    match found { Some(p) => file(p, headers, true).await, None => not_found() }
+}
+
+/// index.html with the chosen theme and accent applied up front (no flash of the wrong colors).
+fn page(app: &App) -> Response {
+    let Some(f) = Ui::get("index.html") else { return not_found() };
+    let mut html = String::from_utf8_lossy(&f.data).into_owned();
+    let s = &app.settings;
+    let mut attrs = String::new();
+    let look = s.str("appearance");
+    if look == "light" || look == "dark" { attrs += &format!(" data-theme=\"{look}\""); }
+    let accent = s.str("accent");
+    if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+        let ch = |i: usize| u8::from_str_radix(&accent[i..i + 2], 16).unwrap_or(0) as f64;
+        let dark_text = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5) > 165.0;
+        attrs += &format!(" data-accent=\"custom\" style=\"--accent:{accent};--on-accent:{}\"", if dark_text { "#1d1d1f" } else { "#ffffff" });
+    } else if accent != "blue" {
+        attrs += &format!(" data-accent=\"{accent}\"");
+    }
+    if s.str("window_controls") == "windows" { attrs += " class=\"winctl\""; }
+    html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"en\"{attrs}>"), 1);
+    static R: OnceLock<Regex> = OnceLock::new();
+    let re = R.get_or_init(|| Regex::new(r#"(["'(])/ui/([\w.-]+)"#).unwrap());
+    html = re.replace_all(&html, |c: &regex::Captures| format!("{}/ui/{}?v={VERSION}", &c[1], &c[2])).into_owned();
+    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], html).into_response()
+}
+
+fn ui_file(name: &str) -> Response {
+    let Some(n) = plain_name(name) else { return not_found() };
+    let Some(f) = Ui::get(&n) else { return not_found() };
+    ([(header::CONTENT_TYPE, ctype(&n)), (header::CACHE_CONTROL, "no-cache".to_string())], f.data.into_owned()).into_response()
+}
+
+fn ctype(name: &str) -> String {
+    let lower = name.to_lowercase();
+    for (ext, t) in [(".js", "text/javascript; charset=utf-8"), (".css", "text/css; charset=utf-8"),
+                     (".html", "text/html; charset=utf-8"), (".svg", "image/svg+xml")] {
+        if lower.ends_with(ext) { return t.into(); }
+    }
+    mime_guess::from_path(name).first_or_octet_stream().to_string()
+}
+
+/// A file, with Range support so videos can seek.
+async fn file(path: PathBuf, headers: &HeaderMap, cache: bool) -> Response {
+    let Ok(mut f) = tokio::fs::File::open(&path).await else { return not_found() };
+    let Ok(size) = f.metadata().await.map(|m| m.len()) else { return not_found() };
+    let (mut start, mut end, mut partial) = (0u64, size.saturating_sub(1), false);
+    if let Some(r) = headers.get(header::RANGE).and_then(|h| h.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")) {
+        let first = r.split(',').next().unwrap_or("");
+        let (a, b) = first.split_once('-').unwrap_or((first, ""));
+        partial = true;
+        if !a.is_empty() {
+            if let Ok(a) = a.parse::<u64>() { start = a; }
+            if let Ok(b) = b.parse::<u64>() { end = b.min(size.saturating_sub(1)); }
+        } else if let Ok(b) = b.parse::<u64>() { start = size.saturating_sub(b); }
+        if start > end || size == 0 {
+            return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{size}"))], "").into_response();
+        }
+    }
+    if f.seek(SeekFrom::Start(start)).await.is_err() { return not_found(); }
+    let len = if size == 0 { 0 } else { end - start + 1 };
+    let stream = tokio_util::io::ReaderStream::with_capacity(f.take(len), 256 * 1024);
+    let mut b = Response::builder()
+        .status(if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK })
+        .header(header::CONTENT_TYPE, ctype(&path.to_string_lossy()))
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_LENGTH, len)
+        .header(header::CACHE_CONTROL, if cache { "max-age=86400" } else { "no-cache" });
+    if partial { b = b.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}")); }
+    b.body(Body::from_stream(stream)).unwrap_or_else(|_| not_found())
+}
+
+fn s(body: &Map<String, Value>, k: &str) -> String {
+    match body.get(k) { Some(Value::String(v)) => v.clone(), Some(Value::Null) | None => String::new(), Some(v) => v.to_string() }
+}
+
+async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
+    let app = cx.app.clone();
+    let ok = |b: bool| json_resp(json!({"ok": b}));
+    match path {
+        "/api/settings" => {
+            let applied = blocking({ let app = app.clone(); move || app.apply_settings(&body) }).await;
+            json_resp(json!({"applied": applied, "settings": app.settings.all(), "options": app.options()}))
+        }
+        "/api/open-link" => {
+            let base = format!("https://github.com/{}", crate::UPDATE_REPO);
+            let url = match s(&body, "which").as_str() {
+                "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
+                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), _ => None,
+            };
+            if let Some(u) = &url { winutil::open_url(u); }
+            ok(url.is_some())
+        }
+        "/api/folders" => {
+            let done = app.library().edit_folder(&s(&body, "action"), &s(&body, "name"), &s(&body, "new"));
+            json_resp(json!({"ok": done, "folders": app.library().folders()}))
+        }
+        "/api/clip/folder" => {
+            let ids: Vec<String> = body.get("ids").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|v| v.as_str().map(String::from)).take(500).collect();
+            ok(app.library().set_folder(&ids, &s(&body, "folder")))
+        }
+        "/api/clip/favorite" => {
+            let mut m = Map::new(); m.insert("fav".into(), json!(body.get("fav").and_then(Value::as_bool).unwrap_or(false)));
+            app.library().set_meta(&s(&body, "id"), m); ok(true)
+        }
+        "/api/clip/rename" => { app.library().rename(&s(&body, "id"), &s(&body, "title")); ok(true) }
+        "/api/clip/delete" => { app.library().delete(&s(&body, "id")); ok(true) }
+        "/api/game/skin" => {
+            let key = s(&body, "game");
+            let Some(skin) = body.get("skin").and_then(Value::as_i64) else { return ok(false) };
+            let lib = app.library();
+            let known = lib.game(&key).is_some();
+            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&key, m); }
+            ok(known)
+        }
+        "/api/moments" => {
+            let clean: Vec<Value> = body.get("moments").and_then(Value::as_array).into_iter().flatten().take(500)
+                .filter_map(|m| clean_moment(m.as_object()?)).collect();
+            let mut m = Map::new(); m.insert("moments".into(), json!(clean));
+            app.library().set_game(&s(&body, "game"), m); ok(true)
+        }
+        "/api/reveal" => {
+            let lib = app.library();
+            let id = s(&body, "id");
+            let p = if id.is_empty() { None } else { lib.path(&id) };
+            let _ = std::fs::create_dir_all(&lib.folder);
+            winutil::reveal(&lib.folder, p.as_deref()); ok(true)
+        }
+        "/api/navigate" | "/api/hotkey/pause" => ok(true),
+        "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
+        // not in the Rust version yet (later stages): the page shows these as unavailable
+        _ => json_resp(json!({"ok": false, "error": "not yet in the Rust version"})),
+    }
+}
+
+/// An edited moment from the editor, kept to known fields and sane sizes.
+fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
+    let num = |k: &str| m.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()));
+    let (start, end) = (num("start")?, num("end")?);
+    if end - start < 0.5 { return None; }
+    let txt = |k: &str, d: &str, n: usize| -> String {
+        m.get(k).map(|v| match v { Value::String(s) => s.clone(), v => v.to_string() }).unwrap_or_else(|| d.into()).chars().take(n).collect()
+    };
+    let list = |k: &str, n: usize, len: usize| -> Vec<String> {
+        m.get(k).and_then(Value::as_array).into_iter().flatten().take(n)
+            .map(|v| match v { Value::String(s) => s.chars().take(len).collect(), v => v.to_string() }).collect()
+    };
+    Some(json!({"id": txt("id", "", 16), "start": start, "end": end, "key": num("key").unwrap_or(start),
+                "title": txt("title", "Moment", 120), "kind": txt("kind", "manual", 20), "score": m.get("score").cloned().unwrap_or(Value::Null),
+                "kinds": list("kinds", 10, 20), "tags": list("tags", 10, 60), "game_time": m.get("game_time").cloned().unwrap_or(Value::Null),
+                "picked": m.get("picked").and_then(Value::as_bool).unwrap_or(false)}))
+}

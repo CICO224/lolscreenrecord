@@ -1,0 +1,295 @@
+//! Clips and games in the output folder plus `.library.json`, the same index (and sidecar files)
+//! as the Python app, so both read and write one library.
+
+use parking_lot::Mutex;
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
+
+pub const SIDECAR: &str = ".clipco.json";
+
+pub struct Library {
+    pub folder: PathBuf,
+    lock: Mutex<()>,
+    pub version: AtomicU64,
+}
+
+fn mtime(p: &Path) -> f64 {
+    p.metadata().and_then(|m| m.modified()).ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64())
+}
+fn stem(name: &str) -> &str { name.strip_suffix(".mp4").unwrap_or(name) }
+/// A plain file name: no folders, nothing outside the library.
+pub fn plain_name(name: &str) -> Option<String> {
+    let n = name.rsplit(['/', '\\']).next().unwrap_or("");
+    if n.is_empty() || n == "." || n == ".." { None } else { Some(n.to_string()) }
+}
+
+impl Library {
+    pub fn new(folder: PathBuf) -> Self { Library { folder, lock: Mutex::new(()), version: AtomicU64::new(0) } }
+    pub fn index_path(&self) -> PathBuf { self.folder.join(".library.json") }
+    pub fn thumbs(&self) -> PathBuf { self.folder.join(".thumbs") }
+    pub fn bump(&self) { self.version.fetch_add(1, Ordering::Relaxed); }
+
+    fn load(&self) -> Map<String, Value> {
+        std::fs::read_to_string(self.index_path()).ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
+            .unwrap_or_default()
+    }
+    fn save(&self, data: &Map<String, Value>) {
+        let _ = std::fs::create_dir_all(&self.folder);
+        let tmp = self.folder.join(".library.tmp");
+        if std::fs::write(&tmp, serde_json::to_string_pretty(data).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(&tmp, self.index_path());
+        }
+        self.bump();
+    }
+
+    fn videos(&self) -> Vec<PathBuf> {
+        let Ok(rd) = std::fs::read_dir(&self.folder) else { return vec![] };
+        rd.flatten().map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case("mp4"))
+                && !p.to_string_lossy().ends_with(".part.mp4"))
+            .collect()
+    }
+
+    /// Every video with what the index knows about it, newest first.
+    pub fn items(&self) -> Vec<Value> {
+        let _g = self.lock.lock();
+        let data = self.load();
+        let games = data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut out: Vec<Value> = self.videos().into_iter().map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            let m = data.get(&name).and_then(Value::as_object).cloned().unwrap_or_default();
+            let g = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);
+            let game_key = m.get("game").and_then(Value::as_str).unwrap_or("");
+            json!({
+                "id": name,
+                "title": m.get("title").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(stem(&name)),
+                "kind": m.get("kind").and_then(Value::as_str).unwrap_or("clip"),
+                "champion": g("champion"),
+                "duration": m.get("duration").cloned().unwrap_or(json!(0)),
+                "score": g("score"),
+                "tags": m.get("tags").cloned().unwrap_or(json!([])),
+                "created": m.get("created").cloned().unwrap_or(json!(mtime(&p))),
+                "size": p.metadata().map(|m| m.len()).unwrap_or(0),
+                "thumb": self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
+                "fav": m.get("fav").and_then(Value::as_bool).unwrap_or(false),
+                "game": g("game"),
+                "game_time": g("game_time"),
+                "folder": m.get("folder").and_then(Value::as_str).unwrap_or(""),
+                "made": m.get("made").and_then(Value::as_str).unwrap_or(""),
+                "match_started": games.get(game_key).and_then(|x| x.get("started")).cloned().unwrap_or(Value::Null),
+            })
+        }).collect();
+        out.sort_by(|a, b| b["created"].as_f64().unwrap_or(0.0).total_cmp(&a["created"].as_f64().unwrap_or(0.0)));
+        out
+    }
+
+    /// A video in the clips folder by file name; never a folder or anything outside it.
+    pub fn path(&self, name: &str) -> Option<PathBuf> {
+        let p = self.folder.join(plain_name(name)?);
+        p.is_file().then_some(p)
+    }
+
+    pub fn meta(&self, name: &str) -> Map<String, Value> {
+        let _g = self.lock.lock();
+        self.load().get(name).and_then(Value::as_object).cloned().unwrap_or_default()
+    }
+
+    pub fn set_meta(&self, name: &str, changes: Map<String, Value>) {
+        let Some(n) = plain_name(name) else { return };
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let e = data.entry(n).or_insert_with(|| json!({}));
+        if let Some(o) = e.as_object_mut() { o.extend(changes); }
+        self.save(&data);
+    }
+
+    pub fn rename(&self, name: &str, title: &str) {
+        let t: String = title.trim().chars().take(120).collect();
+        let mut m = Map::new(); m.insert("title".into(), json!(t));
+        self.set_meta(name, m);
+    }
+
+    pub fn delete(&self, name: &str) {
+        let Some(n) = plain_name(name) else { return };
+        let _g = self.lock.lock();
+        let p = self.folder.join(&n);
+        if p.is_file() { let _ = std::fs::remove_file(&p); }
+        let _ = std::fs::remove_file(self.thumbs().join(format!("{}.jpg", stem(&n))));
+        let _ = std::fs::remove_file(self.folder.join(format!("{}{SIDECAR}", stem(&n))));
+        let mut data = self.load();
+        data.remove(&n);
+        self.save(&data);
+    }
+
+    // -- folders (only in CLIPCO: the files stay where they are) --
+    pub fn folders(&self) -> Vec<String> {
+        let _g = self.lock.lock();
+        self.load().get("_folders").and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+    }
+
+    pub fn edit_folder(&self, action: &str, name: &str, new: &str) -> bool {
+        let name: String = name.trim().chars().take(40).collect();
+        let new: String = new.trim().chars().take(40).collect();
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let mut folders: Vec<String> = data.get("_folders").and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let taken = |fs: &[String], n: &str, except: &str| fs.iter().any(|f| f != except && f.to_lowercase() == n.to_lowercase());
+        let retag = |data: &mut Map<String, Value>, from: &str, to: Option<&str>| {
+            for v in data.values_mut() {
+                if let Some(o) = v.as_object_mut() {
+                    if o.get("folder").and_then(Value::as_str) == Some(from) {
+                        match to { Some(t) => { o.insert("folder".into(), json!(t)); } None => { o.remove("folder"); } }
+                    }
+                }
+            }
+        };
+        match action {
+            "add" => { if name.is_empty() || taken(&folders, &name, "") { return false; } folders.push(name); }
+            "rename" => {
+                let Some(i) = folders.iter().position(|f| *f == name) else { return false };
+                if new.is_empty() || taken(&folders, &new, &name) { return false; }
+                folders[i] = new.clone(); retag(&mut data, &name, Some(&new));
+            }
+            "delete" => {
+                let Some(i) = folders.iter().position(|f| *f == name) else { return false };
+                folders.remove(i); retag(&mut data, &name, None);
+            }
+            _ => return false,
+        }
+        data.insert("_folders".into(), json!(folders));
+        self.save(&data);
+        true
+    }
+
+    pub fn set_folder(&self, names: &[String], folder: &str) -> bool {
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let known = data.get("_folders").and_then(Value::as_array).map_or(false, |a| a.iter().any(|v| v.as_str() == Some(folder)));
+        if !folder.is_empty() && !known { return false; }
+        for n in names {
+            let Some(n) = plain_name(n) else { continue };
+            if !self.folder.join(&n).exists() { continue; }
+            if !folder.is_empty() {
+                let e = data.entry(n).or_insert_with(|| json!({}));
+                if let Some(o) = e.as_object_mut() { o.insert("folder".into(), json!(folder)); }
+            } else if let Some(o) = data.get_mut(&n).and_then(Value::as_object_mut) { o.remove("folder"); }
+        }
+        self.save(&data);
+        true
+    }
+
+    // -- matches --
+    pub fn set_game(&self, key: &str, info: Map<String, Value>) {
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let games = data.entry("_games").or_insert_with(|| json!({}));
+        let game = games.as_object_mut().unwrap().entry(key.to_string()).or_insert_with(|| json!({}));
+        if let Some(o) = game.as_object_mut() { o.extend(info); }
+        let snapshot = game.clone();
+        self.save(&data);
+        self.write_sidecar(key, &snapshot);
+    }
+
+    /// Each match (stats, scoreboard, moments) also lives in a JSON file next to its full-game video.
+    fn write_sidecar(&self, key: &str, game: &Value) {
+        let Some(video) = game.get("video").and_then(Value::as_str) else { return };
+        let path = self.folder.join(format!("{}{SIDECAR}", stem(video)));
+        let body = json!({"clipco": 1, "key": key, "game": game});
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, serde_json::to_string_pretty(&body).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+
+    pub fn games_all(&self) -> Vec<Value> {
+        let _g = self.lock.lock();
+        self.load().get("_games").and_then(Value::as_object).map(|g| g.iter()
+            .filter(|(_, v)| v.is_object())
+            .map(|(k, v)| { let mut o = v.as_object().unwrap().clone(); o.insert("key".into(), json!(k)); Value::Object(o) })
+            .collect()).unwrap_or_default()
+    }
+
+    pub fn game(&self, key: &str) -> Option<Value> {
+        self.games_all().into_iter().find(|g| g["key"].as_str() == Some(key))
+    }
+
+    /// Matches (newest first) with the ids of their clips; the event logs stay out (/api/review has them).
+    pub fn games(&self) -> Vec<Value> {
+        let clips = self.items();
+        let all = { let _g = self.lock.lock(); self.load().get("_games").and_then(Value::as_object).cloned().unwrap_or_default() };
+        let mut out = vec![];
+        for (key, info) in all {
+            let Some(info) = info.as_object() else { continue };
+            let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client")
+                .map(|(k, v)| (k.clone(), v.clone())).collect();
+            let ids: Vec<Value> = clips.iter().filter(|c| c["game"].as_str() == Some(key.as_str())).map(|c| c["id"].clone()).collect();
+            if info.get("edit_of").map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!("")) {
+                if info.get("video").and_then(Value::as_str).map_or(false, |v| self.folder.join(v).exists()) {
+                    info.insert("key".into(), json!(key)); info.insert("clips".into(), json!([]));
+                    out.push(Value::Object(info));
+                }
+                continue;
+            }
+            let has_stats = info.get("board").map_or(false, |b| !b.is_null()) || info.get("kills").map_or(false, |k| !k.is_null());
+            if ids.is_empty() && !has_stats { continue; }
+            if !info.contains_key("started") {
+                if let Some(t) = key_time(&key) { info.insert("started".into(), json!(t)); }
+            }
+            info.insert("key".into(), json!(key)); info.insert("clips".into(), json!(ids));
+            out.push(Value::Object(info));
+        }
+        out.sort_by(|a, b| b["started"].as_f64().unwrap_or(0.0).total_cmp(&a["started"].as_f64().unwrap_or(0.0)));
+        out
+    }
+}
+
+/// Older records: the key is the local start time, "20261202-201500".
+fn key_time(key: &str) -> Option<f64> {
+    use chrono::{Local, NaiveDateTime, TimeZone};
+    let dt = NaiveDateTime::parse_from_str(key.get(..15)?, "%Y%m%d-%H%M%S").ok()?;
+    Local.from_local_datetime(&dt).earliest().map(|d| d.timestamp() as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn lib() -> Library {
+        let d = std::env::temp_dir().join(format!("clipco-lib-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&d).unwrap();
+        Library::new(d)
+    }
+
+    #[test]
+    fn items_folders_and_games() {
+        let l = lib();
+        std::fs::write(l.folder.join("a.mp4"), b"x").unwrap();
+        std::fs::write(l.folder.join("b.part.mp4"), b"x").unwrap();
+        l.rename("a.mp4", "  Pentakill  ");
+        let it = l.items();
+        assert_eq!(it.len(), 1);
+        assert_eq!(it[0]["title"], "Pentakill");
+        assert!(l.edit_folder("add", "Best", ""));
+        assert!(!l.edit_folder("add", "best", ""));
+        assert!(l.set_folder(&["a.mp4".into()], "Best"));
+        assert!(l.edit_folder("rename", "Best", "Top"));
+        assert_eq!(l.items()[0]["folder"], "Top");
+        let mut g = Map::new(); g.insert("kills".into(), json!(3)); g.insert("events".into(), json!([1, 2]));
+        l.set_game("20261202-201500", g);
+        let games = l.games();
+        assert_eq!(games.len(), 1);
+        assert!(games[0].get("events").is_none());
+        assert!(games[0]["started"].as_f64().unwrap() > 1.7e9);
+        assert!(l.path("../a.mp4").is_some());  // only the name counts
+        assert!(l.path("nope.mp4").is_none());
+        l.delete("a.mp4");
+        assert!(l.items().is_empty());
+    }
+}

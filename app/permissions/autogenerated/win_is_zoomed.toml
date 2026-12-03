@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-win-is-zoomed"
+description = "Enables the win_is_zoomed command without any pre-configured scope."
+commands.allow = ["win_is_zoomed"]
+
+[[permission]]
+identifier = "deny-win-is-zoomed"
+description = "Denies the win_is_zoomed command without any pre-configured scope."
+commands.deny = ["win_is_zoomed"]
