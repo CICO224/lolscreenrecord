@@ -15,6 +15,7 @@ mod vision;
 mod voice;
 mod lcu;
 mod smart;
+mod tray;
 mod highlights;
 mod hotkey;
 mod library;
@@ -27,8 +28,6 @@ mod window;
 mod winutil;
 
 use std::sync::Arc;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, RunEvent};
 
 pub const UPDATE_REPO: &str = "CICO224/lolscreenrecord";
@@ -61,10 +60,12 @@ fn main() {
     let port: u16 = std::env::var("LOLREC_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47321);
     let background = std::env::args().any(|a| a == "--background");
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if std::env::var("LOLREC_PORT").is_err() { // (a test copy on its own port runs alongside)
         // a second CLIPCO.exe just opens this one's window
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::open(app)))
-        .plugin(tauri_plugin_notification::init())
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::open(app, "")));
+    }
+    builder
         .invoke_handler(tauri::generate_handler![
             window::win_minimize, window::win_close, window::win_is_zoomed, window::win_zoom,
             window::win_fullscreen, window::win_drag, window::win_bounds, window::win_set_bounds])
@@ -73,12 +74,10 @@ fn main() {
             let music = app.path().resource_dir().map(|d| d.join("music")).ok().filter(|d| d.is_dir())
                 .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lolrec/music"));
             let core = core::App::new(music);
+            let core_for_tray = core.clone();
             app.manage(core.clone());
-            { // Windows notifications ("Saved: Triple kill", "Your highlight video is ready")
-                use tauri_plugin_notification::NotificationExt;
-                let h = app.handle().clone();
-                let _ = core.notify_hook.set(Box::new(move |title: &str, body: &str| { let _ = h.notification().builder().title(title).body(body).show(); }));
-            }
+            let h = app.handle().clone();
+            let _ = core.close_window_hook.set(Box::new(move || window::close(&h)));
             let h = app.handle().clone();
             let _ = core.quit_hook.set(Box::new(move || h.exit(0))); // (an update: the installer restarts CLIPCO)
             let h = app.handle().clone();
@@ -91,41 +90,22 @@ fn main() {
                 .map_err(|e| format!("port {port} is in use (is CLIPCO already running?): {e}"))?;
             listener.set_nonblocking(true)?;
             let handle = app.handle().clone();
-            let quit: server::QuitFn = { let c = core.clone(); Arc::new(move || { c.shutdown(); handle.exit(0) }) }; // finish saving first
+            let quit: server::QuitFn = { let c = core.clone(); Arc::new(move || { window::close(&handle); c.shutdown(); tray::stop(); handle.exit(0) }) }; // finish saving first
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = server::serve(core, listener, quit).await { eprintln!("server stopped: {e}"); }
             });
 
-            let open = MenuItem::with_id(app, "open", "Open CLIPCO", true, None::<&str>)?;
-            let folder = MenuItem::with_id(app, "folder", "Open clips folder", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit CLIPCO", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &folder, &quit])?;
-            TrayIconBuilder::with_id("tray")
-                .icon(app.default_window_icon().cloned().expect("icon"))
-                .tooltip("CLIPCO")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, e| match e.id().as_ref() {
-                    "open" => window::open(app),
-                    "folder" => {
-                        let lib = app.state::<Arc<core::App>>().library();
-                        let _ = std::fs::create_dir_all(&lib.folder);
-                        winutil::reveal(&lib.folder, None);
-                    }
-                    "quit" => { // finish saving first, off the UI thread
-                        let (c, h) = (app.state::<Arc<core::App>>().inner().clone(), app.clone());
-                        std::thread::spawn(move || { c.shutdown(); h.exit(0) });
-                    }
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                        window::open(tray.app_handle());
-                    }
-                })
-                .build(app)?;
+            // the tray, as in the Python app: status icon, menu, notifications
+            let (h1, h2) = (app.handle().clone(), app.handle().clone());
+            let lib_core = core_for_tray.clone();
+            let quit_core = core_for_tray.clone();
+            tray::start(core_for_tray, tray::Actions {
+                open: Box::new(move |page| window::open(&h1, page)),
+                folder: Box::new(move || { let lib = lib_core.library(); let _ = std::fs::create_dir_all(&lib.folder); winutil::reveal(&lib.folder, None); }),
+                quit: Box::new(move || { window::close(&h2); quit_core.shutdown(); tray::stop(); h2.exit(0) }), // finish saving first
+            });
 
-            if !background { window::open(app.handle()); }
+            if !background { window::open(app.handle(), ""); }
             Ok(())
         })
         .build(tauri::generate_context!())

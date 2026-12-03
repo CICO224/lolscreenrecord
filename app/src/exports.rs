@@ -28,11 +28,12 @@ impl App {
     fn me_arc(&self) -> Arc<App> { self.this.get().and_then(|w| w.upgrade()).expect("app") }
 
     /// Notify: the status line in the window, and a Windows notification when it's worth one.
-    pub fn tell(&self, text: &str, error: bool, toast: bool) {
+    pub fn tell(&self, text: &str, error: bool, toast: bool) { self.tell_at(text, error, toast, "library"); }
+
+    /// As `tell`, with the page a click on the notification opens.
+    pub fn tell_at(&self, text: &str, error: bool, toast: bool, page: &str) {
         self.notify(text, error);
-        if toast && self.settings.bool("notifications") {
-            if let Some(f) = self.notify_hook.get() { f("CLIPCO", text); }
-        }
+        if toast && self.settings.bool("notifications") { crate::tray::notify("CLIPCO", text, page); }
     }
 
     /// Background work with its label in the status ("Trimming…"); failures are told, never fatal.
@@ -670,7 +671,7 @@ impl App {
         else if !self.rec.lock().in_game && !*warned { // never interrupt a game
             *warned = true;
             drop(warned);
-            self.tell(&format!("Storage full: {:.1} GB over your {gb} GB limit. Open CLIPCO to choose what to delete", over as f64 / 1024f64.powi(3)), false, true);
+            self.tell_at(&format!("Storage full: {:.1} GB over your {gb} GB limit. Open CLIPCO to choose what to delete", over as f64 / 1024f64.powi(3)), false, true, "home");
         }
     }
 
@@ -687,7 +688,7 @@ impl App {
                                   if self.settings.bool("rec_auto") { " · making your highlight video" } else if editor { " · open the editor to make your video" } else { "" }),
             None => format!("{result}{kda} · no highlights this time"),
         };
-        if self.settings.str("keep_games") == "ask" { self.tell(&format!("{result}{kda} · keep this game? Open CLIPCO to keep or discard it"), false, true); }
-        else { self.tell(&text, false, true); }
+        if self.settings.str("keep_games") == "ask" { self.tell_at(&format!("{result}{kda} · keep this game? Open CLIPCO to keep or discard it"), false, true, "home"); }
+        else { self.tell_at(&text, false, true, "matches"); } // clicking it opens the scoreboard
     }
 }

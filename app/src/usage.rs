@@ -3,32 +3,62 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
-use windows_sys::Win32::System::Threading::GetCurrentProcess;
+use windows_sys::Win32::System::ProcessStatus::GetProcessMemoryInfo;
 
-/// Private memory of this process, in MB.
-pub fn memory_mb() -> u64 {
+/// CPU % (of the whole PC) and private memory (MB) of everything CLIPCO runs: this process, ffmpeg and
+/// the window's WebView2 processes (all its children), as (cpu, (app, recorder, window)).
+pub fn tree(recorder: Option<u32>) -> (f64, (u64, u64, u64)) {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
+    use std::collections::HashMap;
+    static PREV: parking_lot::Mutex<Option<(std::time::Instant, HashMap<u32, f64>)>> = parking_lot::Mutex::new(None);
+    let me = std::process::id();
+    let mut parent: HashMap<u32, u32> = HashMap::new();
     unsafe {
-        let mut c: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
-        c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        if GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut _ as *mut _, c.cb) == 0 { return 0; }
-        (c.PrivateUsage / (1024 * 1024)) as u64
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if !snap.is_null() && snap as isize != -1 {
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut ok = Process32FirstW(snap, &mut e) != 0;
+            while ok { parent.insert(e.th32ProcessID, e.th32ParentProcessID); ok = Process32NextW(snap, &mut e) != 0; }
+            CloseHandle(snap);
+        }
     }
-}
-
-/// Private memory of another process (ffmpeg), in MB.
-pub fn process_memory_mb(pid: u32) -> u64 {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
-        if h.is_null() { return 0; }
-        let mut c: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
-        c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        let ok = GetProcessMemoryInfo(h, &mut c as *mut _ as *mut _, c.cb) != 0;
-        CloseHandle(h);
-        if ok { (c.PrivateUsage / (1024 * 1024)) as u64 } else { 0 }
+    // everything under this process
+    let mut ours = vec![me];
+    let mut i = 0;
+    while i < ours.len() { let p = ours[i]; ours.extend(parent.iter().filter(|(c, pp)| **pp == p && **c != p).map(|(c, _)| *c)); i += 1; }
+    let (mut parts, mut busy) = ((0u64, 0u64, 0u64), HashMap::new());
+    for pid in ours {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+            if h.is_null() { continue; }
+            // the private working set: Task Manager's "Memory" (what the Python app showed too)
+            let mut c: windows_sys::Win32::System::ProcessStatus::PROCESS_MEMORY_COUNTERS_EX2 = std::mem::zeroed();
+            c.cb = std::mem::size_of_val(&c) as u32;
+            let mb = if GetProcessMemoryInfo(h, &mut c as *mut _ as *mut _, c.cb) != 0 {
+                ((if c.PrivateWorkingSetSize > 0 { c.PrivateWorkingSetSize } else { c.PrivateUsage }) / (1024 * 1024)) as u64 } else { 0 };
+            let (mut a, mut b, mut k, mut u): (FILETIME, FILETIME, FILETIME, FILETIME) = std::mem::zeroed();
+            if GetProcessTimes(h, &mut a, &mut b, &mut k, &mut u) != 0 {
+                let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) as f64 / 1e7;
+                busy.insert(pid, t(k) + t(u));
+            }
+            CloseHandle(h);
+            if pid == me { parts.0 += mb } else if Some(pid) == recorder { parts.1 += mb } else { parts.2 += mb }
+        }
     }
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    let mut prev = PREV.lock();
+    let cpu = match prev.as_ref() {
+        Some((at, before)) if at.elapsed().as_secs_f64() > 0.05 => {
+            let used: f64 = busy.iter().map(|(p, t)| (t - before.get(p).copied().unwrap_or(*t)).max(0.0)).sum();
+            used / at.elapsed().as_secs_f64() / cpus * 100.0
+        }
+        _ => 0.0,
+    };
+    *prev = Some((std::time::Instant::now(), busy));
+    (cpu, parts)
 }
 
 /// Free bytes on the disk that holds `path` (its nearest existing folder).

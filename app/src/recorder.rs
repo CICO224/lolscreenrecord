@@ -235,6 +235,9 @@ impl App {
         self.library().set_game(&key, info);
         self.feed.lock().clear();
         self.feed("Game started", "info", None);
+        if self.settings.bool("close_in_game") { // frees the window's memory while you play; recording goes on
+            if let Some(f) = self.close_window_hook.get() { f(); }
+        }
         self.snapshot_scores(client);
         {
             let mut r = self.rec.lock();

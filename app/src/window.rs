@@ -24,34 +24,133 @@ const SHIM: &str = r#"
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window("main") }
 
-/// Open the window (or bring it to the front).
-pub fn open(app: &AppHandle) {
+fn place_file() -> std::path::PathBuf { crate::settings::data_dir().join("window-place.json") }
+
+/// Where the window was when it closed (the same file the Python app keeps): its visible rect in physical
+/// pixels, and whether it was maximized. Only if that spot is still on a screen.
+fn load_place() -> Option<([i32; 4], bool)> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONULL};
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(place_file()).ok()?).ok()?;
+    let r: Vec<i32> = v["rect"].as_array()?.iter().filter_map(|x| x.as_i64().map(|n| n as i32)).collect();
+    let [x, y, w, h] = <[i32; 4]>::try_from(r).ok()?;
+    if w < 400 || h < 300 { return None; }
+    unsafe {
+        let mon = MonitorFromRect(&RECT { left: x, top: y, right: x + w, bottom: y + h }, MONITOR_DEFAULTTONULL);
+        if mon.0.is_null() { return None; }
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(mon, &mut mi);
+        let wa = mi.rcWork; // keep the title bar on screen and the window no bigger than the screen
+        let (w, h) = (w.min(wa.right - wa.left), h.min(wa.bottom - wa.top));
+        Some(([x.clamp(wa.left, wa.right - w), y.clamp(wa.top, wa.bottom - h), w, h], v["zoomed"] == true))
+    }
+}
+
+/// Remember where the window is (called as it closes).
+pub fn save_place(w: &WebviewWindow) {
+    if w.is_minimized().unwrap_or(false) { return; }
+    let zoomed = w.is_maximized().unwrap_or(false);
+    let (pos, size) = match place_normal(w) { Some(r) => r, None => return };
+    let body = serde_json::json!({"rect": [pos.0, pos.1, size.0, size.1], "zoomed": zoomed, "dpi": (w.scale_factor().unwrap_or(1.0) * 96.0).round() as i64});
+    let _ = std::fs::write(place_file(), body.to_string());
+}
+
+/// The window's visible rect when not maximized (Windows keeps it while maximized).
+fn place_normal(w: &WebviewWindow) -> Option<((i32, i32), (i32, i32))> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT};
+    let hwnd = windows::Win32::Foundation::HWND(w.hwnd().ok()?.0 as _); // (Tauri uses another version of the windows crate)
+    let mut wp = WINDOWPLACEMENT { length: std::mem::size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    unsafe { GetWindowPlacement(hwnd, &mut wp).ok()?; }
+    let r = wp.rcNormalPosition; // (workspace coordinates; the same as the screen's with the taskbar at the bottom)
+    // the frame Windows keeps around a frameless window for resizing is invisible: leave it out
+    let (outer, inner) = (w.outer_size().ok()?, w.inner_size().ok()?);
+    let (bx, by) = (((outer.width as i32 - inner.width as i32) / 2).max(0), (outer.height as i32 - inner.height as i32).max(0));
+    Some(((r.left + bx, r.top), (r.right - r.left - 2 * bx, r.bottom - r.top - by)))
+}
+
+/// Open the window (or bring it to the front), on `page` ("" = where it opens anyway).
+pub fn open(app: &AppHandle, page: &str) {
+    let core = app.state::<std::sync::Arc<crate::core::App>>().inner().clone();
     if let Some(w) = main_window(app) {
+        if !page.is_empty() { core.navigate(page); }
         let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus();
+        if let Ok(h) = w.hwnd() { crate::winutil::force_foreground(h.0 as isize); }
         return;
     }
     let port = app.state::<Port>().0;
-    let url = format!("http://127.0.0.1:{port}/").parse().expect("url");
-    let dark = app.state::<std::sync::Arc<crate::core::App>>().settings.str("appearance");
-    let theme = match dark.as_str() { "dark" => Some(Theme::Dark), "light" => Some(Theme::Light), _ => None };
-    let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+    let url: tauri::Url = format!("http://127.0.0.1:{port}/{}", if page.is_empty() { String::new() } else { format!("#{page}") }).parse().expect("url");
+    let look = core.settings.str("appearance");
+    let dark = look == "dark" || (look == "auto" && windows_dark());
+    let theme = match look.as_str() { "dark" => Some(Theme::Dark), "light" => Some(Theme::Light), _ => None };
+    let place = load_place();
+    let no_gpu = !core.settings.bool("window_gpu");
+    match build(app, url.clone(), dark, theme, place.is_none(), no_gpu).or_else(|e| {
+        // WebView2 can refuse other settings while its last window's processes are still closing: plain window
+        eprintln!("couldn't open the window ({e}), trying again");
+        build(app, url, dark, theme, place.is_none(), false)
+    }) {
+        Ok(w) => {
+            if let Some(([x, y, ww, hh], zoomed)) = place {
+                let (outer, inner) = (w.outer_size().unwrap_or_default(), w.inner_size().unwrap_or_default());
+                let bx = ((outer.width as i32 - inner.width as i32) / 2).max(0);
+                let _ = w.set_size(PhysicalSize::new(ww.max(1) as u32, hh.max(1) as u32));
+                let _ = w.set_position(PhysicalPosition::new(x - bx, y));
+                if zoomed { let _ = w.maximize(); }
+            }
+            if let Ok(h) = w.hwnd() { // Windows 11's rounded corners and dark title area, as the Python window had
+                use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE};
+                let hwnd = windows::Win32::Foundation::HWND(h.0 as _);
+                let (round, dk) = (2i32, dark as i32);
+                unsafe {
+                    let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
+                    let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4);
+                }
+            }
+            let _ = w.show();
+            let _ = w.set_focus();
+            if let Ok(h) = w.hwnd() { crate::winutil::force_foreground(h.0 as isize); } // in front, as you asked for it
+            let ww = w.clone();
+            w.on_window_event(move |e| if let tauri::WindowEvent::CloseRequested { .. } = e { save_place(&ww); });
+        }
+        Err(e) => eprintln!("couldn't open the window: {e}"),
+    }
+}
+
+fn build(app: &AppHandle, url: tauri::Url, dark: bool, theme: Option<Theme>, center: bool, no_gpu: bool) -> tauri::Result<WebviewWindow> {
+    let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        // the same WebView2 profile as the Python app, so the page's remembered choices (folds, views,
+        // the last Settings pane...) carry over
+        .data_directory(crate::settings::data_dir().join("webview"))
         .title("CLIPCO")
         .inner_size(1120.0, 760.0)
         .min_inner_size(860.0, 560.0)
-        .center()
         .decorations(false)
         .shadow(true)
+        .visible(false) // shown once it's in place (no jump)
         .theme(theme)
-        .initialization_script(SHIM)
-        .build();
-    if let Err(e) = built { eprintln!("couldn't open the window: {e}"); }
+        .background_color(if dark { tauri::window::Color(0x1e, 0x1e, 0x1e, 255) } else { tauri::window::Color(0xf5, 0xf5, 0xf7, 255) })
+        .initialization_script(SHIM);
+    if no_gpu { b = b.additional_browser_args("--disable-gpu --disable-gpu-compositing"); } // Graphics acceleration off
+    if center { b = b.center(); }
+    b.build()
+}
+
+fn windows_dark() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme")).map_or(false, |v| v == 0)
+}
+
+/// Close the window (keep running in the tray), remembering where it was.
+pub fn close(app: &AppHandle) {
+    if let Some(w) = main_window(app) { save_place(&w); let _ = w.destroy(); }
 }
 
 #[tauri::command]
 pub fn win_minimize(window: WebviewWindow) { let _ = window.minimize(); }
 
 #[tauri::command]
-pub fn win_close(window: WebviewWindow) { let _ = window.destroy(); } // the app keeps running in the tray
+pub fn win_close(window: WebviewWindow) { save_place(&window); let _ = window.destroy(); } // the app keeps running in the tray
 
 #[tauri::command]
 pub fn win_is_zoomed(window: WebviewWindow) -> bool { window.is_maximized().unwrap_or(false) }
@@ -76,6 +175,9 @@ pub fn win_bounds(window: WebviewWindow) -> [i32; 4] {
 
 #[tauri::command]
 pub fn win_set_bounds(window: WebviewWindow, x: f64, y: f64, w: f64, h: f64) {
+    // bounds() gives the outer size (with Windows' invisible frame); set_size takes the inner one
+    let (outer, inner) = (window.outer_size().unwrap_or_default(), window.inner_size().unwrap_or_default());
+    let (dw, dh) = (outer.width.saturating_sub(inner.width) as f64, outer.height.saturating_sub(inner.height) as f64);
     let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
-    let _ = window.set_size(PhysicalSize::new(w.max(860.0) as u32, h.max(560.0) as u32));
+    let _ = window.set_size(PhysicalSize::new((w - dw).max(860.0) as u32, (h - dh).max(560.0) as u32));
 }

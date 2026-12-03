@@ -43,7 +43,9 @@ pub struct App {
     // after the game (exports.rs)
     pub taste: crate::smart::Taste,
     pub exports: Mutex<Option<std::sync::mpsc::Sender<crate::exports::Job>>>,
-    pub notify_hook: OnceLock<Box<dyn Fn(&str, &str) + Send + Sync>>,
+    pub nav: Mutex<Option<Value>>, // "open this page" for an open window (it polls the state)
+    pub close_window_hook: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    pub hotkey_pause: Mutex<f64>,
     pub region_cache: OnceLock<String>,
     pub review_tried: Mutex<std::collections::HashMap<String, f64>>,
     pub storage_warned: Mutex<bool>,
@@ -78,7 +80,7 @@ impl App {
             music_dir, ffmpeg: find_ffmpeg(), rec: Mutex::new(Default::default()), feed: Mutex::new(VecDeque::new()),
             error: Mutex::new(None), notice: Mutex::new(None), encoders: RwLock::new(vec![]), microphones: RwLock::new(vec![]),
             ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new(),
-            taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), notify_hook: OnceLock::new(),
+            taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), nav: Mutex::new(None), close_window_hook: OnceLock::new(), hotkey_pause: Mutex::new(0.0),
             region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false),
             smart_after: Mutex::new(Default::default()),
             voice_setup: Arc::new(crate::addons::Setup::new(crate::voice::ready())), voice: Mutex::new(None),
@@ -100,23 +102,44 @@ impl App {
         let recorder_pid = s.and_then(|s| s.pid());
         let (in_game, player, champion, started) = (r.in_game, r.player.clone(), r.champion(), r.game_started);
         drop(r);
-        let app_mb = crate::usage::memory_mb();
-        let ffmpeg_mb = recorder_pid.map_or(0, crate::usage::process_memory_mb);
+        // all of CLIPCO, as Task Manager counts it: this process, ffmpeg, and the window's WebView2 processes
+        let (cpu, parts) = crate::usage::tree(recorder_pid);
+        let (app_mb, ffmpeg_mb, window_mb) = parts;
         json!({
             "ready": ready, "enabled": self.settings.bool("enabled"), "in_game": in_game, "recording": recording,
             "source": source, "audio_scope": scope, "mode": mode, "buffered": buffered,
             "player": player.as_deref().map(|p| p.split('#').next().unwrap_or(p)), "champion": champion,
             "game_started": if in_game { json!(started) } else { Value::Null },
             "encoder": if ready { json!(crate::capture::encoder_name(&self.encoder())) } else { Value::Null },
-            "cpu": 0.0, "memory": app_mb + ffmpeg_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": 0},
+            "cpu": (cpu * 10.0).round() / 10.0, "memory": app_mb + ffmpeg_mb + window_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": window_mb},
             "vision": if self.settings.bool("vision") { self.vision_setup.info() } else { Value::Null }, "feed": self.feed.lock().iter().take(25).cloned().collect::<Vec<_>>(),
             "error": *self.error.lock(), "notice": *self.notice.lock(), "busy": self.tasks.lock().last().map(|t| t.1.clone()),
             "hotkey": self.settings.str("hotkey"), "hotkey_ok": self.hotkey.lock().ok,
             "voice": self.voice_info(),
             "storage_over": self.storage_over(), "storage_full": self.settings.str("storage_full"),
             "library_version": self.library().version.load(std::sync::atomic::Ordering::Relaxed),
-            "nav": null, "update": *self.update.lock(), "update_progress": *self.update_progress.lock(), "version": VERSION,
+            "nav": *self.nav.lock(), "update": *self.update.lock(), "update_progress": *self.update_progress.lock(), "version": VERSION,
         })
+    }
+
+    /// Ask an open window to switch page.
+    pub fn navigate(&self, page: &str) { *self.nav.lock() = Some(json!({"id": crate::capture::now(), "page": page})); }
+
+    /// While Settings records a new shortcut the current one is let go (pressing it there types the keys
+    /// instead of saving a clip); it comes back by itself after 30 s.
+    pub fn pause_hotkey(&self, paused: bool) {
+        let token = crate::capture::now();
+        *self.hotkey_pause.lock() = if paused { token } else { 0.0 };
+        if paused {
+            self.hotkey.lock().stop();
+            let app = self.this.get().and_then(|w| w.upgrade());
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+                if let Some(a) = app { if *a.hotkey_pause.lock() == token { a.pause_hotkey(false); } }
+            });
+        } else if !self.settings.str("hotkey").is_empty() && !self.hotkey.lock().ok {
+            self.set_hotkey();
+        }
     }
 
     pub fn options(&self) -> Value {

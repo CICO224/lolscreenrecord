@@ -30,14 +30,62 @@ pub fn set_launch_at_login(on: bool) {
     }
 }
 
-/// Open the folder in Explorer, with the file selected when there is one.
+/// Bring a window to the front. Windows only lets the foreground process do that, so briefly attach to
+/// the foreground thread's input first (as the Python app did).
+pub fn force_foreground(hwnd: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
+    let h = HWND(hwnd as _);
+    unsafe {
+        if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); }
+        let fg = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let me = GetCurrentThreadId();
+        let attached = fg != 0 && fg != me && AttachThreadInput(me, fg, true).as_bool();
+        let _ = BringWindowToTop(h);
+        let _ = SetForegroundWindow(h);
+        if attached { let _ = AttachThreadInput(me, fg, false); }
+    }
+}
+
+/// Top-level windows of a class: (handle, title).
+fn top_windows(class: &str) -> Vec<(isize, String)> {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowTextW};
+    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
+        let out = &mut *(l.0 as *mut (String, Vec<(isize, String)>));
+        let (mut c, mut t) = ([0u16; 128], [0u16; 512]);
+        let n = GetClassNameW(h, &mut c);
+        if String::from_utf16_lossy(&c[..n.max(0) as usize]) == out.0 {
+            let m = GetWindowTextW(h, &mut t);
+            out.1.push((h.0 as isize, String::from_utf16_lossy(&t[..m.max(0) as usize])));
+        }
+        BOOL(1)
+    }
+    let mut data = (class.to_string(), vec![]);
+    unsafe { let _ = EnumWindows(Some(cb), LPARAM(&mut data as *mut _ as isize)); }
+    data.1
+}
+
+/// Open the folder in Explorer (with the file selected when there is one) and bring it to the front.
 pub fn reveal(folder: &Path, file: Option<&Path>) {
+    let before: Vec<isize> = top_windows("CabinetWClass").into_iter().map(|w| w.0).collect();
     let mut c = Command::new("explorer.exe");
     match file {
         Some(f) => { c.raw_arg(format!("/select,\"{}\"", f.display())); }
         None => { c.arg(folder); }
     }
     let _ = c.spawn();
+    let (name, full) = (folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), folder.display().to_string());
+    std::thread::spawn(move || {
+        for _ in 0..30 { // Windows 11 titles it "<folder> - File Explorer" (or the full path)
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if let Some((h, _)) = top_windows("CabinetWClass").into_iter().find(|(h, t)| {
+                let base = t.split(" - ").next().unwrap_or("").trim();
+                !before.contains(h) || base == name || base == full
+            }) { force_foreground(h); return; }
+        }
+    });
 }
 
 /// The little chime when you save a clip in game (instant feedback while you play).

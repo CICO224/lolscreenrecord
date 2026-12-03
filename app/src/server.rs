@@ -317,11 +317,8 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             winutil::reveal(&lib.folder, p.as_deref()); ok(true)
         }
         "/api/clip/save" => { let a = app.clone(); ok(blocking(move || a.save_manual()).await) }
-        "/api/hotkey/pause" => { // while Settings records a new shortcut, the old one mustn't fire
-            if body.get("paused").and_then(Value::as_bool).unwrap_or(false) { app.hotkey.lock().stop(); } else { app.set_hotkey(); }
-            ok(true)
-        }
-        "/api/navigate" => ok(true),
+        "/api/hotkey/pause" => { app.pause_hotkey(body.get("paused").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
+        "/api/navigate" => { app.navigate(&s(&body, "page")); ok(true) }
         "/api/update/check" => { let a = app.clone(); json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true})) }
         "/api/update/install" => ok(app.install_update()),
         "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
