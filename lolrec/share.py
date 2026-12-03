@@ -44,7 +44,7 @@ def upload(path: Path) -> str:
     req = urllib.request.Request(UPLOAD_URL, data=iter(body), method="POST", headers={
         "Content-Type": f"multipart/form-data; boundary={body.boundary}",
         "Content-Length": str(body.length),
-        "User-Agent": "Cicora",
+        "User-Agent": "CLIPCO",
     })
     with urllib.request.urlopen(req, timeout=600) as r:
         link = r.read().decode("utf-8", "replace").strip()

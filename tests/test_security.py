@@ -8,7 +8,7 @@ import threading
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("LOLREC_PORT", "47398")  # never collide with a running Cicora
+os.environ.setdefault("LOLREC_PORT", "47398")  # never collide with a running CLIPCO
 os.environ["APPDATA"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()  # isolated settings/data
 
 from lolrec import riot, updater  # noqa: E402
@@ -147,7 +147,7 @@ class LinksAndUpdates(unittest.TestCase):
         self.assertEqual(riot.PLATFORMS["SG2"], "sg")
 
     def test_updates_only_from_github(self):
-        self.assertTrue(updater._trusted("https://github.com/o/r/releases/download/v1/Cicora-Setup-1.exe"))
+        self.assertTrue(updater._trusted("https://github.com/o/r/releases/download/v1/CLIPCO-Setup-1.exe"))
         self.assertTrue(updater._trusted("https://objects.githubusercontent.com/x"))
         for url in ("http://github.com/x", "https://github.com.evil.io/x", "https://evil.example/x",
                     "file:///C:/x.exe", "https://user@evil.example/github.com"):

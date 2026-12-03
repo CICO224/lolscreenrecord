@@ -22,7 +22,7 @@ def settings(stored=None):
 
 def release(tag, pre=False, assets=True):
     return {"tag_name": tag, "prerelease": pre, "draft": False, "body": "",
-            "assets": [{"name": f"Cicora-Setup-{tag.lstrip('v')}.exe", "digest": "sha256:ab",
+            "assets": [{"name": f"CLIPCO-Setup-{tag.lstrip('v')}.exe", "digest": "sha256:ab",
                         "browser_download_url": f"https://github.com/o/r/releases/download/{tag}/x.exe"}] if assets else []}
 
 

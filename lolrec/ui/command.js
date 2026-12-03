@@ -1,4 +1,4 @@
-/* Cicora — Ctrl+K: jump anywhere or do anything by typing (pages, settings, modes, games, clips). */
+/* CLIPCO — Ctrl+K: jump anywhere or do anything by typing (pages, settings, modes, games, clips). */
 
 document.body.insertAdjacentHTML('beforeend', `<div class="cmdk" id="cmdk"><div class="cmdk-box" role="dialog" aria-label="Search and actions">
   <label class="cmdk-in"><svg class="i"><use href="#i-search"/></svg><input id="cmdk-q" placeholder="Type a page, a setting, a champion or an action…" spellcheck="false" autocomplete="off"></label>

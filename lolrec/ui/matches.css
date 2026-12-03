@@ -1,4 +1,4 @@
-/* Cicora — Matches page: op.gg-style match rows, filters, scoreboards, reel picker. */
+/* CLIPCO — Matches page: op.gg-style match rows, filters, scoreboards, reel picker. */
 
 /* scoreboard (op.gg style) */
 .disclose { display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); font-weight: 600; font-size: 12px; padding: 4px 0; margin: 2px 0 8px; }

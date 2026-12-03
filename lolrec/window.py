@@ -1,6 +1,6 @@
-"""Cicora's own app window: frameless, macOS-style traffic lights, rounded corners.
+"""CLIPCO's own app window: frameless, macOS-style traffic lights, rounded corners.
 
-Runs as a separate process (`Cicora.exe --window [page]`) so the recorder in
+Runs as a separate process (`CLIPCO.exe --window [page]`) so the recorder in
 the tray stays tiny: opening the window starts this process, closing it ends
 it and frees all UI memory. The page itself is served by the main process.
 """
@@ -41,7 +41,7 @@ def _dwm(hwnd: int, attr: int, value: int) -> None:
     ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), 4)
 
 
-def _own_window(title: str = "Cicora") -> int | None:
+def _own_window(title: str = "CLIPCO") -> int | None:
     """This process's top-level window, found with plain Win32 (no .NET calls)."""
     import os
     found = []
@@ -120,7 +120,7 @@ def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True  # buttons in the title bar stay clickable
     api = Api()
     win = webview.create_window(
-        "Cicora", url, js_api=api, width=1120, height=760, min_size=(860, 560), x=x, y=y, focus=focus,
+        "CLIPCO", url, js_api=api, width=1120, height=760, min_size=(860, 560), x=x, y=y, focus=focus,
         frameless=True, easy_drag=False, shadow=True,
         background_color="#1e1e1e" if dark else "#f5f5f7")
     api._window = win

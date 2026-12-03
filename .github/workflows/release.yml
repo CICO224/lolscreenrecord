@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag like v1.5.0 (matching __version__ in lolrec/__init__.py) to build the
 # installer on Windows and publish it as a GitHub Release. Installed copies of
-# Cicora pick the release up automatically once UPDATE_REPO points at this repo.
+# CLIPCO pick the release up automatically once UPDATE_REPO points at this repo.
 on:
   push:
     tags: ["v*"]
@@ -51,19 +51,16 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/Cicora-Setup-*.exe
-            dist/CLIPCO-Setup-*.exe
+          files: dist/CLIPCO-Setup-*.exe
           generate_release_notes: true
           # vX.Y.Z-beta.N tags are pre-releases: only people on the beta channel get them
           prerelease: ${{ contains(github.ref_name, '-beta') }}
           body: |
             ## Install
-            1. Download the **Cicora-Setup** installer (.exe) from the assets below.
-               (CLIPCO-Setup is the same file, kept so CLIPCO 1.18 and older can update to Cicora.)
+            1. Download the **CLIPCO-Setup** installer (.exe) from the assets below.
             2. Run it and follow the wizard. No admin rights needed.
             3. If Windows shows "Windows protected your PC", choose **More info → Run anyway**
                (the installer isn't code-signed yet).
 
-            Play League in **Borderless** or **Windowed** mode. Cicora records in the background
+            Play League in **Borderless** or **Windowed** mode. CLIPCO records in the background
             and waits in the tray until a game starts.

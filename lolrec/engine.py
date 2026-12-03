@@ -32,7 +32,7 @@ from .winutil import copy_file_to_clipboard, copy_text_to_clipboard, play_sound
 SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
 
 log = logging.getLogger(__name__)
-MUSIC_DIR = Path(__file__).resolve().parent / "music"  # Cicora's own tracks
+MUSIC_DIR = Path(__file__).resolve().parent / "music"  # CLIPCO's own tracks
 MUSIC_TYPES = {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".opus", ".flac"}
 OBJ_KEYS = ("kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors")
 RING_SECONDS = 180  # replay buffer length; bounds the longest auto clip
@@ -60,7 +60,7 @@ class Engine:
         self.update_progress: dict | None = None  # {"label", "done", "total", "stage"} while installing
         self.hotkey = Hotkey(self.save_manual)
         self.stats = ProcessStats()
-        self.tree = TreeStats()  # everything Cicora runs, for the sidebar's CPU and memory
+        self.tree = TreeStats()  # everything CLIPCO runs, for the sidebar's CPU and memory
         self.taste = cut.Taste(DATA_DIR / "taste.json")  # what you keep / favorite / delete, per kind of play
         self.vision_setup = eyes.Setup()  # the optional vision model's helper (downloaded on first use)
         self._vision_lock = threading.Lock()  # one helper at a time
@@ -95,7 +95,7 @@ class Engine:
         self.notice: dict | None = None
         self.nav: dict | None = None
         self.notify_hook = None  # set by the app: notify_hook(title, text)
-        self.quit_hook = None    # set by the app: quits Cicora (used by automatic updates)
+        self.quit_hook = None    # set by the app: quits CLIPCO (used by automatic updates)
         self._tasks: dict[int, str] = {}  # running background jobs, e.g. "Saving full game…"
         self._tasks_lock = threading.Lock()
         self._lock = threading.RLock()
@@ -645,7 +645,7 @@ class Engine:
         self.notice = {"id": time.time(), "text": text, "error": error}
         if toast and self.notify_hook and self.settings["notifications"]:
             try:
-                self.notify_hook("Cicora", text, page)
+                self.notify_hook("CLIPCO", text, page)
             except Exception:  # noqa: BLE001 -- notifications must never break recording
                 log.exception("notification failed")
 
@@ -792,7 +792,7 @@ class Engine:
 
     def rank(self, game_key: str) -> dict | None:
         """Rank for a ranked game's title card: the one saved when it was played, or (for
-        games from before Cicora saved ranks) the account's rank now, if the client is open."""
+        games from before CLIPCO saved ranks) the account's rank now, if the client is open."""
         game = next((g for g in self.library.games() if g.get("key") == game_key), None)
         if not game or game.get("queue_group") not in lcu.RANK_QUEUES:
             return None
@@ -820,7 +820,7 @@ class Engine:
         rank = self.rank(game["key"]) if show_rank and game.get("key") else None
         return {"name": champ or "Highlights",
                 "result": {"win": "Victory", "lose": "Defeat"}.get(game.get("result"), "Highlights" if champ else ""),
-                "sub": "  ·  ".join(bits) or "Cicora", "art": art,
+                "sub": "  ·  ".join(bits) or "CLIPCO", "art": art,
                 "mode": (mode or game.get("queue_name") or "").strip()[:40],
                 "rank": lcu.rank_text(rank), "tier": (rank or {}).get("tier", "")}
 
@@ -833,7 +833,7 @@ class Engine:
         return DATA_DIR / "music"
 
     def music(self) -> list[dict]:
-        """Tracks to put under highlight videos: Cicora's own, then the user's."""
+        """Tracks to put under highlight videos: CLIPCO's own, then the user's."""
         out = [{"id": k, "name": v, "builtin": True} for k, v in self.BUILTIN_MUSIC.items()
                if (MUSIC_DIR / f"{k}.m4a").exists()]
         folder = self._music_dir()
@@ -855,7 +855,7 @@ class Engine:
         return p if p.is_file() else None
 
     def add_music(self, src: str) -> str | None:
-        """Copy a song the user picked into Cicora's music folder."""
+        """Copy a song the user picked into CLIPCO's music folder."""
         p = Path(src)
         if not p.is_file() or p.suffix.lower() not in MUSIC_TYPES or p.stat().st_size > 200_000_000:
             return None
@@ -1094,7 +1094,7 @@ class Engine:
         t.start()
 
     def _weekly_check(self) -> None:
-        """Best of the week: the first time Cicora runs after a week ends (Monday to Sunday), it makes a
+        """Best of the week: the first time CLIPCO runs after a week ends (Monday to Sunday), it makes a
         montage of that week's top plays. Never during a game; once per week."""
         if not self.settings["weekly"] or self.in_game or not self.ffmpeg:
             return
@@ -1297,7 +1297,7 @@ class Engine:
                     log.info("beat sync: %d of %d cuts on a drop", hits, len(parts))
         except Exception:  # noqa: BLE001 -- a plain video is better than none
             log.exception("smart compose")
-        for p in parts:  # what went in, and why (Cicora's log)
+        for p in parts:  # what went in, and why (CLIPCO's log)
             vis = p.info.get("vis") or {}
             log.info("smart video: %-40s score %5.1f (was %4.1f) %5.1fs%s", str(p.info.get("title") or p.kind)[:40],
                      p.score, float(p.info.get("score") or 0), p.length,
@@ -1540,7 +1540,7 @@ class Engine:
         elif not self.in_game and not self._storage_warned:  # never interrupt a game
             self._storage_warned = True
             self._notify(f"Storage full: {over / 1024**3:.1f} GB over your {limit_gb} GB limit. "
-                         "Open Cicora to choose what to delete", page="home")
+                         "Open CLIPCO to choose what to delete", page="home")
 
     def storage_over(self) -> int:
         """Bytes over the storage limit, recounted only when the library or the limit changes."""
@@ -1569,7 +1569,7 @@ class Engine:
         else:
             text = f"{result}{kda} · no highlights this time"
         if self.settings["keep_games"] == "ask":
-            self._notify(f"{result}{kda} · keep this game? Open Cicora to keep or discard it", page="home")
+            self._notify(f"{result}{kda} · keep this game? Open CLIPCO to keep or discard it", page="home")
         else:
             self._notify(text, page="matches")  # clicking it opens the scoreboard
 
@@ -1674,18 +1674,18 @@ class Engine:
 
     def _update_loop(self) -> None:
         """Check for updates every 6 hours. With automatic updates on, install one as
-        soon as Cicora is idle: no game, nothing saving, window closed."""
+        soon as CLIPCO is idle: no game, nothing saving, window closed."""
         last_check = 0.0
         while True:
             if updater.feed_url(self.settings["update_channel"]) and time.time() - last_check > 6 * 3600:
                 last_check = time.time()
                 was = self.update
                 if self.check_update() and not was and not self.settings["auto_update"]:
-                    self._notify(f"Cicora {self.update['version']} is available — open Cicora to update")
+                    self._notify(f"CLIPCO {self.update['version']} is available — open CLIPCO to update")
             if (self.update and self.settings["auto_update"] and self.quit_hook and not self.in_game
                     and not self.busy and not self._window_open()):
                 log.info("installing update %s automatically", self.update["version"])
-                self._notify(f"Updating Cicora to {self.update['version']}…")
+                self._notify(f"Updating CLIPCO to {self.update['version']}…")
                 self.install_update(self.quit_hook)
                 return
             time.sleep(600)
@@ -1697,7 +1697,7 @@ class Engine:
 
         if self.update_progress:  # already downloading
             return True
-        label = f"Downloading Cicora {info['version']}…"
+        label = f"Downloading CLIPCO {info['version']}…"
         self.update_progress = {"label": label, "version": info["version"], "done": 0, "total": None,
                                 "stage": "download"}
 
@@ -1716,7 +1716,7 @@ class Engine:
                 return
             # Quit only after this task has ended: quitting waits for running tasks,
             # so quitting from inside it would wait on itself. The installer waits for
-            # Cicora to close, then installs and starts it again.
+            # CLIPCO to close, then installs and starts it again.
             quit_fn()
 
         threading.Thread(target=run, daemon=True, name="update").start()
@@ -1827,8 +1827,8 @@ class Engine:
         }
 
     def _usage(self) -> dict:
-        """CPU and memory of all of Cicora: this process, ffmpeg, and the app window with its WebView2
-        processes (also a window opened by another Cicora.exe, found by its window handle)."""
+        """CPU and memory of all of CLIPCO: this process, ffmpeg, and the app window with its WebView2
+        processes (also a window opened by another CLIPCO.exe, found by its window handle)."""
         import os
         win = None
         try:

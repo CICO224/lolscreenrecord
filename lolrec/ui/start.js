@@ -1,4 +1,4 @@
-/* Cicora — start-up. Loaded last, so every page's code exists before anything runs. */
+/* CLIPCO — start-up. Loaded last, so every page's code exists before anything runs. */
 
 (function loop() { tick().finally(() => setTimeout(loop, tickDelay())); })();
 { const q = new URLSearchParams(location.search);

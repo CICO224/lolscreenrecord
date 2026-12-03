@@ -1,4 +1,4 @@
-/* Cicora — Editor: moments as blocks on the full game's timeline, inspector, playback controls,
+/* CLIPCO — Editor: moments as blocks on the full game's timeline, inspector, playback controls,
    keyboard shortcuts, undo, fullscreen. */
 
 /* ---------- editor: moments as blocks on the full game's timeline ---------- */
@@ -102,7 +102,7 @@ function edQuickNote() {
   if (!ED) return;
   const n = edOut().length;
   $('#ed-qnote').innerHTML = n
-    ? `<b>✨ Cicora picked ${n} moment${n === 1 ? '' : 's'} for this video.</b><span>Press play to watch it, pick a song, then export.</span><button class="linkish" data-v="fine">Change the picks in Fine-tune ›</button>`
+    ? `<b>✨ CLIPCO picked ${n} moment${n === 1 ? '' : 's'} for this video.</b><span>Press play to watch it, pick a song, then export.</span><button class="linkish" data-v="fine">Change the picks in Fine-tune ›</button>`
     : `<b>No moments are picked yet.</b><span>Choose the plays you want on the timeline.</span><button class="linkish" data-v="fine">Open Fine-tune ›</button>`;
 }
 $('#ed-mode').onclick = e => { const b = e.target.closest('button'); if (b) edSetView(b.dataset.v, true); };

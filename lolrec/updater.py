@@ -1,9 +1,9 @@
 """Automatic updates from GitHub Releases.
 
 Looks at the latest release of UPDATE_REPO (or, on the beta channel, the newest pre-release too)
-for an asset named Cicora-Setup-<version>.exe. If it's newer than this build, the app offers
-to install it: the installer is downloaded, run silently, and Cicora
-restarts itself afterwards (see installer/Cicora.iss, /UPDATE=1).
+for an asset named CLIPCO-Setup-<version>.exe. If it's newer than this build, the app offers
+to install it: the installer is downloaded, run silently, and CLIPCO
+restarts itself afterwards (see installer/CLIPCO.iss, /UPDATE=1).
 """
 
 from __future__ import annotations
@@ -45,8 +45,8 @@ def is_beta(v: str = __version__) -> bool:
     return "-beta" in str(v)
 
 
-SETUP_NAMES = (r"Cicora-Setup-[\d.]+(?:-beta\.\d+)?\.exe",
-               r"CLIPCO-Setup-[\d.]+(?:-beta\.\d+)?\.exe")  # releases also carry a CLIPCO copy for 1.18 and older
+SETUP_NAMES = (r"CLIPCO-Setup-[\d.]+(?:-beta\.\d+)?\.exe",
+               r"Cicora-Setup-[\d.]+(?:-beta\.\d+)?\.exe")  # what 1.19 called it
 
 
 def check(channel: str = "stable") -> dict | None:
@@ -54,7 +54,7 @@ def check(channel: str = "stable") -> dict | None:
     url = feed_url(channel)
     if not url:
         return None
-    req = urllib.request.Request(url, headers={"User-Agent": "Cicora",
+    req = urllib.request.Request(url, headers={"User-Agent": "CLIPCO",
                                                "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=10) as r:
         data = json.load(r)
@@ -92,8 +92,8 @@ def download_and_launch(info: dict, folder: Path, progress=None) -> None:
     if not _trusted(info["url"]) and not os.environ.get("CLIPCO_UPDATE_URL"):
         raise ValueError(f"refusing to download an update from {info['url']}")
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"Cicora-Setup-{info['version']}.exe"
-    req = urllib.request.Request(info["url"], headers={"User-Agent": "Cicora"})
+    target = folder / f"CLIPCO-Setup-{info['version']}.exe"
+    req = urllib.request.Request(info["url"], headers={"User-Agent": "CLIPCO"})
     h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=600) as r, open(target, "wb") as f:
         if not _trusted(r.geturl()) and not os.environ.get("CLIPCO_UPDATE_URL"):  # after redirects
