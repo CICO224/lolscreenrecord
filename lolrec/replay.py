@@ -350,7 +350,9 @@ class Library:
         clips = self.items()
         with self._lock:
             games = self._load().get("_games", {})
-        games = {k: v for k, v in games.items() if isinstance(v, dict)}
+        # the event logs are big and only Review/the editor's markers need them (/api/review)
+        games = {k: {f: x for f, x in v.items() if f not in ("events", "events_client")}
+                 for k, v in games.items() if isinstance(v, dict)}
         out = []
         for key, info in games.items():
             ids = [c["id"] for c in clips if c.get("game") == key]

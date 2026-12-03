@@ -20,6 +20,7 @@ class DataDragon:
         self._version: str | None = None
         self._version_at = 0.0
         self._names: dict[str, str] = {}  # "kai'sa" -> "Kaisa"
+        self._by_key: dict[str, str] = {}  # "145" -> "Kai'Sa"
         self._lock = threading.Lock()
 
     def _fetch(self, url: str, timeout: float = 6) -> bytes | None:
@@ -62,9 +63,16 @@ class DataDragon:
                     for cid, c in json.loads(raw)["data"].items():
                         self._names[c["name"].casefold()] = cid
                         self._names[cid.casefold()] = cid
+                        self._by_key[str(c["key"])] = c["name"]
                 except (ValueError, KeyError):
                     pass
         return self._names.get(name.casefold()) or re.sub(r"[^A-Za-z0-9]", "", name)
+
+    def champion_name(self, key) -> str | None:
+        """Champion number (the League client's championId, e.g. 145) -> display name ("Kai'Sa")."""
+        if not self._by_key:
+            self.champion_id("Ahri")  # loads champion.json
+        return self._by_key.get(str(key))
 
     def _rune_paths(self, ver: str) -> dict[str, str]:
         """Rune/tree id -> icon path, from runesReforged.json."""

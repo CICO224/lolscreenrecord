@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/ui/clips.css">
 <link rel="stylesheet" href="/ui/matches.css">
 <link rel="stylesheet" href="/ui/editor.css">
+<link rel="stylesheet" href="/ui/review.css">
 <link rel="stylesheet" href="/ui/settings.css">
 </head>
 <body>
@@ -167,7 +168,7 @@
       <button class="btn" id="ed-back" style="display:none">‹ All games</button>
       <h1 id="ed-title">Editor</h1>
       <span class="spacer"></span>
-      <div class="seg ed-mode" id="ed-mode" style="display:none"><button data-v="quick" title="Watch the video CLIPCO put together, pick a song and export">Quick</button><button data-v="fine" title="The full timeline: choose, trim and add moments yourself">Fine-tune</button></div>
+      <div class="seg ed-mode" id="ed-mode" style="display:none"><button data-v="quick" title="Watch the video CLIPCO put together, pick a song and export">Quick</button><button data-v="fine" title="The full timeline: choose, trim and add moments yourself">Fine-tune</button><button data-v="review" title="Watch the game back: every kill, death, teamfight and objective, no editing">Review</button></div>
       <button class="ed-hint keys-link" id="ed-keys">⌨ Keyboard shortcuts</button>
     </div>
     <div id="ed-pick"></div>
@@ -197,6 +198,7 @@
             <button class="icon-btn" id="ed-zout" title="Zoom out (Ctrl+scroll)">−</button>
             <button class="icon-btn" id="ed-zin" title="Zoom in (Ctrl+scroll)">+</button></div>
           <div class="scroll" id="ed-scroll"><div class="inner" id="ed-inner">
+            <div class="evstrip" id="ed-evs"></div>
             <div class="ruler" id="ed-ruler"></div>
             <div class="edtrack" id="ed-track"></div>
             <div class="phead" id="ed-phead"></div>
@@ -204,6 +206,12 @@
         </div>
       </div>
       <div class="card ed-insp" id="ed-insp"></div>
+      <div class="card ed-rv" id="ed-rv">
+        <div class="rv-head"><b>What happened</b><small id="rv-sum"></small></div>
+        <div class="chips" id="rv-filters"></div>
+        <div class="rv-list" id="rv-list"></div>
+        <div class="rv-note" id="rv-note"></div>
+      </div>
       </div>
       <div class="card ed-pv" id="ed-pv">
         <div class="pv-head">
@@ -520,6 +528,7 @@
 <script src="/ui/matches.js"></script>
 <script src="/ui/clips.js"></script>
 <script src="/ui/editor.js"></script>
+<script src="/ui/review.js"></script>
 <script src="/ui/preview.js"></script>
 <script src="/ui/settings.js"></script>
 <script src="/ui/command.js"></script>

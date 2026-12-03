@@ -21,7 +21,7 @@ async function showEditorHome() {
   edV().playbackRate = 1; $('#ed-speed').value = '1';
   if (edIsFull()) edFull(false);
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
-  $('#ed-mode').style.display = 'none'; $('#editor').classList.remove('quick');
+  $('#ed-mode').style.display = 'none'; $('#editor').classList.remove('quick', 'review'); RV = null; rvStrip();
   $('#ed-title').textContent = 'Editor';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
   const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)).sort((a, b) => (b.started || 0) - (a.started || 0));
@@ -35,7 +35,8 @@ async function showEditorHome() {
     const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
     return `<button class="egame" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
       <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}
-        ${g.video ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>` : ''}</div>
+        ${g.video ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>
+          <span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span>` : ''}</div>
       <div class="meta"><b>${esc(g.champion || 'Match')}</b><small>${[queueLabel(g), kda].filter(Boolean).map(esc).join(' · ')}</small>
         <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
   };
@@ -82,19 +83,22 @@ function openEditor(key) {
   edV().src = '/media/' + encodeURIComponent(g.video);
   pvPause(); PV.t = 0; PV.segs = []; pvV().src = edV().src;
   if (!$('#editor').classList.contains('on')) go('editor', true);
-  drawEditor();
+  drawEditor(); rvLoad();
   edSetView(g.edit_of ? 'fine' : edViewPref());  // a single clip opens on the timeline
 }
-$('#ed-back').onclick = showEditorHome;
+// back to the game list, or to Clips when a full game was opened from there to review
+$('#ed-back').onclick = () => { const from = ED && ED.from; showEditorHome(); if (from) go(from); };
 
 /* ---------- Quick (watch, pick a song, export) or Fine-tune (the full timeline) ---------- */
-const edViewPref = () => { try { return localStorage.getItem('cicora.edView') || 'quick'; } catch (_) { return 'quick'; } };
+const edViewPref = () => { try { const v = localStorage.getItem('cicora.edView'); return v === 'fine' ? v : 'quick'; } catch (_) { return 'quick'; } };
 function edSetView(v, remember) {
-  const quick = v === 'quick';
+  const quick = v === 'quick', review = v === 'review';
   $('#editor').classList.toggle('quick', quick);
+  $('#editor').classList.toggle('review', review);  // Review: just the game and what happened in it
   $$('#ed-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  if (remember) try { localStorage.setItem('cicora.edView', v); } catch (_) { }
+  if (remember && !review) try { localStorage.setItem('cicora.edView', v); } catch (_) { }
   if (quick) { edV().pause(); $('#ed-pv').classList.remove('collapsed'); }  // the preview is the quick view
+  if (review) { pvPause(); if (ED) { ED.sel = null; ED.loop = false; if (ED.rec != null) markMoment(); } rvDraw(); }
   edQuickNote();
   requestAnimationFrame(() => { if (!quick && ED) drawEditor(); window.dispatchEvent(new Event('resize')); });  // redraw what was hidden (the timeline needs its width)
 }
@@ -209,7 +213,7 @@ function drawEditor() {
     $('#ed-track').insertAdjacentHTML('beforeend', `<div class="blk rec" style="left:${a / dur * 100}%;width:${Math.max(.2, (b - a) / dur * 100)}%;top:7px"><span>${mmss(b - a)}</span></div>`);
   }
   $('#ed-track').style.height = (14 + Math.max(1, ends.length) * LANE - 6) + 'px';
-  drawInspector(); drawSummary(); edTick();
+  drawInspector(); drawSummary(); edTick(); rvStrip();
 }
 const mmss1 = t => `${mmss(t)}.${Math.floor(((t || 0) % 1) * 10)}`;
 function drawInspector() {
@@ -323,6 +327,7 @@ $('#ed-intro').onchange = () => ED && drawSummary();
 function timeAt(x) { const r = $('#ed-inner').getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * edDur(); }
 $('#ed-inner').addEventListener('pointerdown', e => {
   if (!ED) return;
+  if (e.target.closest('#ed-evs [data-ev]')) return;  // a game event: jumps there (review.js)
   const v = edV(), blk = e.target.closest('.blk');
   if (e.target.dataset.tick != null) { edSnap(); const m = ED.moments[+e.target.dataset.tick]; m.picked = !m.picked; drawEditor(); saveMoments(); return; }
   if (blk) {
@@ -439,7 +444,7 @@ $('#ed-keys').onclick = () => { go('settings'); setTimeout(() => $('#keys-h').sc
 document.addEventListener('keydown', e => {
   if (!ED || !$('#editor').classList.contains('on') || e.target.closest('input, textarea') || current >= 0) return;
   const v = edV();
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); edUndo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!edReview()) edUndo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('select')) return;
   const km = edKeymap(), key = normKey(e.key);
@@ -448,6 +453,10 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && edIsFull()) edFull(false);
     else if (e.key === 'Escape' && ED.sel != null) { ED.sel = null; ED.loop = false; drawEditor(); }
     return;
+  }
+  if (edReview()) {  // Review has nothing to edit: N/B jump between what happened
+    if (act === 'next' || act === 'prev') { rvStep(act === 'next' ? 1 : -1); return; }
+    if (!['play', 'back', 'fwd', 'fprev', 'fnext', 'full'].includes(act)) return;
   }
   if (act === 'play' || act === 'back' || act === 'fwd' || act === 'del') e.preventDefault();
   switch (act) {

@@ -232,6 +232,8 @@ $$('#filter button').forEach(b => b.onclick = () => {
 document.addEventListener('click', e => {
   const c = e.target.closest('.clip'); if (!c || e.target.closest('input.rn')) return;
   if (window.__noClick && Date.now() - window.__noClick < 300) return; // that was a drag onto a folder
+  const cl = clips[+c.dataset.i], g = cl && cl.kind === 'game' && clipGame(cl);
+  if (g && g.video === cl.id) return openReview(g.key, 'library');  // a full game opens in Review
   openViewer(+c.dataset.i);
 });
 $('#open-folder').onclick = () => api.post('/api/reveal');
@@ -444,6 +446,7 @@ async function clipAction(c, act, arg) {
   const i = clips.indexOf(c);
   switch (act) {
     case 'play': return openViewer(i);
+    case 'review': return openReview(c.game, 'library');
     case 'editor': return openEditor(c.game);
     case 'editclip': return editClip(c);
     case 'folder':
@@ -482,7 +485,8 @@ async function clipAction(c, act, arg) {
 function showCtx(c, x, y) {
   ctx.innerHTML = `
     <div class="ctx-title">${esc(clipName(c))}</div>
-    <button data-a="play">${I('i-play')}Play</button>
+    ${c.kind === 'game' && clipGame(c) && clipGame(c).video === c.id ? `<button data-a="review">${I('i-play')}Review Game</button>` : ''}
+    <button data-a="play">${I('i-play')}${c.kind === 'game' ? 'Play Video' : 'Play'}</button>
     <button data-a="editclip">${I('i-cut')}${c.kind === 'game' ? 'Open Match in Editor' : 'Edit in Editor'}</button>
     <button data-a="fav">${I('i-star')}${c.fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>
     <hr>

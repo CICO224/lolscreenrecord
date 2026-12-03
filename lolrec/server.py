@@ -11,7 +11,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .engine import Engine
 from .ffmpeg import NO_WINDOW
@@ -184,6 +184,9 @@ def make_handler(engine: Engine, on_quit):
                 return self._json(engine.library.items())
             if path == "/api/games":
                 return self._json(engine.library.games())
+            if path == "/api/review":  # /api/review?game=<key>: kills and objectives for the timeline
+                game = (parse_qs(urlparse(self.path).query).get("game") or [""])[0]
+                return self._json(engine.review(game))
             if path == "/api/storage":
                 return self._json(engine.storage())
             if path == "/api/settings":

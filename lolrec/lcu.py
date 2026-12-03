@@ -1,9 +1,10 @@
 """Read-only access to the League client on this PC (the "LCU" API).
 
 The client writes a lockfile with a local port and password while it runs.
-CLIPCO only reads two things from it: which queue the current game is in
-(Ranked Solo/Duo, ARAM, ...) and the recent match history, to label matches
-recorded before it knew their queue. Nothing is sent anywhere else.
+CLIPCO only reads from it: which queue the current game is in (Ranked Solo/Duo,
+ARAM, ...), your rank, and the recent match history, to label recorded matches
+and to show their kills and objectives on Review's timeline. Nothing is sent
+anywhere else.
 """
 
 from __future__ import annotations
@@ -106,7 +107,7 @@ def recent_games(count: int = 50) -> list[dict]:
     for g in ((h or {}).get("games") or {}).get("games") or []:
         try:
             p = (g.get("participants") or [{}])[0]
-            out.append({"start": g["gameCreation"] / 1000, "duration": g.get("gameDuration"),
+            out.append({"start": g["gameCreation"] / 1000, "duration": g.get("gameDuration"), "id": g.get("gameId"),
                         "mode": g.get("gameMode"), **queue_info(g.get("queueId")),
                         "win": (p.get("stats") or {}).get("win")})
         except (KeyError, TypeError):
@@ -120,16 +121,79 @@ def match_history(games: dict, history: list[dict], window: float = 900) -> dict
     history entry within `window` seconds is the same match."""
     found = {}
     for key, g in games.items():
-        if not isinstance(g, dict) or g.get("queue") is not None or g.get("edit_of"):
+        if not isinstance(g, dict) or (g.get("queue") is not None and g.get("game_id")) or g.get("edit_of"):
             continue
         started = g.get("started")
         if not started:
             continue
         best = min(history, key=lambda h: abs(h["start"] - started), default=None)
         if best and abs(best["start"] - started) <= window:
-            info = {k: best[k] for k in ("queue", "queue_name", "queue_group") if best.get(k) is not None}
+            info = {k: best[k] for k in ("queue", "queue_name", "queue_group")
+                    if best.get(k) is not None and g.get("queue") is None}
+            if best.get("id") and not g.get("game_id"):
+                info["game_id"] = best["id"]
             if best.get("mode") and not g.get("mode"):
                 info["mode"] = best["mode"]
             if info:
                 found[key] = info
     return found
+
+
+TEAMS = {100: "ORDER", 200: "CHAOS"}
+MONSTERS = {"DRAGON": "dragon", "BARON_NASHOR": "baron", "RIFTHERALD": "herald", "HORDE": "grubs", "ATAKHAN": "atakhan"}
+
+
+def game_timeline(game_id, champion_name, me: str | None = None) -> dict | None:
+    """A finished game's kills and objectives from the client's match history, in the same shape
+    as the events CLIPCO logs during a game: {"events": [...], "teams": {champion: team}}.
+    `champion_name(id)` turns a champion id (number) into its name."""
+    try:
+        gid = int(game_id)
+    except (TypeError, ValueError):
+        return None
+    info, tl = _get(f"/lol-match-history/v1/games/{gid}"), _get(f"/lol-match-history/v1/game-timelines/{gid}", timeout=8)
+    if not isinstance(info, dict) or not isinstance(tl, dict) or not tl.get("frames"):
+        return None
+    names = {}
+    for ident in info.get("participantIdentities") or []:
+        pl = ident.get("player") or {}
+        names[ident.get("participantId")] = str(pl.get("gameName") or pl.get("summonerName") or "")
+    champs, teams, mine = {}, {}, None
+    for p in info.get("participants") or []:
+        pid = p.get("participantId")
+        champs[pid] = champion_name(p.get("championId")) or "?"
+        teams[pid] = TEAMS.get(p.get("teamId"))
+        if me and names.get(pid, "").casefold() == me.split("#")[0].casefold():
+            mine = pid
+    other = {"ORDER": "CHAOS", "CHAOS": "ORDER"}
+    events = []
+    for frame in tl.get("frames") or []:
+        for ev in frame.get("events") or []:
+            typ, t = ev.get("type"), (ev.get("timestamp") or 0) / 1000
+            killer = ev.get("killerId")
+            if typ == "CHAMPION_KILL":
+                victim, assists = ev.get("victimId"), ev.get("assistingParticipantIds") or []
+                e = {"t": round(t, 1), "type": "kill", "team": teams.get(killer) or other.get(teams.get(victim)),
+                     "killer": champs.get(killer, "Minion" if not killer else "?"), "victim": champs.get(victim, "?"),
+                     "vteam": teams.get(victim)}
+                if assists:
+                    e["assists"] = [champs.get(a, "?") for a in assists]
+                if mine:
+                    e["me"] = "kill" if killer == mine else "death" if victim == mine else "assist" if mine in assists else None
+            elif typ == "ELITE_MONSTER_KILL" and ev.get("monsterType") in MONSTERS:
+                e = {"t": round(t, 1), "type": MONSTERS[ev["monsterType"]],
+                     "team": TEAMS.get(ev.get("killerTeamId")) or teams.get(killer), "killer": champs.get(killer, "?")}
+                sub = str(ev.get("monsterSubType") or "")
+                if sub:
+                    e["sub"] = sub.replace("_DRAGON", "").title()
+                if mine and killer == mine:
+                    e["me"] = "kill"
+            elif typ == "BUILDING_KILL":
+                e = {"t": round(t, 1), "type": "inhib" if "INHIBITOR" in str(ev.get("buildingType")) else "tower",
+                     "team": other.get(TEAMS.get(ev.get("teamId"))) or teams.get(killer)}
+                if killer in champs:
+                    e["killer"] = champs[killer]
+            else:
+                continue
+            events.append(e)
+    return {"events": events, "me_team": teams.get(mine)}

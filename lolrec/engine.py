@@ -89,6 +89,8 @@ class Engine:
         self.game_key: str | None = None
         self._clock: tuple[float, float] | None = None  # (wall time, game seconds)
         self._game_id = 0
+        self.game_events: list[dict] | None = None  # this game's kills and objectives, as they happen
+        self._review_tried: dict[str, float] = {}  # game key -> when the League client was last asked
         self._force_screen = False
         self.feed: collections.deque = collections.deque(maxlen=40)
         self.error: str | None = None
@@ -390,8 +392,10 @@ class Engine:
                         if p.get(key):
                             self._teams[p[key].split("#")[0].casefold()] = p.get("team")
                 self.objectives = {t: dict.fromkeys(OBJ_KEYS, 0) for t in ("ORDER", "CHAOS")}
+                self.game_events = []
                 for old in ev.get("Backlog") or []:
                     self._count_objective(old)
+                    self._log_event(old)
                 self.game_started = now
                 self.game_clips = []
                 self._smart_parts = []
@@ -423,6 +427,7 @@ class Engine:
                 full = bool(self.session and self.session.mode == "editor")
                 if self.settings["rec_auto"] and full and self.game_key:
                     self._smart_after.add(self.game_key)  # made once the full game is saved
+                self._save_events()
                 self._stop_capture(assemble=True)
                 self.in_game = False
                 self._feed("Game ended", "info")
@@ -443,7 +448,9 @@ class Engine:
                 self.library.set_game(self.game_key, result=str(ev.get("Result", "")).lower(),
                                       game_seconds=ev.get("EventTime"))
                 self._snapshot_scores()
+                self._save_events()
             self._count_objective(ev)
+            self._log_event(ev)
             moment = self.detector.on_event(ev, now) if self.detector else None
             if moment and self.collector:
                 self.collector.add(moment)
@@ -507,6 +514,12 @@ class Engine:
         obj = getattr(self, "objectives", None)
         if not obj:
             return
+        key, team = self._credit(ev)
+        if key and team in obj:
+            obj[team][key] += 1
+
+    def _credit(self, ev: dict) -> tuple[str | None, str | None]:
+        """What an event scores ("kills", "dragons", "towers"...) and for which team (ORDER/CHAOS)."""
         name = ev.get("EventName")
         other = {"ORDER": "CHAOS", "CHAOS": "ORDER"}
         team = None
@@ -514,7 +527,7 @@ class Engine:
                "HeraldKill": "heralds", "HordeKill": "grubs", "AtakhanKill": "atakhan",
                "TurretKilled": "towers", "InhibKilled": "inhibitors"}.get(name)
         if not key:
-            return
+            return None, None
         if name in ("TurretKilled", "InhibKilled"):
             # "Turret_T1_L_03_A" / "Barracks_T1_L1": T1 = blue (ORDER) structure -> red scored
             tag = str(ev.get("TurretKilled") or ev.get("InhibKilled") or "")
@@ -529,8 +542,46 @@ class Engine:
             team = self._team_of(ev.get("KillerName")) or other.get(self._team_of(ev.get("VictimName")))
         else:
             team = self._team_of(ev.get("KillerName"))
-        if team in obj:
-            obj[team][key] += 1
+        return key, team
+
+    # what the event log (the editor's and Review's markers) calls each scoring event
+    EVENT_TYPES = {"kills": "kill", "dragons": "dragon", "barons": "baron", "heralds": "herald", "grubs": "grubs",
+                   "atakhan": "atakhan", "towers": "tower", "inhibitors": "inhib"}
+
+    def _log_event(self, ev: dict) -> None:
+        """Keep the game's kills and objectives (with who did them) for the editor's and Review's timeline."""
+        key, team = self._credit(ev)
+        t = ev.get("EventTime")
+        if not key or t is None or self.game_events is None:
+            return
+        e = {"t": round(float(t), 1), "type": self.EVENT_TYPES[key], "team": team}
+        killer = ev.get("KillerName")
+        if killer:
+            e["killer"] = self._who(killer)
+        if key == "kills":
+            victim, assists = ev.get("VictimName"), ev.get("Assisters") or []
+            e["victim"] = self._who(victim)
+            e["vteam"] = self._team_of(victim)
+            if assists:
+                e["assists"] = [self._who(a) for a in assists]
+            me = self.player
+            e["me"] = ("kill" if same_player(killer, me) else "death" if same_player(victim, me)
+                       else "assist" if any(same_player(a, me) for a in assists) else None)
+        else:
+            if str(ev.get("Stolen", "")).lower() == "true":
+                e["stolen"] = True
+            if ev.get("DragonType"):
+                e["sub"] = str(ev["DragonType"])
+            if same_player(killer, self.player):
+                e["me"] = "kill"
+        self.game_events.append(e)
+
+    def _save_events(self) -> None:
+        if self.game_key and self.game_events is not None:
+            info = {"events": list(self.game_events)}
+            if self._clock:  # the wall-clock time of 0:00 in game: maps event times onto the video
+                info["clock0"] = round(self._clock[0] - self._clock[1], 2)
+            self.library.set_game(self.game_key, **info)
 
     @staticmethod
     def _spell_key(spell: dict | None) -> str | None:
@@ -612,6 +663,7 @@ class Engine:
                 last_scores = time.time()
                 try:
                     self._snapshot_scores()
+                    self._save_events()  # a crash mid-game still leaves the timeline up to here
                 except Exception:  # noqa: BLE001
                     log.exception("score snapshot failed")
             if self.collector and self.detector:
@@ -992,6 +1044,45 @@ class Engine:
 
         threading.Thread(target=run, daemon=True, name="export").start()
         return True
+
+    def review(self, key: str) -> dict:
+        """A recorded game's kills and objectives for the editor's markers and Review: logged during the
+        game (1.20 on), or else fetched once from the League client's match history (older games)."""
+        g = next((x for x in self.library.games_all() if x.get("key") == key), None)
+        if not g:
+            return {"events": [], "source": None}
+        board = (g.get("board") or {}).get("players") or []
+        me_team = g.get("me_team") or next((p.get("team") for p in board if p.get("me")), None)
+        out = {"events": g.get("events") or [], "source": "live", "me_team": me_team, "clock0": g.get("clock0")}
+        if out["events"]:
+            return out
+        if g.get("events_client"):
+            return {**out, "events": g["events_client"], "source": "client"}
+        tried = self._review_tried.get(key, 0)
+        if time.time() - tried < 60 or (self.in_game and key == self.game_key):
+            return {**out, "source": None}
+        self._review_tried[key] = time.time()
+        try:
+            if not g.get("game_id"):
+                self._backfill_queues()  # finds the game in the client's history, if it's open
+                g = next((x for x in self.library.games_all() if x.get("key") == key), g)
+            r = lcu.game_timeline(g.get("game_id"), self.ddragon.champion_name, g.get("player")) if g.get("game_id") else None
+        except Exception:  # noqa: BLE001
+            log.exception("match timeline from the League client failed")
+            r = None
+        if not r or not r["events"]:
+            return {**out, "source": None}
+        events, me_team = r["events"], r.get("me_team") or me_team
+        if not any(e.get("me") for e in events) and g.get("champion"):  # older games don't know your name
+            champ = g["champion"]
+            for e in events:
+                if e["type"] == "kill":
+                    e["me"] = ("kill" if e.get("killer") == champ else "death" if e.get("victim") == champ
+                               else "assist" if champ in (e.get("assists") or []) else None)
+            if not me_team:
+                me_team = next((e.get("team") for e in events if e.get("me") == "kill"), None) or                           next((e.get("vteam") for e in events if e.get("me") == "death"), None)
+        self.library.set_game(key, events_client=events, me_team=me_team)
+        return {**out, "events": events, "source": "client", "me_team": me_team}
 
     def frame(self, game_key: str, t: float) -> Path | None:
         """A small still from the full-game video at t seconds (cached), for the editor."""
