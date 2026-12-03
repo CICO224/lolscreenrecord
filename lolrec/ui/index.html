@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cicora</title>
+<title>CLIPCO</title>
 <link rel="icon" href="/ui/icon.png" sizes="256x256" type="image/png">
 <link rel="stylesheet" href="/ui/base.css">
 <link rel="stylesheet" href="/ui/clips.css">
@@ -56,7 +56,7 @@
     <button class="tl min" title="Minimize" data-win="minimize"><svg viewBox="0 0 8 8"><path d="M1.2 4h5.6"/></svg></button>
     <button class="tl zoom" title="Zoom" data-win="zoom"><svg viewBox="0 0 8 8"><path d="M4 1.2v5.6M1.2 4h5.6"/></svg></button>
   </div>
-  <div class="brand"><span class="logo"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg1g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in srgb, var(--accent) 70%, #fff)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--accent) 80%, #000)"/></linearGradient><filter id="lg1sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg1sh)" fill="url(#lg1g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg1g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><b>Cicora</b></div>
+  <div class="brand"><span class="logo"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg1g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient><filter id="lg1sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg1sh)" fill="url(#lg1g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg1g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><b>CLIPCO</b></div>
   <nav>
     <span class="nav-h">Recorder</span>
     <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
@@ -203,7 +203,7 @@
             <label class="fld" title="How loud the music is — you hear it change as you drag"><span>Music</span><input type="range" class="range sm" id="ed-mvol" min="0" max="100" step="1"><output id="ed-mvol-o"></output></label>
             <label class="fld" title="How loud the game is under the music — you hear it change as you drag"><span>Game</span><input type="range" class="range sm" id="ed-gvol" min="0" max="100" step="1"><output id="ed-gvol-o"></output></label>
             <label class="fld duck" title="The music dips by itself when the game gets loud — kills, ults, fights"><span class="switch sm"><input type="checkbox" id="pv-duck"><i></i></span>Lower music on big plays</label>
-            <button class="icon-btn" id="ed-mdel" title="Remove this song from Cicora" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
+            <button class="icon-btn" id="ed-mdel" title="Remove this song from CLIPCO" style="display:none"><svg class="i"><use href="#i-trash"/></svg></button>
           </span>
         </div>
         <div class="pv-body" id="pv-body">
@@ -321,10 +321,10 @@
       <div class="item"><div class="label">Save clip<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
       <div class="item"><div class="label">Saved with the shortcut<small>The last this-many seconds when you press the shortcut</small></div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
-      <div class="item"><div class="label">Voice clipping<span class="beta-tag">Beta</span><small id="voice-note">Say “clip that” or “clip it” in game to save a clip</small></div><label class="switch"><input type="checkbox" data-k="voice_clip"><i></i></label></div>
+      <div class="item"><div class="label">Voice clipping<span class="beta-tag">Beta</span><small id="voice-note">Say “clip that” or “ClipCo, clip that” in game to save a clip</small></div><label class="switch"><input type="checkbox" data-k="voice_clip"><i></i></label></div>
       <div class="item" id="row-vmic"><div class="label">Listen to<small>Only your microphone, only during games. Nothing leaves your PC</small></div><select class="pop" data-k="voice_mic" id="sel-vmic"></select></div>
     </div>
-    <p class="foot" id="voice-foot" style="display:none">The first time you turn it on, Cicora downloads the free Vosk speech recognizer and its English model (about 70 MB). It runs entirely on your PC and only knows a few phrases, so other talk is ignored.</p>
+    <p class="foot" id="voice-foot" style="display:none">The first time you turn it on, CLIPCO downloads the free Vosk speech recognizer and its English model (about 70 MB). It runs entirely on your PC and only knows a few phrases, so other talk is ignored.</p>
 
     <h2>Editor</h2>
     <div class="list">
@@ -367,7 +367,7 @@
       <div class="item"><div class="label">Storage limit<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="500">500 GB</option><option value="0">No limit</option><option value="custom">Custom…</option></select>
         <span id="custom-gb" style="display:none;align-items:center;gap:6px"><input id="custom-gb-in" type="number" min="1" max="2000" step="1" class="keycap" style="min-width:0;width:84px;text-align:right"> GB</span></div>
-      <div class="item" id="row-full"><div class="label">When storage is full<small id="full-note">After the game, Cicora asks you what to delete</small></div>
+      <div class="item" id="row-full"><div class="label">When storage is full<small id="full-note">After the game, CLIPCO asks you what to delete</small></div>
         <select class="pop" data-k="storage_full"><option value="ask">Ask me what to delete</option><option value="oldest">Delete oldest first</option><option value="biggest">Delete biggest first</option><option value="clips">Delete clips only, oldest first</option></select></div>
       <div class="item"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
@@ -388,12 +388,12 @@
     <h2>General</h2>
     <div class="list">
       <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
-      <div class="item"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click Cicora</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
+      <div class="item"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click CLIPCO</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
       <div class="item"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
       <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
       <div class="item"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
         <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
-      <div class="item"><div class="label">Quit Cicora<small>Closing this window keeps Cicora running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
+      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
     </div>
     <p class="foot">Video and audio changes take effect from the next game.</p>
 
@@ -422,14 +422,16 @@
 
     <h2>About</h2>
     <div class="list">
-      <div class="item"><span class="logo" style="--s:44px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg2g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in srgb, var(--accent) 70%, #fff)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--accent) 80%, #000)"/></linearGradient><filter id="lg2sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg2sh)" fill="url(#lg2g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg2g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><div class="label"><b>Cicora</b> <span id="app-version" style="color:var(--text-2)"></span>
-        <small>Records your League of Legends games and finds the best moments for you. Free and open source. Formerly CLIPCO.</small><small id="update-status">Checks for updates automatically</small></div>
+      <div class="item"><span class="logo" style="--s:44px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg2g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient><filter id="lg2sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg2sh)" fill="url(#lg2g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg2g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
+        <small>Records your League of Legends games and finds the best moments for you. Free and open source.</small><small id="update-status">Checks for updates automatically</small></div>
         <button class="btn" id="update-check">Check for updates</button></div>
-      <div class="item"><div class="label">Install updates automatically<small>Only while you're not in a game and the window is closed; Cicora restarts in the tray</small></div><label class="switch"><input type="checkbox" data-k="auto_update"><i></i></label></div>
+      <div class="item"><div class="label">Updates<small id="chan-note"></small></div>
+        <div class="seg" data-k="update_channel"><button data-v="stable">Stable</button><button data-v="beta">Beta</button></div></div>
+      <div class="item"><div class="label">Install updates automatically<small>Only while you're not in a game and the window is closed; CLIPCO restarts in the tray</small></div><label class="switch"><input type="checkbox" data-k="auto_update"><i></i></label></div>
       <div class="item"><div class="label">Links</div>
         <button class="btn" data-link="repo">GitHub</button><button class="btn" data-link="releases">Release notes</button><button class="btn" data-link="issues">Report a problem</button><button class="btn" data-link="license">License</button></div>
     </div>
-    <p class="foot">MIT License. Bundles FFmpeg (GPL v3). Cicora isn't endorsed by Riot Games.</p>
+    <p class="foot">MIT License. Bundles FFmpeg (GPL v3). CLIPCO isn't endorsed by Riot Games.</p>
 
   </section>
 </main>

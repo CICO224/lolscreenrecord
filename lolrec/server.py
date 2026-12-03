@@ -359,7 +359,7 @@ def make_handler(engine: Engine, on_quit):
                 return self._json({"ok": True})
             if path == "/api/pick-folder":
                 chosen = pick_folder(str(engine.settings.output_dir),
-                                     "Choose where Cicora saves your clips", owner_title=APP_NAME)
+                                     "Choose where CLIPCO saves your clips", owner_title=APP_NAME)
                 return self._json({"chosen": chosen, "current": str(engine.settings.output_dir)})
             if path == "/api/output-folder":
                 ok = engine.change_output(str(body.get("path", "")), bool(body.get("move")))

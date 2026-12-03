@@ -1,13 +1,12 @@
 <p align="center">
-  <img src="assets/icon.svg" width="96" height="96" alt="Cicora icon">
+  <img src="assets/icon.svg" width="96" height="96" alt="CLIPCO icon">
 </p>
 
-<h1 align="center">Cicora</h1>
+<h1 align="center">CLIPCO</h1>
 
 <p align="center">
   <b>Your League of Legends highlights, captured automatically.</b><br>
-  Records every game quietly in the background, finds the best moments for you, and lets you turn them into a highlight video in a couple of clicks.<br>
-  <sub>Formerly CLIPCO.</sub>
+  Records every game quietly in the background, finds the best moments for you, and lets you turn them into a highlight video in a couple of clicks.
 </p>
 
 <p align="center">
@@ -33,14 +32,14 @@
 
 ## Get started
 
-1. **[Download Cicora-Setup.exe](https://github.com/CICO224/lolscreenrecord/releases/latest)** and run it.
+1. **[Download CLIPCO-Setup.exe](https://github.com/CICO224/lolscreenrecord/releases/latest)** and run it.
    No admin rights needed. If Windows says *"Windows protected your PC"*, click **More info → Run anyway**
    (the installer isn't code-signed yet).
 2. In League, set **Video → Window Mode** to **Borderless** or **Windowed**.
-3. Play. Cicora waits in the tray, starts recording when your match loads, and stops when it ends.
+3. Play. CLIPCO waits in the tray, starts recording when your match loads, and stops when it ends.
 
 That's it. After the game you'll get a notification with your result and best play. Prefer to
-decide game by game? Set **Settings → After each game → Ask me** and Cicora asks whether to keep
+decide game by game? Set **Settings → After each game → Ask me** and CLIPCO asks whether to keep
 each recording.
 
 ## Features
@@ -123,7 +122,7 @@ Press <kbd>Alt</kbd>+<kbd>F10</kbd> in game to mark a moment yourself (a soft ch
 <img src="docs/screenshots/now.png" alt="Now page" width="860">
 
 ### ✂️ Edit and share
-Everything is sorted by what Cicora made: **Highlight videos**, **Smart clips**, **My clips**, **Full games** and
+Everything is sorted by what CLIPCO made: **Highlight videos**, **Smart clips**, **My clips**, **Full games** and
 **Reels**, grouped by day (Today, Yesterday, Monday…), with a filter for the kind of play. Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
 under 10 MB, frame a **vertical 9:16** video for TikTok/Shorts, or **upload and copy a link**.
 Sort clips into **folders** (drag them in), rename them right on the card, and right-click any clip
@@ -134,7 +133,7 @@ for everything else.
 ### 🎨 Feels at home
 Light and dark mode, eight accent colors or **any hex color** (the logo follows it), and your choice of **macOS-style** or **Windows-style**
 window buttons. Every slider moves smoothly when you drag it and in 5% steps with the arrow keys. A **Compact** layout fits more on screen.
-Cicora lives in the tray, starts with Windows if you want it to, and updates itself.
+CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself.
 
 <img src="docs/screenshots/settings.png" alt="Settings" width="860">
 
@@ -151,7 +150,7 @@ Cicora lives in the tray, starts with Windows if you want it to, and updates its
 <details>
 <summary><b>Can I get banned for using it? Is it safe with Riot Vanguard?</b></summary>
 
-Cicora is built to stay well away from anything an anti-cheat looks for. It works like OBS or a
+CLIPCO is built to stay well away from anything an anti-cheat looks for. It works like OBS or a
 replay app:
 
 - **Video:** standard Windows screen capture (Windows Graphics Capture of the League window).
@@ -163,11 +162,11 @@ replay app:
 
 It never reads or writes game memory, injects code, changes game files, presses keys or clicks for
 you, or draws anything over the game, and it shows you nothing during a match that the game doesn't.
-Riot's October 2026 change that blocks unknown apps from reading game memory doesn't touch Cicora,
+Riot's October 2026 change that blocks unknown apps from reading game memory doesn't touch CLIPCO,
 because it doesn't read game memory at all.
 
-No third-party app can promise you can never be banned. Only Riot decides that. But Cicora doesn't do
-any of the things Riot's anti-cheat and third-party rules target. Cicora isn't affiliated with or
+No third-party app can promise you can never be banned. Only Riot decides that. But CLIPCO doesn't do
+any of the things Riot's anti-cheat and third-party rules target. CLIPCO isn't affiliated with or
 endorsed by Riot Games.
 </details>
 
@@ -183,24 +182,24 @@ League's video settings.
 
 A full game takes about 2 GB per 30 minutes on *Standard* quality, and about twice that on *High*.
 Set a **storage limit** (any size you like, or no limit) in Settings → Storage, and choose what
-happens when it's full: by default Cicora deletes nothing and, after the game, **asks you what to
+happens when it's full: by default CLIPCO deletes nothing and, after the game, **asks you what to
 delete** (it suggests the oldest, biggest or clips-only videos that would bring you back under the
 limit). Or let it delete automatically: **oldest first**, **biggest first**, or **clips only**.
 Favorites are never deleted.
-Prefer tiny files? Turn off **Full game** in Settings → Recording; Cicora then only keeps short clips.
+Prefer tiny files? Turn off **Full game** in Settings → Recording; CLIPCO then only keeps short clips.
 </details>
 
 <details>
 <summary><b>Where are my videos?</b></summary>
 
-`Videos\Cicora` by default. Change it in Settings → Storage → Save location; Cicora can move your
+`Videos\CLIPCO` by default. Change it in Settings → Storage → Save location; CLIPCO can move your
 existing clips for you.
 </details>
 
 <details>
 <summary><b>Does it send my data anywhere?</b></summary>
 
-No. Your videos stay on your PC. Cicora only goes online to download champion/item icons and splash
+No. Your videos stay on your PC. CLIPCO only goes online to download champion/item icons and splash
 art from Riot's Data Dragon, to check GitHub for updates, and to upload a clip **when you ask it to**
 (it asks first). What it reads from the League client (queue, rank, recent matches) stays on your PC.
 </details>
@@ -214,7 +213,7 @@ the SHA-256 shown on the release page, or build it yourself (see below).
 
 ## For developers
 
-Cicora is Python with no third-party runtime packages for the recorder itself; the app window uses
+CLIPCO is Python with no third-party runtime packages for the recorder itself; the app window uses
 [pywebview](https://github.com/r0x0r/pywebview) (WebView2). Requires Windows 10 2004+ and Python 3.12+.
 
 ```powershell
@@ -286,15 +285,15 @@ The window talks to a small API on `127.0.0.1` only. It refuses requests from ot
 custom header that browsers won't send cross-site; file access is limited to your clips and music
 folders (names like `..` are refused); numbers from the page are range-checked before they reach
 FFmpeg; a malformed request gets an error instead of breaking the server; profile links are built
-server-side for op.gg only. The League client's password never leaves Cicora. Updates are only downloaded from GitHub over HTTPS and must match the
+server-side for op.gg only. The League client's password never leaves CLIPCO. Updates are only downloaded from GitHub over HTTPS and must match the
 release's published SHA-256. See `tests/test_security.py`. Found a problem? Please open an issue.
 </details>
 
 ## License
 
-Cicora is [MIT-licensed](LICENSE). The installer bundles FFmpeg (GPL v3) and other components under
+CLIPCO is [MIT-licensed](LICENSE). The installer bundles FFmpeg (GPL v3) and other components under
 their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Cicora isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+CLIPCO isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
 officially involved in producing or managing Riot Games properties. League of Legends and Riot Games
 are trademarks or registered trademarks of Riot Games, Inc.

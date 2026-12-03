@@ -1,4 +1,4 @@
-/* Cicora — Clips page: grid, folders, search, the clip viewer, trim bar, share menu, vertical framing. */
+/* CLIPCO — Clips page: grid, folders, search, the clip viewer, trim bar, share menu, vertical framing. */
 
 /* ---------- library ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; }

@@ -1,4 +1,4 @@
-/* Cicora — Settings page: accent swatches, storage overview. */
+/* CLIPCO — Settings page: accent swatches, storage overview. */
 
 /* accent color swatches (macOS General settings) */
 input.range { -webkit-appearance: none; appearance: none; width: 160px; height: 4px; border-radius: 2px; background: var(--fill-2); outline: none; }

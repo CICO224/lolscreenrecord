@@ -1,9 +1,9 @@
-"""Build Cicora.exe and the installer.
+"""Build CLIPCO.exe and the installer.
 
     python tools/build.py --ffmpeg-dir <folder containing ffmpeg.exe>
 
 Needs PyInstaller (pip install pyinstaller) and Inno Setup 6.
-Output: dist/Cicora-Setup-<version>.exe (and the same file as CLIPCO-Setup-<version>.exe, for old updaters)
+Output: dist/CLIPCO-Setup-<version>.exe
 
 Code signing (optional, removes the "unknown publisher" warning once you own a
 code-signing certificate): set CLIPCO_SIGN_PFX (path to .pfx) and
@@ -20,21 +20,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "lolrec/__init__.py").read_text()).group(1)
+NUM_VERSION = re.match(r"[\d.]+", VERSION).group(0).rstrip(".")  # "1.20.0" of "1.20.0-beta.1" (file version info)
 BUILD = ROOT / "build"
-APP_DIR = BUILD / "dist" / "Cicora"
+APP_DIR = BUILD / "dist" / "CLIPCO"
 
 VERSION_INFO = f"""
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=({VERSION.replace('.', ', ')}, 0), prodvers=({VERSION.replace('.', ', ')}, 0),
+  ffi=FixedFileInfo(filevers=({NUM_VERSION.replace('.', ', ')}, 0), prodvers=({NUM_VERSION.replace('.', ', ')}, 0),
                     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'Cicora'),
-      StringStruct('FileDescription', 'Cicora'),
+      StringStruct('CompanyName', 'CLIPCO'),
+      StringStruct('FileDescription', 'CLIPCO'),
       StringStruct('FileVersion', '{VERSION}'),
-      StringStruct('InternalName', 'Cicora'),
-      StringStruct('OriginalFilename', 'Cicora.exe'),
-      StringStruct('ProductName', 'Cicora'),
+      StringStruct('InternalName', 'CLIPCO'),
+      StringStruct('OriginalFilename', 'CLIPCO.exe'),
+      StringStruct('ProductName', 'CLIPCO'),
       StringStruct('ProductVersion', '{VERSION}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -83,17 +84,17 @@ def main() -> None:
 
     subprocess.run([
         args.pyinstaller, "--noconfirm", "--clean", "--windowed",
-        "--name", "Cicora",
+        "--name", "CLIPCO",
         "--icon", str(ROOT / "assets/icon.ico"),
         "--version-file", str(BUILD / "version_info.txt"),
         "--add-data", f"{ROOT / 'lolrec/ui'}{os.pathsep}lolrec/ui",
         "--add-data", f"{ROOT / 'lolrec/music'}{os.pathsep}lolrec/music",
-        # Cicora's own window (pywebview + WebView2 via pythonnet) is imported lazily
+        # CLIPCO's own window (pywebview + WebView2 via pythonnet) is imported lazily
         "--hidden-import", "lolrec.window", "--hidden-import", "clr",
         "--collect-all", "webview", "--collect-all", "clr_loader", "--collect-all", "pythonnet",
         "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work"),
         "--specpath", str(BUILD),
-        str(ROOT / "Cicora.pyw"),
+        str(ROOT / "CLIPCO.pyw"),
     ], check=True)
 
     # Next to the exe: app icon (tray/notifications) and the bundled FFmpeg.
@@ -107,14 +108,12 @@ def main() -> None:
 
     sign = sign_command()
     if sign:  # sign the app itself, then let Inno Setup sign installer + uninstaller
-        subprocess.run(f'{sign} "{APP_DIR / "Cicora.exe"}"', check=True)
-    iscc = [find_iscc(), f"/DAppVersion={VERSION}"]
+        subprocess.run(f'{sign} "{APP_DIR / "CLIPCO.exe"}"', check=True)
+    iscc = [find_iscc(), f"/DAppVersion={VERSION}", f"/DAppNumVersion={NUM_VERSION}"]
     if sign:
         iscc += ["/DSignTool", f"/Sclipco={sign} $p"]
-    subprocess.run([*iscc, str(ROOT / "installer/Cicora.iss")], check=True)
-    out = ROOT / "dist" / f"Cicora-Setup-{VERSION}.exe"
-    # The same installer under the app's old name: CLIPCO 1.18 and older only update from "CLIPCO-Setup-*".
-    shutil.copy2(out, ROOT / "dist" / f"CLIPCO-Setup-{VERSION}.exe")
+    subprocess.run([*iscc, str(ROOT / "installer/CLIPCO.iss")], check=True)
+    out = ROOT / "dist" / f"CLIPCO-Setup-{VERSION}.exe"
     print(f"\nInstaller: {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 

@@ -1,4 +1,4 @@
-"""Cicora.
+"""CLIPCO.
 
     python -m lolrec                # open the app
     python -m lolrec --background   # start hidden (records games, no window)

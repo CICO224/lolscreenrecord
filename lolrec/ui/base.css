@@ -1,4 +1,4 @@
-/* Cicora — Shared look: design tokens (light/dark, accents), sidebar, page layout, buttons, lists,
+/* CLIPCO — Shared look: design tokens (light/dark, accents), sidebar, page layout, buttons, lists,
    controls, window chrome, moment icons, context menu, dialogs and toasts. */
 
 /* ===== Design tokens: macOS system colors, light + dark =====
@@ -117,9 +117,18 @@ aside {
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
 .logo { --s: 30px; width: var(--s); height: var(--s); border-radius: 23%; flex: none; display: block; overflow: hidden;
-  background: linear-gradient(180deg, #fff, #ececf2);
-  box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 .5px rgba(0,0,0,.12); }
-/* the Cicora "c" follows the accent color (the icon files, tray and taskbar keep the indigo) */
+  --lt: #fff; --lb: #ececf2; --le: rgba(0,0,0,.12);
+  --c1: color-mix(in srgb, var(--accent) 70%, #fff); --c2: color-mix(in srgb, var(--accent) 80%, #000);
+  background: linear-gradient(180deg, var(--lt), var(--lb));
+  box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 .5px var(--le); }
+/* the "c" follows the accent color, and the tile follows light or dark mode
+   (the icon files, tray and taskbar keep the indigo on white) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo { --lt: #4a4a4e; --lb: #1c1c1e; --le: rgba(255,255,255,.16);
+    --c1: color-mix(in srgb, var(--accent) 45%, #fff); --c2: var(--accent); }
+}
+:root[data-theme="dark"] .logo { --lt: #4a4a4e; --lb: #1c1c1e; --le: rgba(255,255,255,.16);
+  --c1: color-mix(in srgb, var(--accent) 45%, #fff); --c2: var(--accent); }
 .logo svg { display: block; width: 100%; height: 100%; }
 .brand b { font: 600 15px/1 "SF Pro Display", "Segoe UI Variable Display", -apple-system, system-ui, sans-serif; letter-spacing: .04em; color: var(--text); }
 .clip small.when { margin-top: 1px; color: var(--text-3); }
@@ -248,7 +257,7 @@ select.pop option { background: var(--card); color: var(--text); }
 .keycap.listening { background: var(--accent); color: var(--on-accent); }
 .warn { color: var(--orange); font-size: 12px; }
 
-/* native frameless window (Cicora.exe): macOS traffic lights + resize edges */
+/* native frameless window (CLIPCO.exe): macOS traffic lights + resize edges */
 .traffic { display: none; gap: 8px; align-items: center; height: 28px; padding: 0 8px; margin: -6px 0 8px; }
 html.native:not(.winctl) .traffic { display: flex; }
 html.native:not(.winctl) aside { padding-top: 14px; }

@@ -1,4 +1,4 @@
-"""Render Cicora's icons and sounds using only the standard library.
+"""Render CLIPCO's icons and sounds using only the standard library.
 
     assets/icon.ico, lolrec/ui/icon.png   app icon (same design as icon.svg)
     lolrec/ui/tray_idle.ico               tray: waiting for a game (grey "c")
@@ -6,7 +6,7 @@
     lolrec/ui/tray_paused.ico             tray: auto-record off (pause badge)
     lolrec/ui/saved.wav                   "clip saved" chime
 
-The design: the Cicora monogram, a lowercase "c" with a sparkle in its opening, in an indigo gradient
+The design: the CLIPCO monogram, a lowercase "c" with a sparkle in its opening, in an indigo gradient
 on a white squircle. Small sizes use a heavier stroke (under 48 px) and drop the sparkle (under 32 px and in the tray)
 so they stay crisp. Inside the app
 window the same logo is drawn in the user's accent color (lolrec/ui/index.html, .logo); the icon files,
@@ -50,7 +50,7 @@ def in_squircle(x, y, lo, hi):
 
 
 INDIGO = "#5E5CE6"
-# The Cicora monogram (256-unit space): a lowercase "c" (a ring open on the right) and a sparkle in its
+# The CLIPCO monogram (256-unit space): a lowercase "c" (a ring open on the right) and a sparkle in its
 # opening, both with a light-to-deep gradient of the color, on a white tile.
 R_MID, GAP = 70, math.radians(45)
 SPARK = (184, 128, 28)
@@ -148,9 +148,10 @@ def glyph_svg(light: str, deep: str, prefix: str = "") -> str:
 
 
 def logo_svg(prefix: str) -> str:
-    """The app window's logo (index.html): the monogram in the user's accent color, cropped to the tile."""
+    """The app window's logo (index.html): the monogram in the colors base.css gives .logo (the accent,
+    lighter or deeper for light or dark mode), cropped to the tile."""
     return (f'<svg viewBox="10 10 236 236" aria-hidden="true">'
-            + glyph_svg("color-mix(in srgb, var(--accent) 70%, #fff)", "color-mix(in srgb, var(--accent) 80%, #000)", prefix)
+            + glyph_svg("var(--c1)", "var(--c2)", prefix)
             + "</svg>")
 
 

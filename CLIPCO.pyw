@@ -1,4 +1,4 @@
-"""Double-click to open Cicora (runs without a console window)."""
+"""Double-click to open CLIPCO (runs without a console window)."""
 import sys
 from pathlib import Path
 

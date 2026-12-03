@@ -1,4 +1,4 @@
-/* Cicora — Settings page: storage overview, updates, every setting, save folder, quit, hotkey recorder. */
+/* CLIPCO — Settings page: storage overview, updates, every setting, save folder, quit, hotkey recorder. */
 
 /* ---------- storage overview ---------- */
 const STORE_COLORS = { 'Clips': 'var(--accent)', 'Reels': 'var(--purple)', 'Full games': 'var(--orange)', 'Exports': 'var(--teal)' };
@@ -24,7 +24,7 @@ $$('[data-clean]').forEach(b => b.onclick = async () => {
 async function checkUpdates(manual) {
   $('#update-status').textContent = 'Checking…';
   const r = await api.post('/api/update/check');
-  if (!r.enabled) { $('#update-status').textContent = 'Automatic updates turn on once Cicora is published online'; return; }
+  if (!r.enabled) { $('#update-status').textContent = 'Automatic updates turn on once CLIPCO is published online'; return; }
   $('#update-status').textContent = r.update ? `Version ${r.update.version} is available` : 'You’re up to date';
   if (manual && !r.update) toast('You’re on the latest version');
 }
@@ -133,7 +133,7 @@ function renderSettings() {
     + ' The video uses your Editor music and title card settings.' + (S.rec_full ? ' In the editor, moments at this level come pre-picked.' : '');
   $('#region-auto').textContent = O.detected_region ? `Automatic (${O.regions[O.detected_region] || O.detected_region})` : 'Automatic';
   $('#full-note').textContent = {
-    ask: 'Nothing is deleted. After the game, Cicora asks you what to delete',
+    ask: 'Nothing is deleted. After the game, CLIPCO asks you what to delete',
     oldest: 'The oldest videos are deleted automatically',
     biggest: 'The biggest videos (usually full games) are deleted automatically',
     clips: 'Only clips are deleted, oldest first. Full games and highlight videos stay',
@@ -194,10 +194,10 @@ $('#pick-folder').onclick = async () => {
   toast(move ? 'Moving your clips…' : 'New clips will be saved there');
   loadClips();
 };
-$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">Cicora has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
+$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">CLIPCO has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
 
 // Hotkey recorder: click, then press a combination (Esc cancels, Backspace clears).
-// While it listens, Cicora lets go of the current shortcut, so pressing it here doesn't save a clip.
+// While it listens, CLIPCO lets go of the current shortcut, so pressing it here doesn't save a clip.
 const hk = $('#hotkey');
 const hkResume = () => api.post('/api/hotkey/pause', { paused: false }).then(loadSettings);
 hk.onclick = async () => {
@@ -300,13 +300,13 @@ $('#free-up').onclick = () => openCleanup();
 // voice clipping: download progress, then whether it's listening (from the 1 s state poll)
 function voiceUI(v) {
   const n = $('#voice-note'); if (!n || !v) return;
-  const base = 'Say “clip that” or “clip it” in game to save a clip';
+  const base = 'Say “clip that” or “ClipCo, clip that” in game to save a clip';
   n.classList.toggle('warn', !!(S.voice_clip && (v.status === 'error' || v.error)));
   n.textContent = !S.voice_clip ? base
     : v.status === 'downloading' ? `Downloading the speech recognizer… ${Math.round(v.progress * 100)}%`
     : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
     : v.error ? `Stopped listening: ${v.error}`
-    : !v.mic ? 'No microphone found. Plug one in and restart Cicora'
+    : !v.mic ? 'No microphone found. Plug one in and restart CLIPCO'
     : v.listening ? `Listening to ${v.mic}. Say “clip that”`
     : `Ready. Listens to ${v.mic} during games`;
 }
@@ -321,3 +321,13 @@ function visionUI(v) {
     : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
     : 'Ready. Runs after each game for about half a second per play, using about 120 MB, then closes';
 }
+
+/* ---------- updates: Stable (tested releases) or Beta (new features first) ---------- */
+{ const base = renderSettings;
+  renderSettings = function () {
+    base();
+    $('#chan-note').textContent = S.update_channel === 'beta'
+      ? 'Beta: new features first, before everyone else gets them. They can have rough edges'
+      : 'Stable: tested releases. Switch to Beta to try new features early';
+  }; }
+$('[data-k="update_channel"]').addEventListener('click', () => setTimeout(() => checkUpdates(false), 400));

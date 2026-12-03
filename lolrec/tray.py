@@ -114,7 +114,7 @@ class Tray:
         wc.hInstance = hinst
         wc.lpszClassName = "ClipcoTray"
         user32.RegisterClassW(ctypes.byref(wc))
-        self.hwnd = user32.CreateWindowExW(0, wc.lpszClassName, "Cicora", 0, 0, 0, 0, 0,
+        self.hwnd = user32.CreateWindowExW(0, wc.lpszClassName, "CLIPCO", 0, 0, 0, 0, 0,
                                            None, None, hinst, None)
         self._add_icon()
         user32.SetTimer(self.hwnd, 1, 1000, None)
@@ -136,13 +136,13 @@ class Tray:
     def _status(self) -> tuple[str, str]:
         st = self.engine.state_light()
         if not st["enabled"]:
-            return "paused", "Cicora — auto-record paused"
+            return "paused", "CLIPCO — auto-record paused"
         if st["recording"]:
             champ = f" ({st['champion']})" if st["champion"] else ""
-            return "rec", f"Cicora — recording{champ}"
+            return "rec", f"CLIPCO — recording{champ}"
         if st["in_game"]:
-            return "idle", "Cicora — in game"
-        return "idle", "Cicora — waiting for a match"
+            return "idle", "CLIPCO — in game"
+        return "idle", "CLIPCO — waiting for a match"
 
     def _add_icon(self) -> None:
         self._state, self._tip = self._status()
@@ -181,7 +181,7 @@ class Tray:
         st = self.engine.state_light()
         hotkey = st.get("hotkey") or ""
         menu = user32.CreatePopupMenu()
-        user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, "Open Cicora")
+        user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, "Open CLIPCO")
         user32.AppendMenuW(menu, MF_STRING, CMD_LIBRARY, "Library")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         save = "Save clip now" + (f"\t{hotkey}" if hotkey else "")

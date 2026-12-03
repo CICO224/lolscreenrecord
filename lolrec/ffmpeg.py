@@ -230,9 +230,9 @@ class _Entry(ctypes.Structure):  # PROCESSENTRY32W
 
 
 class TreeStats:
-    """CPU and memory of everything Cicora runs: this process, its children (ffmpeg, the app window
+    """CPU and memory of everything CLIPCO runs: this process, its children (ffmpeg, the app window
     and the window's WebView2 processes) and any other roots given (a window opened by another
-    Cicora.exe). Memory is the private working set, the number Task Manager shows."""
+    CLIPCO.exe). Memory is the private working set, the number Task Manager shows."""
 
     def __init__(self):
         self._handles: dict[int, int] = {}
