@@ -205,6 +205,16 @@ function timeTree(entries, unit, bodyClass, ns = '') {  // ns: each list folds o
     return `<div class="tgroup y ${yOpen ? '' : 'closed'}" data-tk="${ns}y${y}">${head('y', String(y), n)}<div class="tbody">${mHtml}</div></div>`;
   }).join('');
 }
+// the game a video's folder belongs to: its own match, or for a video made from a clip opened in the
+// editor, that clip's match (older ones are found through the clip they were made from)
+function folderGame(c) {
+  let g = clipGame(c);
+  if (g && g.edit_of) {
+    const k = g.of_game || (clips.find(x => x.id === g.edit_of) || {}).game;
+    g = k ? gamesCache.find(x => x.key === k) : null;
+  }
+  return g && isMatch(g) ? g : null;
+}
 // one game's full game and clips, together: a folder with the champion, result, mode and KDA
 function gameFolder(g, items, open) {
   const full = items.find(([c]) => c.kind === 'game'), clipsN = items.length - (full ? 1 : 0);
@@ -246,11 +256,11 @@ function renderGrid() {
   let entries = list.map(([c, i]) => ({ t: at(c), n: 1, html: card(c, i), c, i }));
   if (byDay) {
     const groups = new Map();
-    for (const e of entries) { const g = clipGame(e.c); if (g && isMatch(g)) { if (!groups.has(g.key)) groups.set(g.key, []); groups.get(g.key).push(e); } }
+    for (const e of entries) { const g = folderGame(e.c); if (g) { if (!groups.has(g.key)) groups.set(g.key, []); groups.get(g.key).push(e); } }
     let firstFolder = true;
     entries = entries.flatMap(e => {
-      const g = clipGame(e.c), grp = g && groups.get(g.key);
-      if (!grp || grp.length < 2) return [e];  // a lone video stays a plain card
+      const g = folderGame(e.c), grp = g && groups.get(g.key);
+      if (!grp) return [e];                    // videos from no game stay plain cards
       if (grp[0] !== e) return [];             // the folder sits where its game's first video was
       const open = treeOpen(`g${g.key}`, firstFolder); firstFolder = false;
       return [{ t: e.t, n: grp.length, html: gameFolder(g, grp.map(x => [x.c, x.i]), open) }];
