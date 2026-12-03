@@ -192,6 +192,7 @@ impl App {
     }
 
     fn game_started(&self, client: &live::LiveClient, player: Option<String>, backlog: &[Value]) {
+        if self.quitting.load(Ordering::SeqCst) { return; } // closing (an update): the next CLIPCO records it from the start
         let players = client.players();
         let s = &self.settings;
         // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
@@ -548,6 +549,7 @@ impl App {
 
     /// Quitting: save what's open (highlights, the full game) and let running exports finish first.
     pub fn shutdown(&self) {
+        self.quitting.store(true, Ordering::SeqCst);
         self.hotkey.lock().stop();
         self.voice_stop();
         let collector = self.rec.lock().collector.clone();

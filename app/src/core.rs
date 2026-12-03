@@ -49,6 +49,7 @@ pub struct App {
     pub region_cache: OnceLock<String>,
     pub review_tried: Mutex<std::collections::HashMap<String, f64>>,
     pub storage_warned: Mutex<bool>,
+    pub quitting: AtomicBool, // closing: no new game is started (it would be cut off)
     pub smart_after: Mutex<std::collections::HashSet<String>>,
     // voice, vision, updates (extras.rs)
     pub voice_setup: Arc<crate::addons::Setup>,
@@ -81,7 +82,7 @@ impl App {
             error: Mutex::new(None), notice: Mutex::new(None), encoders: RwLock::new(vec![]), microphones: RwLock::new(vec![]),
             ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new(),
             taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), nav: Mutex::new(None), close_window_hook: OnceLock::new(), hotkey_pause: Mutex::new(0.0),
-            region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false),
+            region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false), quitting: AtomicBool::new(false),
             smart_after: Mutex::new(Default::default()),
             voice_setup: Arc::new(crate::addons::Setup::new(crate::voice::ready())), voice: Mutex::new(None),
             vision_setup: Arc::new(crate::addons::Setup::new(crate::vision::ready())), vision_lock: Mutex::new(()),
