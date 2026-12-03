@@ -813,7 +813,8 @@ class Engine:
                                       "started", "mode") if k in match}
         info.setdefault("champion", meta.get("champion"))
         info.setdefault("started", meta.get("created", time.time()))
-        self.library.set_game(key, **info, edit_of=path.name, title=meta.get("title") or path.stem,
+        # of_game: the clip's own game, so videos made from it are saved with that game (its folder in Clips)
+        self.library.set_game(key, **info, edit_of=path.name, of_game=meta.get("game"), title=meta.get("title") or path.stem,
                               video=path.name, video_t0=0,
                               moments=[{"id": "whole", "start": 0, "end": float(dur), "key": float(dur) / 2,
                                         "title": meta.get("title") or "Clip", "kind": meta.get("kind", "manual"),
@@ -1035,7 +1036,7 @@ class Engine:
             make_thumbnail(self.ffmpeg, out, self.library.thumbs / f"{out.stem}.jpg",
                            min(dur / 2, (edit.CARD_SECONDS if intro else 0) + parts[0][2] / 2))
             self.library.add(out, title=name or f"Highlights ({len(parts)} moment{'s' if len(parts) != 1 else ''})",
-                             kind="reel", made=made, champion=champ, duration=dur, game=game_key)
+                             kind="reel", made=made, champion=champ, duration=dur, game=game.get("of_game") or game_key)
             self._enforce_storage(keep=out.name)
             if not batch:
                 self._notify(done_text, page="library")

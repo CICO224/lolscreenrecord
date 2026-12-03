@@ -164,3 +164,17 @@ class Usage(unittest.TestCase):
             self.assertEqual(set(r["parts"]), {"app", "recorder", "window"})
         finally:
             child.kill()
+
+
+class ClipProjects(unittest.TestCase):
+    def test_videos_from_a_clip_belong_to_its_game(self):
+        import tempfile
+        from lolrec.replay import Library
+        d = Path(tempfile.mkdtemp())
+        (d / "clip.mp4").write_bytes(b"x")
+        e = Engine.__new__(Engine)
+        e.library, e.ffmpeg = Library(d), None
+        e.library.add(d / "clip.mp4", title="Pentakill", kind="kill", duration=12, game="20261203-120000")
+        key = e.clip_project("clip.mp4")
+        g = next(x for x in e.library.games_all() if x["key"] == key)
+        self.assertEqual((g["edit_of"], g["of_game"]), ("clip.mp4", "20261203-120000"))
