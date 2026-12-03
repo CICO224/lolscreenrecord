@@ -23,6 +23,7 @@ mod live;
 mod recorder;
 mod server;
 mod settings;
+mod supporters;
 mod usage;
 mod window;
 mod winutil;

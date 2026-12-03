@@ -225,11 +225,14 @@ fn save(path: &Path, data: &Map<String, Value>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A fresh settings file for each test (they run at the same time: a random suffix could collide).
     fn tmp() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("clipco-set-{}", std::process::id() as u64 * 1000 + rand_n()));
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-set-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap(); d.join("settings.json")
     }
-    fn rand_n() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos() as u64 % 1000 }
 
     #[test]
     fn validates_like_the_python_app() {

@@ -49,6 +49,17 @@ async function checkUpdates(manual) {
 }
 $('#update-check').onclick = () => checkUpdates(true);
 $$('[data-link]').forEach(b => b.onclick = () => api.post('/api/open-link', { which: b.dataset.link }));
+// the supporters' names in About (from supporters.json on GitHub; plain text only)
+let supLoaded = false;
+async function loadSupporters() {
+  if (supLoaded) return; supLoaded = true;
+  const box = $('#supporters'); if (!box) return;
+  let names = [];
+  try { names = (await api.get('/api/supporters')).supporters || []; } catch (e) { supLoaded = false; }
+  box.replaceChildren(...(names.length ? names.map(n => { const s = document.createElement('span'); s.textContent = n; return s; })
+    : [Object.assign(document.createElement('span'), { className: 'sup-empty', textContent: 'No one yet. Be the first!' })]));
+  setText($('#sup-note'), names.length ? `Thank you to all ${names.length} of you for keeping CLIPCO going` : 'Thank you to everyone who keeps CLIPCO going');
+}
 $('#update-now').onclick = async () => {
   $('#update-now').disabled = true;
   const r = await api.post('/api/update/install');
@@ -480,6 +491,7 @@ function showPane(name, target) {
   $$('#settings .pane').forEach(p => p.classList.toggle('on', p.dataset.pane === name));
   $$('#set-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.pane === name); b.setAttribute('aria-selected', b.dataset.pane === name); });
   lsSet('cicora.setPane', name);
+  if (name === 'about') loadSupporters();
   if (!target) { $('main').scrollTop = 0; return; }
   if (target.classList.contains('adv-sec') && !target.classList.contains('open')) target.click();
   setTimeout(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);

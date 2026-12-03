@@ -77,6 +77,7 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
         "/api/state" => return json_resp(blocking(move || app.state()).await),
         "/api/folders" => return json_resp(json!(app.library().folders())),
         "/api/music" => return json_resp(json!(app.music())),
+        "/api/supporters" => return json_resp(blocking(crate::supporters::list).await),
         "/api/clips" => return json_resp(json!(blocking(move || app.library().items()).await)),
         "/api/games" => return json_resp(json!(blocking(move || app.library().games()).await)),
         "/api/storage" => return json_resp(blocking(move || app.storage()).await),
@@ -212,7 +213,7 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let base = format!("https://github.com/{}", crate::UPDATE_REPO);
             let url = match s(&body, "which").as_str() {
                 "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
-                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), _ => None,
+                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), "donate" => Some(crate::supporters::DONATE_URL.to_string()), _ => None,
             };
             if let Some(u) = &url { winutil::open_url(u); }
             ok(url.is_some())

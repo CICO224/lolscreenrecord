@@ -15,6 +15,7 @@
   &nbsp;·&nbsp; <a href="#how-it-compares">Compare</a>
   &nbsp;·&nbsp; <a href="#faq">FAQ</a>
   &nbsp;·&nbsp; <a href="#for-developers">Developers</a>
+  &nbsp;·&nbsp; <a href="https://trakteer.id/richson_limec">♥ Support</a>
 </p>
 
 <p align="center">
@@ -117,7 +118,7 @@ fit, and asks you (or decides automatically) what to delete when you're over it.
 <details>
 <summary><b>Does it send my data anywhere?</b></summary>
 
-No. CLIPCO only goes online for champion icons (Riot's Data Dragon) and update checks (GitHub). It uploads a clip
+No. CLIPCO only goes online for champion icons (Riot's Data Dragon) and update checks and the supporters list (GitHub). It uploads a clip
 only when you ask it to.
 </details>
 
@@ -127,6 +128,13 @@ only when you ask it to.
 The installer isn't code-signed yet. Click **More info → Run anyway**. You can check the file against the
 SHA-256 on the release page.
 </details>
+
+## Support CLIPCO
+
+CLIPCO is free, open source and has no ads. If it saves your best plays, you can
+**[support it on Trakteer](https://trakteer.id/richson_limec)**, and supporters are thanked by name in
+**Settings → About**. To add a name, add it to [`supporters.json`](supporters.json); every copy of CLIPCO
+picks it up within 6 hours.
 
 ## For developers
 
