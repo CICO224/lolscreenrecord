@@ -190,6 +190,19 @@ against the tools League players usually use instead:
 | Needs another platform running | No | No | No | Overwolf |
 | Ads | None | None | None | In the free version |
 
+**Resource use.** CLIPCO's numbers are measured on a real PC (Task Manager's memory, the whole app
+including its recorder and window). The others are what reviews and their makers have published:
+none of them publishes a figure like this, so where there isn't one, we say so rather than guess.
+
+| | **CLIPCO** | NVIDIA App | OBS Studio | Outplayed |
+| --- | --- | --- | --- | --- |
+| Memory, waiting in the tray | **~18 MB** | Not published | Not published | Not published |
+| Memory, window open | ~215 MB | Overlay: "a few hundred MB" ([TechSpot](https://www.techspot.com/review/3140-nvidia-app-performance/)) | Not published; users report 1.4 GB+ with browser sources ([OBS forum](https://obsproject.com/forum/threads/obs-studio-using-1-4gb-ram-normal.171725/)) | Not published |
+| Where the replay buffer lives | On disk: memory stays flat however long the buffer | Not published | In memory, grows with buffer length and bitrate ([OBS forum](https://obsproject.com/forum/threads/replay-buffer-maximum-memory-supported.167531/)) | In memory by default ([Overwolf](https://overwolf.freshdesk.com/support/solutions/articles/9000284626-outplayed-faq)) |
+| CPU while recording | ~1% (graphics-card encoder) | Not published; about 2 FPS at 1440p ([TechSpot](https://www.techspot.com/review/3140-nvidia-app-performance/)) | Depends on your setup | Not published |
+| Minimum RAM | Not set; runs on any Windows 10/11 PC | Not published | Not published | 8 GB, 16 GB recommended for Overwolf ([Overwolf](https://support.overwolf.com/support/solutions/articles/9000184425-performance-issues-fps-cpu-memory-)) |
+| Installer | 37 MB | | | |
+
 Each of the others is better at something: OBS for streaming and custom scenes, the NVIDIA App
 for any game with almost no setup on an NVIDIA card, and Outplayed for thousands of games. If you
 mostly play League and want your highlights made for you, that's what CLIPCO is for. (Blank cells:
