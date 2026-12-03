@@ -1,7 +1,7 @@
 """Read-only access to the League client on this PC (the "LCU" API).
 
 The client writes a lockfile with a local port and password while it runs.
-CLIPCO only reads two things from it: which queue the current game is in
+Cicora only reads two things from it: which queue the current game is in
 (Ranked Solo/Duo, ARAM, ...) and the recent match history, to label matches
 recorded before it knew their queue. Nothing is sent anywhere else.
 """

@@ -3,7 +3,7 @@ screen, and gives the personal keep model a "visual fingerprint" of each play to
 
 It runs in a small helper process of its own, made only of official, checksum-verified downloads:
 the embeddable Python 3.13 from python.org, ONNX Runtime and NumPy from PyPI, and MobileNetV2 (an
-ImageNet image model, Apache 2.0) from the ONNX model zoo. CLIPCO starts it after a game, it analyses,
+ImageNet image model, Apache 2.0) from the ONNX model zoo. Cicora starts it after a game, it analyses,
 then exits, so its memory (measured: about 120 MB together with its frame grabber) is always freed and it never runs while you play.
 Nothing is sent anywhere. About 55 MB to download, once, when you turn it on.
 """

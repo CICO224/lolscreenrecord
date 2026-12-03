@@ -1,4 +1,4 @@
-"""Persistent settings stored in %APPDATA%\\CLIPCO\\settings.json."""
+"""Persistent settings stored in %APPDATA%\\CLIPCO\\settings.json (the folders keep the app's old name)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,17 @@ import sys
 import threading
 from pathlib import Path
 
-APP_NAME = "CLIPCO"
-OLD_NAME = "LoL Recorder"  # the app's previous name; data is migrated on first start
-CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
-DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_NAME
+APP_NAME = "Cicora"
+LEGACY_NAME = "CLIPCO"  # the app's name until 1.18
+DIR_NAME = LEGACY_NAME  # its settings and data folders keep that name, so nothing has to move
+OLD_NAME = "LoL Recorder"  # the app's first name; data is migrated on first start
+CONFIG_DIR = Path(os.environ.get("APPDATA", Path.home())) / DIR_NAME
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / DIR_NAME
 
 
 def default_output() -> str:
-    return str(Path.home() / "Videos" / APP_NAME)
+    legacy = Path.home() / "Videos" / LEGACY_NAME  # keep using it if it's already there
+    return str(legacy if legacy.is_dir() else Path.home() / "Videos" / APP_NAME)
 
 
 def migrate_old_name() -> None:
@@ -74,7 +77,7 @@ DEFAULTS = {
     "audio_source": "game",     # game (League only) | system (everything you hear)
     "microphone": "",
     "hotkey": "Alt+F10",
-    "voice_clip": False,        # say "clip that" (or "ClipCo, clip that") in game to save a clip
+    "voice_clip": False,        # say "clip that" (or "clip it") in game to save a clip
     "voice_mic": "",            # microphone it listens to ("" = the recording mic, else the first one)
     "output_dir": "",
     "storage_limit_gb": 20,
@@ -93,7 +96,7 @@ DEFAULTS = {
     "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
     "window_controls": "mac",   # mac (traffic lights, left) | windows (min/max/close, right)
-    "auto_update": True,        # install updates by itself when CLIPCO is idle
+    "auto_update": True,        # install updates by itself when Cicora is idle
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
 }
@@ -162,7 +165,7 @@ class Settings:
         old_videos = Path.home() / "Videos" / OLD_NAME
         if not self.data["output_dir"]:
             self.data["output_dir"] = str(old_videos) if old_videos.exists() else default_output()
-        # Videos\LoL Recorder -> Videos\CLIPCO (only the default folder, never a custom one).
+        # Videos\LoL Recorder -> Videos\Cicora (only the default folder, never a custom one).
         if Path(self.data["output_dir"]) == old_videos and old_videos.exists() \
                 and not Path(default_output()).exists():
             try:
@@ -171,6 +174,8 @@ class Settings:
             except OSError:
                 pass  # folder in use (e.g. open in Explorer); keep using the old one
         # The installer may have set "start at sign-in"; reflect the real state.
+        if path == CONFIG_DIR / "settings.json" and getattr(sys, "frozen", False):
+            migrate_launch_at_login()
         self.data["launch_at_login"] = get_launch_at_login()
 
     def __getitem__(self, key):
@@ -236,11 +241,11 @@ class Settings:
 
 
 def launcher_command(background: bool) -> str:
-    if getattr(sys, "frozen", False):  # installed CLIPCO.exe
+    if getattr(sys, "frozen", False):  # installed Cicora.exe
         return f'"{sys.executable}"' + (" --background" if background else "")
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
-    script = Path(__file__).resolve().parent.parent / "CLIPCO.pyw"
+    script = Path(__file__).resolve().parent.parent / "Cicora.pyw"
     cmd = f'"{pyw if pyw.exists() else exe}" "{script}"'
     return cmd + (" --background" if background else "")
 
@@ -252,10 +257,15 @@ def get_launch_at_login() -> bool:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.QueryValueEx(key, APP_NAME)
-            return True
+            for name in (APP_NAME, LEGACY_NAME):
+                try:
+                    winreg.QueryValueEx(key, name)
+                    return True
+                except OSError:
+                    pass
     except OSError:
-        return False
+        pass
+    return False
 
 
 def set_launch_at_login(enabled: bool) -> None:
@@ -265,8 +275,22 @@ def set_launch_at_login(enabled: bool) -> None:
     with key:
         if enabled:
             winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, launcher_command(background=True))
-        else:
+        for name in ((LEGACY_NAME,) if enabled else (APP_NAME, LEGACY_NAME)):
             try:
-                winreg.DeleteValue(key, APP_NAME)
+                winreg.DeleteValue(key, name)
             except FileNotFoundError:
                 pass
+
+
+def migrate_launch_at_login() -> None:
+    """Up to 1.18 the sign-in entry was called "CLIPCO" and ran CLIPCO.exe: rewrite it for Cicora."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, LEGACY_NAME)
+    except OSError:
+        return
+    try:
+        set_launch_at_login(True)
+    except OSError:
+        pass

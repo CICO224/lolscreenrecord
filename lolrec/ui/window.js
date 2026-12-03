@@ -1,6 +1,6 @@
-/* CLIPCO — The frameless app window's own title bar, buttons and resize edges (CLIPCO.exe only). */
+/* Cicora — The frameless app window's own title bar, buttons and resize edges (Cicora.exe only). */
 
-/* ---------- native window chrome (only inside CLIPCO.exe's own window) ---------- */
+/* ---------- native window chrome (only inside Cicora.exe's own window) ---------- */
 function setupNativeWindow() {
   const win = window.pywebview && window.pywebview.api;
   if (!win || document.documentElement.classList.contains('native')) return;

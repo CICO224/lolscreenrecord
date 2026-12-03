@@ -9,7 +9,7 @@ import math
 import struct
 from pathlib import Path
 
-from make_icon import glyph_sd, hexc, in_squircle, lerp, over
+from make_icon import _tile, hexc, in_squircle, lerp, over, paint_glyph
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "installer"
@@ -38,42 +38,30 @@ def write_bmp(path: Path, w: int, h: int, pixel) -> None:
 
 def large(scale: int):
     w, h = 164 * scale, 314 * scale
-    top, bottom = hexc("#7C7CFF"), hexc("#3A2FC0")
+    top, bottom = hexc("#FFFFFF"), hexc("#E6E6EE")
     icon = 120 * scale  # glyph box size
     cx, cy = w / 2, h * 0.36
 
     def pixel(x, y):
         px = lerp(top, bottom, y / h)
         glow = max(0.0, 1 - math.hypot((x - cx) / (w * .9), (y - h * .2) / (h * .45)))
-        px = over(px, (1, 1, 1, .18 * glow))
-        # glyph in 256-unit icon space
+        px = over(px, (1, 1, 1, .5 * glow))
+        # the clip stack, in 256-unit icon space
         gx, gy = (x - cx) / icon * 256 + 128, (y - cy) / icon * 256 + 128
-        sh = glyph_sd(gx, gy - 5)
-        if sh < 8:
-            px = over(px, (.05, .02, .25, .25 * max(0, min(1, (8 - sh) / 8))))
-        sd = glyph_sd(gx, gy)
-        if sd <= 0:
-            px = over(px, (1, 1, 1, 1))
-        elif sd < 1:
-            px = over(px, (1, 1, 1, 1 - sd))
+        if -40 < gx < 296 and -40 < gy < 296:
+            px = paint_glyph(px, gx, gy)
         return px[:3]
     return w, h, pixel
 
 
 def small(scale: int):
     n = 55 * scale
-    top, bottom = hexc("#7C7CFF"), hexc("#4B3FD8")
 
     def pixel(x, y):
         gx, gy = x / n * 256, y / n * 256
         px = (1, 1, 1, 1)  # the wizard header is white
         if in_squircle(gx, gy, 10, 246):
-            px = lerp(top, bottom, gy / 256)
-            sd = glyph_sd(gx, gy)
-            if sd <= 0:
-                px = (1, 1, 1, 1)
-            elif sd < 1:
-                px = over(px, (1, 1, 1, 1 - sd))
+            px = paint_glyph(_tile(gx, gy, 10, 246), gx, gy, detail=False)
         return px[:3]
     return n, n, pixel
 

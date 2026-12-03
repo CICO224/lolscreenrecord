@@ -1,4 +1,4 @@
-/* CLIPCO — Clips page: grid, folders, drag-to-folder, filters, the clip viewer (trim, share,
+/* Cicora — Clips page: grid, folders, drag-to-folder, filters, the clip viewer (trim, share,
    vertical framing) and the right-click menu. */
 
 /* ---------- library ---------- */
@@ -55,7 +55,7 @@ function renderFolders() {
 }
 async function newFolder(thenMove) {
   const name = await ask('New folder', '', 'Create', { icon: 'i-folder', placeholder: 'e.g. Best plays',
-    text: 'Group clips in CLIPCO. Your video files stay where they are.',
+    text: 'Group clips in Cicora. Your video files stay where they are.',
     validate: v => folders.some(f => f.toLowerCase() === v.toLowerCase()) ? `There’s already a folder called “${v}”` : '' });
   if (!name) return null;
   const r = await api.post('/api/folders', { action: 'add', name });

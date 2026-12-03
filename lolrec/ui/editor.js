@@ -1,4 +1,4 @@
-/* CLIPCO — Editor: moments as blocks on the full game's timeline, inspector, playback controls,
+/* Cicora — Editor: moments as blocks on the full game's timeline, inspector, playback controls,
    keyboard shortcuts, undo, fullscreen. */
 
 /* ---------- editor: moments as blocks on the full game's timeline ---------- */

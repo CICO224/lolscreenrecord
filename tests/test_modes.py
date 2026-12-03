@@ -133,7 +133,7 @@ class CloseInGame(unittest.TestCase):
         sent = []
         with mock.patch.object(app, "existing_window", return_value=1234),                 mock.patch("ctypes.windll.user32.PostMessageW", side_effect=lambda *a: sent.append(a)):
             Engine._close_window()
-        self.assertEqual(sent, [(1234, 0x0010, 0, 0)])  # WM_CLOSE to CLIPCO's window
+        self.assertEqual(sent, [(1234, 0x0010, 0, 0)])  # WM_CLOSE to Cicora's window
         with mock.patch.object(app, "existing_window", return_value=None),                 mock.patch("ctypes.windll.user32.PostMessageW", side_effect=lambda *a: sent.append(a)):
             Engine._close_window()
         self.assertEqual(len(sent), 1)  # no window open: nothing to do

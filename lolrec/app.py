@@ -46,14 +46,14 @@ def find_edge() -> str | None:
 
 def existing_window() -> int | None:
     for hwnd, cls, title in top_windows():
-        # CLIPCO's own window (WinForms) or the Edge fallback window
+        # Cicora's own window (WinForms) or the Edge fallback window
         if title == APP_NAME and (cls.startswith("WindowsForms") or cls == "Chrome_WidgetWin_1"):
             return hwnd
     return None
 
 
 def _window_command(page: str) -> list[str] | None:
-    """Command that opens CLIPCO's own frameless window, or None to use Edge."""
+    """Command that opens Cicora's own frameless window, or None to use Edge."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--window", page]
     from . import window

@@ -1,10 +1,16 @@
-"""Render CLIPCO's icons and sounds using only the standard library.
+"""Render Cicora's icons and sounds using only the standard library.
 
     assets/icon.ico, lolrec/ui/icon.png   app icon (same design as icon.svg)
-    lolrec/ui/tray_idle.ico               tray: waiting for a game (grey dot)
+    lolrec/ui/tray_idle.ico               tray: waiting for a game (grey "c")
     lolrec/ui/tray_rec.ico                tray: recording (red dot)
-    lolrec/ui/tray_paused.ico             tray: auto-record off (hollow ring)
+    lolrec/ui/tray_paused.ico             tray: auto-record off (pause badge)
     lolrec/ui/saved.wav                   "clip saved" chime
+
+The design: the Cicora monogram, a lowercase "c" with a sparkle in its opening, in an indigo gradient
+on a white squircle. Small sizes use a heavier stroke (under 48 px) and drop the sparkle (under 32 px and in the tray)
+so they stay crisp. Inside the app
+window the same logo is drawn in the user's accent color (lolrec/ui/index.html, .logo); the icon files,
+tray and taskbar keep the indigo.
 """
 
 import math
@@ -43,71 +49,70 @@ def in_squircle(x, y, lo, hi):
     return abs((x - c) / r) ** SQUIRCLE_N + abs((y - c) / r) ** SQUIRCLE_N <= 1
 
 
-def _sd_segment(px, py, ax, ay, bx, by):
-    abx, aby, apx, apy = bx - ax, by - ay, px - ax, py - ay
-    t = max(0.0, min(1.0, (apx * abx + apy * aby) / (abx * abx + aby * aby)))
-    return math.hypot(apx - abx * t, apy - aby * t)
+INDIGO = "#5E5CE6"
+# The Cicora monogram (256-unit space): a lowercase "c" (a ring open on the right) and a sparkle in its
+# opening, both with a light-to-deep gradient of the color, on a white tile.
+R_MID, GAP = 70, math.radians(45)
+SPARK = (184, 128, 28)
 
 
-def _sd_triangle(px, py, pts):
-    """Signed distance to a triangle (negative inside)."""
-    d = min(_sd_segment(px, py, *pts[i], *pts[(i + 1) % 3]) for i in range(3))
-    (x1, y1), (x2, y2), (x3, y3) = pts
-    den = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
-    a = ((y2 - y3) * (px - x3) + (x3 - x2) * (py - y3)) / den
-    b = ((y3 - y1) * (px - x3) + (x1 - x3) * (py - y3)) / den
-    return -d if (a >= 0 and b >= 0 and a + b <= 1) else d
+def _shade(color: str, x: float, y: float):
+    """The glyph's gradient: lighter at the top left, deeper at the bottom right."""
+    c = hexc(color)
+    t = max(0.0, min(1.0, ((x - 58) + (y - 58)) / 280))
+    return lerp(lerp(c, (1, 1, 1, 1), 0.30), lerp(c, (0, 0, 0, 1), 0.20), t)
 
 
-GAP = math.radians(40)
-R_MID, HALF = 70, 15
-CAPS = [(128 + R_MID * math.cos(a), 128 - R_MID * math.sin(a)) for a in (GAP, -GAP)]
-TRI = [(116, 103), (116, 153), (157, 128)]  # shrunk; corners rounded by ROUND
-ROUND = 7
-
-
-def glyph_sd(x, y):
-    """Signed distance to the CLIPCO glyph: the "C" ring and the rounded play button."""
-    d = math.hypot(x - 128, y - 128)
+def c_sd(x, y, half):
+    """Signed distance to the "c": a ring of half-width `half` with round ends at the opening."""
     ang = math.atan2(-(y - 128), x - 128)
-    ring = abs(d - R_MID) - HALF if abs(ang) >= GAP else 1e9
-    caps = min(math.hypot(x - cx, y - cy) for cx, cy in CAPS) - HALF
-    tri = _sd_triangle(x, y, TRI) - ROUND
-    return min(ring, caps, tri)
+    ring = abs(math.hypot(x - 128, y - 128) - R_MID) - half if abs(ang) >= GAP else 1e9
+    caps = min(math.hypot(x - (128 + R_MID * math.cos(a)), y - (128 - R_MID * math.sin(a))) for a in (GAP, -GAP)) - half
+    return min(ring, caps)
 
 
-def make_sampler(style: str = "color", tray: bool = False):
-    """CLIPCO, Apple style: a white "C" and play button on a soft indigo squircle.
-    style: color | idle (grey tile) | paused (grey tile, pause bars)."""
-    top, bottom = (hexc("#7C7CFF"), hexc("#4B3FD8")) if style == "color" else (hexc("#A1A1A8"), hexc("#6E6E76"))
+def _in_sparkle(x, y, cx, cy, r):
+    """A four-pointed sparkle: a superellipse with an exponent under 1 has concave sides."""
+    return (abs(x - cx) / r) ** 0.55 + (abs(y - cy) / r) ** 0.55 <= 1
+
+
+def paint_glyph(px, x, y, color=INDIGO, detail=True, sparkle=True):
+    """Draw the monogram over px. Small sizes (detail=False) use a heavier stroke so it stays crisp."""
+    half = 18 if detail else 23
+    sx, sy, sr = SPARK if detail else (SPARK[0] + 2, SPARK[1], SPARK[2] - 4)
+    sh = c_sd(x, y - 6, half)
+    if sh < 10:  # soft shadow
+        px = over(px, (0.05, 0.03, 0.2, 0.16 * max(0.0, min(1.0, (10 - sh) / 14))))
+    if c_sd(x, y, half) <= 0 or (sparkle and _in_sparkle(x, y, sx, sy, sr)):
+        px = over(px, _shade(color, x, y))
+    return px
+
+
+def _tile(x, y, lo, hi):
+    """White tile with a hairline edge, so it still shows on white backgrounds."""
+    px = lerp(hexc("#FFFFFF"), hexc("#ECECF2"), (y - lo) / (hi - lo))
+    if not in_squircle(x, y, lo + 1.5, hi - 1.5):
+        px = over(px, (0, 0, 0, 0.10))
+    return px
+
+
+def make_sampler(style: str = "color", tray: bool = False, detail: bool = True, sparkle: bool = True):
+    """style: color | idle (grey "c") | paused (grey "c" and a pause badge)."""
     lo, hi = (10, 246) if not tray else (2, 254)
+    color = INDIGO if style == "color" else "#8E8E93"
 
     def sample(x, y):
         if not in_squircle(x, y, lo, hi):
             return (0, 0, 0, 0)
-        t = (y - lo) / (hi - lo)
-        px = lerp(top, bottom, t)
-        # soft light from the top, like Big Sur icons
-        glow = max(0.0, 1 - math.hypot((x - 128) / 150, (y - 30) / 120))
-        px = over(px, (1, 1, 1, 0.22 * glow))
-        if style == "paused":
-            sd = min(max(abs(x - 114) - 8, abs(y - 128) - 30), max(abs(x - 142) - 8, abs(y - 128) - 30)) - 2
-        else:
-            sd = glyph_sd(x, y)
-        # drop shadow under the glyph
-        sh = glyph_sd(x, y - 5) if style != "paused" else sd
-        if sh < 8:
-            px = over(px, (0.05, 0.02, 0.25, 0.28 * max(0.0, min(1.0, (8 - sh) / 8))))
-        if sd <= 0:
-            px = over(px, hexc("#FFFFFF"))
-        elif sd < 1:  # anti-aliased edge
-            px = over(px, (1, 1, 1, 1 - sd))
-        if tray and style == "color":  # recording: red dot badge
-            dd = math.hypot(x - 206, y - 206)
-            if dd < 46:
+        px = paint_glyph(_tile(x, y, lo, hi), x, y, color, detail, sparkle and not tray)
+        if tray and style != "idle":  # badge: red dot while recording, pause bars while paused
+            dd = math.hypot(x - 200, y - 200)
+            if dd < 52:
                 px = over(px, hexc("#FFFFFF"))
-            if dd < 36:
-                px = over(px, hexc("#FF3B30"))
+            if dd < 42:
+                px = over(px, hexc("#FF3B30" if style == "color" else "#636366"))
+            if style == "paused" and min(max(abs(x - 188) - 6, abs(y - 200) - 20), max(abs(x - 212) - 6, abs(y - 200) - 20)) <= 0:
+                px = over(px, hexc("#FFFFFF"))
         return px
     return sample
 
@@ -124,29 +129,48 @@ def squircle_path(lo=10, hi=246, steps=160) -> str:
     return "M" + " L".join(pts) + " Z"
 
 
+def glyph_svg(light: str, deep: str, prefix: str = "") -> str:
+    """The monogram as SVG (no tile), shaded from `light` (top left) to `deep` (bottom right). They can be
+    CSS values such as color-mix(in srgb, var(--accent) 70%, #fff): the app window's logo uses that."""
+    sx, sy, sr = SPARK
+    k = sr * 0.12  # sparkle waist
+    spark = (f"M{sx} {sy - sr} C{sx + k} {sy - k} {sx + k} {sy - k} {sx + sr} {sy} "
+             f"C{sx + k} {sy + k} {sx + k} {sy + k} {sx} {sy + sr} C{sx - k} {sy + k} {sx - k} {sy + k} {sx - sr} {sy} "
+             f"C{sx - k} {sy - k} {sx - k} {sy - k} {sx} {sy - sr} Z")
+    e = R_MID * math.cos(GAP)
+    return (f'<defs><linearGradient id="{prefix}g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse">'
+            f'<stop offset="0" style="stop-color:{light}"/><stop offset="1" style="stop-color:{deep}"/></linearGradient>'
+            f'<filter id="{prefix}sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" '
+            f'stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs>'
+            f'<g filter="url(#{prefix}sh)" fill="url(#{prefix}g)"><path d="M{128 + e:.1f} {128 - e:.1f} A{R_MID} {R_MID} 0 1 0 '
+            f'{128 + e:.1f} {128 + e:.1f}" fill="none" stroke="url(#{prefix}g)" stroke-width="36" stroke-linecap="round"/>'
+            f'<path d="{spark}"/></g>')
+
+
+def logo_svg(prefix: str) -> str:
+    """The app window's logo (index.html): the monogram in the user's accent color, cropped to the tile."""
+    return (f'<svg viewBox="10 10 236 236" aria-hidden="true">'
+            + glyph_svg("color-mix(in srgb, var(--accent) 70%, #fff)", "color-mix(in srgb, var(--accent) 80%, #000)", prefix)
+            + "</svg>")
+
+
 def write_svg(path: Path) -> None:
-    (cx1, cy1), (cx2, cy2) = CAPS
-    (ax, ay), (bx, by), (tx, ty) = TRI
+    sq = squircle_path()
     path.write_text(f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7C7CFF"/><stop offset="1" stop-color="#4B3FD8"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="128" cy="30" r="150" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 -6) scale(1 0.8)">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#0d0640" flood-opacity="0.35"/>
-    </filter>
-  </defs>
-  <path d="{squircle_path()}" fill="url(#bg)"/>
-  <path d="{squircle_path()}" fill="url(#glow)"/>
-  <g filter="url(#sh)" fill="#fff" stroke="#fff">
-    <path d="M{cx1:.2f} {cy1:.2f} A{R_MID} {R_MID} 0 1 0 {cx2:.2f} {cy2:.2f}" fill="none" stroke-width="{HALF * 2}" stroke-linecap="round"/>
-    <path d="M{ax} {ay} L{bx} {by} L{tx} {ty} Z" stroke-width="{ROUND * 2}" stroke-linejoin="round"/>
-  </g>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ececf2"/></linearGradient></defs>
+  <path d="{sq}" fill="url(#bg)" stroke="#000" stroke-opacity=".1" stroke-width="2"/>
+  {glyph_svg("#8E8DEE", "#4B4AB8")}
 </svg>
 """, encoding="utf-8")
+
+
+def write_logos(html: Path) -> None:
+    """Put the current logo into the app window's page (every <span class="logo">)."""
+    import re
+    text = html.read_text(encoding="utf-8")
+    n = iter(range(1, 100))
+    text = re.sub(r'(<span class="logo"[^>]*>)<svg.*?</svg>(</span>)', lambda m: m[1] + logo_svg(f"lg{next(n)}") + m[2], text)
+    html.write_text(text, encoding="utf-8")
 
 
 def render(n, sample):
@@ -174,8 +198,9 @@ def render(n, sample):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
-def write_ico(path: Path, sample, sizes) -> dict:
-    pngs = {n: render(n, sample) for n in sizes}
+def write_ico(path: Path, sampler_for, sizes) -> dict:
+    """sampler_for(n) gives the sampler for an n-pixel image (small sizes use the simple design)."""
+    pngs = {n: render(n, sampler_for(n)) for n in sizes}
     header = struct.pack("<HHH", 0, 1, len(sizes))
     offset = 6 + 16 * len(sizes)
     entries = b""
@@ -210,14 +235,16 @@ def write_chime(path: Path) -> None:
 
 
 def main():
-    pngs = write_ico(ROOT / "assets" / "icon.ico", make_sampler("color"), [256, 64, 48, 32, 24, 16])
+    pngs = write_ico(ROOT / "assets" / "icon.ico", lambda n: make_sampler("color", detail=n >= 48, sparkle=n >= 32),
+                     [256, 64, 48, 32, 24, 16])
     (UI / "icon.png").write_bytes(pngs[256])
     write_svg(UI / "icon.svg")
     write_svg(ROOT / "assets" / "icon.svg")
+    write_logos(UI / "index.html")
     tray = [32, 24, 20, 16]
-    write_ico(UI / "tray_rec.ico", make_sampler("color", tray=True), tray)
-    write_ico(UI / "tray_idle.ico", make_sampler("idle", tray=True), tray)
-    write_ico(UI / "tray_paused.ico", make_sampler("paused", tray=True), tray)
+    write_ico(UI / "tray_rec.ico", lambda n: make_sampler("color", tray=True, detail=False), tray)
+    write_ico(UI / "tray_idle.ico", lambda n: make_sampler("idle", tray=True, detail=False), tray)
+    write_ico(UI / "tray_paused.ico", lambda n: make_sampler("paused", tray=True, detail=False), tray)
     write_chime(UI / "saved.wav")
     print("wrote icons and chime")
 

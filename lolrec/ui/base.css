@@ -1,4 +1,4 @@
-/* CLIPCO — Shared look: design tokens (light/dark, accents), sidebar, page layout, buttons, lists,
+/* Cicora — Shared look: design tokens (light/dark, accents), sidebar, page layout, buttons, lists,
    controls, window chrome, moment icons, context menu, dialogs and toasts. */
 
 /* ===== Design tokens: macOS system colors, light + dark =====
@@ -116,11 +116,11 @@ aside {
   padding: 16px 10px 12px;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
-.logo { --s: 30px; width: var(--s); height: var(--s); border-radius: 23%; flex: none; display: grid; place-items: center;
-  background: radial-gradient(120% 70% at 50% 0%, rgba(255,255,255,.28), transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, #fff), color-mix(in srgb, var(--accent) 82%, #000));
-  box-shadow: 0 1px 2px rgba(0,0,0,.2), inset 0 0 0 .5px rgba(255,255,255,.18); }
-.logo svg { width: 74%; height: 74%; filter: drop-shadow(0 calc(var(--s) * .03) calc(var(--s) * .03) rgba(0,0,0,.3)); }
+.logo { --s: 30px; width: var(--s); height: var(--s); border-radius: 23%; flex: none; display: block; overflow: hidden;
+  background: linear-gradient(180deg, #fff, #ececf2);
+  box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 .5px rgba(0,0,0,.12); }
+/* the Cicora "c" follows the accent color (the icon files, tray and taskbar keep the indigo) */
+.logo svg { display: block; width: 100%; height: 100%; }
 .brand b { font: 600 15px/1 "SF Pro Display", "Segoe UI Variable Display", -apple-system, system-ui, sans-serif; letter-spacing: .04em; color: var(--text); }
 .clip small.when { margin-top: 1px; color: var(--text-3); }
 nav { display: flex; flex-direction: column; gap: 1px; }
@@ -248,7 +248,7 @@ select.pop option { background: var(--card); color: var(--text); }
 .keycap.listening { background: var(--accent); color: var(--on-accent); }
 .warn { color: var(--orange); font-size: 12px; }
 
-/* native frameless window (CLIPCO.exe): macOS traffic lights + resize edges */
+/* native frameless window (Cicora.exe): macOS traffic lights + resize edges */
 .traffic { display: none; gap: 8px; align-items: center; height: 28px; padding: 0 8px; margin: -6px 0 8px; }
 html.native:not(.winctl) .traffic { display: flex; }
 html.native:not(.winctl) aside { padding-top: 14px; }

@@ -230,9 +230,9 @@ class _Entry(ctypes.Structure):  # PROCESSENTRY32W
 
 
 class TreeStats:
-    """CPU and memory of everything CLIPCO runs: this process, its children (ffmpeg, the app window
+    """CPU and memory of everything Cicora runs: this process, its children (ffmpeg, the app window
     and the window's WebView2 processes) and any other roots given (a window opened by another
-    CLIPCO.exe). Memory is the private working set, the number Task Manager shows."""
+    Cicora.exe). Memory is the private working set, the number Task Manager shows."""
 
     def __init__(self):
         self._handles: dict[int, int] = {}
@@ -292,7 +292,7 @@ class TreeStats:
                 if pid in part_of:
                     continue
                 name = procs[pid][1].lower()
-                part_of[pid] = "recorder" if name.startswith("ffmpeg") else ("window" if pid != roots.get("app") and (part == "window" or "webview" in name or name.startswith("clipco")) else part)
+                part_of[pid] = "recorder" if name.startswith("ffmpeg") else ("window" if pid != roots.get("app") and (part == "window" or "webview" in name or name.startswith(("cicora", "clipco"))) else part)
                 stack.extend(kids.get(pid, []))
         mem = {"app": 0.0, "recorder": 0.0, "window": 0.0}
         cpu = 0.0

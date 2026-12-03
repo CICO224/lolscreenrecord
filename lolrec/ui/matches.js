@@ -1,4 +1,4 @@
-/* CLIPCO — Matches page: scoreboards, op.gg-style filters and rows, op.gg profile links,
+/* Cicora — Matches page: scoreboards, op.gg-style filters and rows, op.gg profile links,
    keep/discard for "Ask me" mode, and the highlight-reel picker. */
 
 /* ---------- matches ---------- */

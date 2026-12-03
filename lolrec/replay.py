@@ -421,7 +421,7 @@ class Library:
             data.pop(p.name, None)
             self._save(data)
 
-    # -- folders (only in CLIPCO: the files stay where they are) -------------------
+    # -- folders (only in Cicora: the files stay where they are) -------------------
     def folders(self) -> list[str]:
         with self._lock:
             return list(self._load().get("_folders", []))

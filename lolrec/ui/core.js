@@ -1,4 +1,4 @@
-/* CLIPCO — Shared helpers ($, api, esc, time formats, icons), navigation, toasts, the state poll
+/* Cicora — Shared helpers ($, api, esc, time formats, icons), navigation, toasts, the state poll
    that drives the Now page, and the ask()/sheet() dialogs. */
 
 let previewLook = null; // ?theme=/?accent= in the URL pins the look (used for previews)
@@ -29,7 +29,7 @@ const KICON = k => `<svg class="ki"><use href="#k-${['kill', 'death', 'assist', 
 const KIND = { kill: 'Kill', death: 'Death', assist: 'Assist', manual: 'My clip', game: 'Full game', clip: 'Clip',
   fight: 'Teamfight', objective: 'Objective', escape: 'Escape', reel: 'Reel', video: 'Video' };
 const HOT = 9; // score that earns the orange "hot" badge
-// What CLIPCO made it as: a highlight video from the editor, a highlight reel, a full game,
+// What Cicora made it as: a highlight video from the editor, a highlight reel, a full game,
 // a clip you saved (shortcut or voice), or a Smart clipper clip.
 function clipCat(c) {
   if (c.kind === 'game') return 'game';
@@ -106,11 +106,11 @@ function render(s) {
     const mb = b => (b / 1048576).toFixed(1);
     const pct = up.total ? Math.min(100, Math.floor(up.done / up.total * 100)) : null;
     $('#update-text').textContent = up.stage === 'install'
-      ? `Installing CLIPCO ${up.version} — CLIPCO will close and reopen by itself…`
-      : `Downloading CLIPCO ${up.version}… ` + (pct != null ? `${pct}% · ${mb(up.done)} of ${mb(up.total)} MB` : `${mb(up.done)} MB`);
+      ? `Installing Cicora ${up.version} — Cicora will close and reopen by itself…`
+      : `Downloading Cicora ${up.version}… ` + (pct != null ? `${pct}% · ${mb(up.done)} of ${mb(up.total)} MB` : `${mb(up.done)} MB`);
     $('#update-bar').classList.toggle('indet', pct == null || up.stage === 'install');
     $('#update-fill').style.width = (up.stage === 'install' ? 100 : pct || 0) + '%';
-  } else if (s.update) $('#update-text').textContent = `CLIPCO ${s.update.version} is available.`;
+  } else if (s.update) $('#update-text').textContent = `Cicora ${s.update.version} is available.`;
   if (s.version) $('#app-version').textContent = s.version;
   const banner = s.error || (up && s.busy === up.label ? null : s.busy); // the update banner shows its own progress
   $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';

@@ -1,4 +1,4 @@
-"""Generate CLIPCO's built-in background tracks for highlight videos.
+"""Generate Cicora's built-in background tracks for highlight videos.
 
     python tools/make_music.py --ffmpeg <ffmpeg.exe>
 

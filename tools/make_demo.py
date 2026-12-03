@@ -70,7 +70,7 @@ def main() -> None:
     g1 = "20261202-201500"
     started1 = now - 2.2 * 3600
     full = out / "2026-12-02 20.15 Game - Ahri.mp4"
-    video(ff, full, 150, PALETTES[2], "CLIPCO demo footage")
+    video(ff, full, 150, PALETTES[2], "Cicora demo footage")
     t0 = started1 + 30
     moments = [
         (14, 30, "Solo kill on Zed", "kill", 4, 302), (40, 62, "Double kill · Teamfight won 3–1", "kill", 18, 845),

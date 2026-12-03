@@ -153,7 +153,7 @@ def dead_flags(stats: list[tuple], normal: tuple) -> list[bool]:
 def avoid_dead(parts: list[Part], ffmpeg: str, rate: int = 2, dead_times: list | None = None) -> list[Part]:
     """Trim each play to its longest stretch without a dead screen (keeping the key second when it can),
     and move plays that are mostly dead time down the list. `dead_times`: [(start, end)] in the parts'
-    own time base when CLIPCO knows (your HP was 0), used alongside what the screen shows."""
+    own time base when Cicora knows (your HP was 0), used alongside what the screen shows."""
     stats = {i: screen_stats(ffmpeg, p.path, p.start, p.length, rate) for i, p in enumerate(parts)}
     pool = [s for v in stats.values() for s in v]
     if len(pool) < 10:

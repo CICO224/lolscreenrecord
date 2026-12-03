@@ -24,7 +24,7 @@ class DataDragon:
 
     def _fetch(self, url: str, timeout: float = 6) -> bytes | None:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "CLIPCO"})
+            req = urllib.request.Request(url, headers={"User-Agent": "Cicora"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except OSError as exc:

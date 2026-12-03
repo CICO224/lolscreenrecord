@@ -1,4 +1,4 @@
-/* CLIPCO — Editor, part 2: music, the live Preview window (sync, drop finder, ducking, vertical crop),
+/* Cicora — Editor, part 2: music, the live Preview window (sync, drop finder, ducking, vertical crop),
    title card options (skin, rank) and the export. */
 
 /* music under the highlight video */
@@ -9,7 +9,7 @@ async function loadMusic(select) {
   MUSIC = await api.get('/api/music');
   const cur = select ?? MSET.id ?? '';
   $('#ed-music').innerHTML = '<option value="">No music</option>'
-    + (MUSIC.some(m => m.builtin) ? `<optgroup label="CLIPCO tracks">${MUSIC.filter(m => m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
+    + (MUSIC.some(m => m.builtin) ? `<optgroup label="Cicora tracks">${MUSIC.filter(m => m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
     + (MUSIC.some(m => !m.builtin) ? `<optgroup label="Your music">${MUSIC.filter(m => !m.builtin).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>` : '')
     + '<option value="__add">＋ Add your own song…</option>';
   $('#ed-music').value = MUSIC.some(m => m.id === cur) ? cur : '';
@@ -52,7 +52,7 @@ $('#ed-gvol').oninput = e => { MSET.game = +e.target.value; saveMSet(); mixUI();
 ['#ed-mvol', '#ed-gvol'].forEach(s => $(s).onchange = blurAfterDrag);
 $('#ed-mdel').onclick = async () => {
   const id = $('#ed-music').value, m = MUSIC.find(x => x.id === id); if (!m) return;
-  const ok = await sheet(`Remove “${m.name}”?`, 'It’s removed from CLIPCO’s music list. The original file on your PC isn’t touched.', [
+  const ok = await sheet(`Remove “${m.name}”?`, 'It’s removed from Cicora’s music list. The original file on your PC isn’t touched.', [
     { label: 'Remove', value: true, primary: true }, { label: 'Cancel', value: false }]);
   if (!ok) return;
   pvPause(); await api.post('/api/music/remove', { id }); loadMusic('');
@@ -105,7 +105,7 @@ function drawPreview() {
   const rk = showRank() ? rankText(g.rank) : '';
   card.querySelector('u').textContent = rk; card.style.setProperty('--tc', TIER_CSS[(g.rank || {}).tier?.toUpperCase()] || '#e5e5ea');
   card.querySelector('span').textContent = [g.kills != null ? `${g.kills} / ${g.deaths} / ${g.assists}` : '',
-    g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'CLIPCO';
+    g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'Cicora';
   card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
   pvDrawSong(); pvFrame(); pvTick();
 }

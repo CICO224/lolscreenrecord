@@ -1,9 +1,9 @@
-"""Build CLIPCO.exe and the installer.
+"""Build Cicora.exe and the installer.
 
     python tools/build.py --ffmpeg-dir <folder containing ffmpeg.exe>
 
 Needs PyInstaller (pip install pyinstaller) and Inno Setup 6.
-Output: dist/CLIPCO-Setup-<version>.exe
+Output: dist/Cicora-Setup-<version>.exe (and the same file as CLIPCO-Setup-<version>.exe, for old updaters)
 
 Code signing (optional, removes the "unknown publisher" warning once you own a
 code-signing certificate): set CLIPCO_SIGN_PFX (path to .pfx) and
@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "lolrec/__init__.py").read_text()).group(1)
 BUILD = ROOT / "build"
-APP_DIR = BUILD / "dist" / "CLIPCO"
+APP_DIR = BUILD / "dist" / "Cicora"
 
 VERSION_INFO = f"""
 VSVersionInfo(
@@ -29,12 +29,12 @@ VSVersionInfo(
                     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'CLIPCO'),
-      StringStruct('FileDescription', 'CLIPCO'),
+      StringStruct('CompanyName', 'Cicora'),
+      StringStruct('FileDescription', 'Cicora'),
       StringStruct('FileVersion', '{VERSION}'),
-      StringStruct('InternalName', 'CLIPCO'),
-      StringStruct('OriginalFilename', 'CLIPCO.exe'),
-      StringStruct('ProductName', 'CLIPCO'),
+      StringStruct('InternalName', 'Cicora'),
+      StringStruct('OriginalFilename', 'Cicora.exe'),
+      StringStruct('ProductName', 'Cicora'),
       StringStruct('ProductVersion', '{VERSION}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -83,17 +83,17 @@ def main() -> None:
 
     subprocess.run([
         args.pyinstaller, "--noconfirm", "--clean", "--windowed",
-        "--name", "CLIPCO",
+        "--name", "Cicora",
         "--icon", str(ROOT / "assets/icon.ico"),
         "--version-file", str(BUILD / "version_info.txt"),
         "--add-data", f"{ROOT / 'lolrec/ui'}{os.pathsep}lolrec/ui",
         "--add-data", f"{ROOT / 'lolrec/music'}{os.pathsep}lolrec/music",
-        # CLIPCO's own window (pywebview + WebView2 via pythonnet) is imported lazily
+        # Cicora's own window (pywebview + WebView2 via pythonnet) is imported lazily
         "--hidden-import", "lolrec.window", "--hidden-import", "clr",
         "--collect-all", "webview", "--collect-all", "clr_loader", "--collect-all", "pythonnet",
         "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work"),
         "--specpath", str(BUILD),
-        str(ROOT / "CLIPCO.pyw"),
+        str(ROOT / "Cicora.pyw"),
     ], check=True)
 
     # Next to the exe: app icon (tray/notifications) and the bundled FFmpeg.
@@ -107,12 +107,14 @@ def main() -> None:
 
     sign = sign_command()
     if sign:  # sign the app itself, then let Inno Setup sign installer + uninstaller
-        subprocess.run(f'{sign} "{APP_DIR / "CLIPCO.exe"}"', check=True)
+        subprocess.run(f'{sign} "{APP_DIR / "Cicora.exe"}"', check=True)
     iscc = [find_iscc(), f"/DAppVersion={VERSION}"]
     if sign:
         iscc += ["/DSignTool", f"/Sclipco={sign} $p"]
-    subprocess.run([*iscc, str(ROOT / "installer/CLIPCO.iss")], check=True)
-    out = ROOT / "dist" / f"CLIPCO-Setup-{VERSION}.exe"
+    subprocess.run([*iscc, str(ROOT / "installer/Cicora.iss")], check=True)
+    out = ROOT / "dist" / f"Cicora-Setup-{VERSION}.exe"
+    # The same installer under the app's old name: CLIPCO 1.18 and older only update from "CLIPCO-Setup-*".
+    shutil.copy2(out, ROOT / "dist" / f"CLIPCO-Setup-{VERSION}.exe")
     print(f"\nInstaller: {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
