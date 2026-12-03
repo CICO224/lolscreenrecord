@@ -37,12 +37,13 @@ def _rect(hwnd: int) -> tuple[int, int, int, int]:
     return r.left, r.top, r.right - r.left, r.bottom - r.top
 
 
-def _work_area(hwnd: int) -> tuple[int, int, int, int]:
-    """The screen the window is on, minus the taskbar (what a normal maximized window fills)."""
+def _work_area(hwnd: int, whole: bool = False) -> tuple[int, int, int, int]:
+    """The screen the window is on, minus the taskbar (what a normal maximized window fills),
+    or with `whole` the entire screen (fullscreen)."""
     mi = MONITORINFO()
     mi.cbSize = ctypes.sizeof(MONITORINFO)
     user32.GetMonitorInfoW(user32.MonitorFromWindow(wintypes.HWND(hwnd), MONITOR_DEFAULTTONEAREST), ctypes.byref(mi))
-    w = mi.rcWork
+    w = mi.rcMonitor if whole else mi.rcWork
     return w.left, w.top, w.right - w.left, w.bottom - w.top
 
 
@@ -126,6 +127,7 @@ class Api:
         self._window = None
         self._zoomed = False
         self._filled = None  # the size to go back to while the window fills the screen
+        self._full = None  # the size to go back to while the editor is fullscreen
 
     def _hwnd(self) -> int:
         return int(_own_window() or 0)
@@ -142,6 +144,8 @@ class Api:
         hwnd = self._hwnd()
         if not hwnd:
             return self._zoomed
+        if self._full:  # fullscreen covers the taskbar on purpose: it's still maximized underneath
+            return bool(self._filled)
         if self._filled and _rect(hwnd) != _work_area(hwnd):
             self._filled = None  # dragged or resized away since: it's a normal window again
         return bool(self._filled) or bool(user32.IsZoomed(wintypes.HWND(hwnd)))
@@ -179,15 +183,27 @@ class Api:
     def _maximized_by_windows(self) -> None:
         """Win+Up or dragging to the top of the screen maximized it over the taskbar: fill the work area instead."""
         hwnd = self._hwnd()
-        if hwnd and user32.IsZoomed(wintypes.HWND(hwnd)):
+        if hwnd and not self._full and user32.IsZoomed(wintypes.HWND(hwnd)):
             self._fill(hwnd)
 
     def fullscreen(self, on):
-        """Fill the screen (the editor's fullscreen view) or go back."""
-        on = bool(on)
-        if on != getattr(self, "_full", False):
-            self._window.toggle_fullscreen()
-            self._full = on
+        """Cover the whole screen, taskbar too (the editor's fullscreen view), or go back to the size it was,
+        maximized or not. Done here rather than by pywebview: its fullscreen maximizes the window, which
+        the taskbar-keeping maximize above then undid, leaving fullscreen stuck."""
+        on, hwnd = bool(on), self._hwnd()
+        if not hwnd or on == bool(self._full):
+            return on
+        h = wintypes.HWND(hwnd)
+        if on:
+            if user32.IsZoomed(h):
+                user32.ShowWindow(h, SW_RESTORE)
+            self._full = _rect(hwnd)
+            user32.SetWindowPos(h, None, *_work_area(hwnd, whole=True), SWP_NOZORDER)
+            _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND)
+        else:
+            back, self._full = self._full, None
+            user32.SetWindowPos(h, None, *back, SWP_NOZORDER)
+            _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND if self._filled else DWMWCP_ROUND)
         return on
 
     def bounds(self):
@@ -241,7 +257,7 @@ def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
         hwnd = api._hwnd()
         if hwnd and place_file and x != -20000:
             zoomed = api.is_zoomed()
-            rect = api._filled or _rect(hwnd)  # filling the screen: remember the size it goes back to
+            rect = api._filled or api._full or _rect(hwnd)  # filling the screen: remember the size it goes back to
             if not user32.IsIconic(wintypes.HWND(hwnd)):
                 save_place(place_file, rect, zoomed, user32.GetDpiForWindow(wintypes.HWND(hwnd)) or 96)
 
