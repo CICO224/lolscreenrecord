@@ -321,3 +321,123 @@ function visionUI(v) {
     : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
     : 'Ready. Runs after each game for about half a second per play, using about 120 MB, then closes';
 }
+
+/* ---------- simple first, advanced one click away ----------
+   Presets: one word sets several settings; Custom opens the detailed controls.
+   More options: rows marked .adv stay folded until opened (remembered per section).
+   Whole sections marked h2.adv-sec fold the same way. A dot marks anything changed from the
+   recommended setting, and each section can go back to it. */
+const PRESETS = {
+  smart: { box: '#smart-custom', note: '#smart-preset-note', list: {
+    punchy: { smart_sensitivity: 'best', smart_kills: true, smart_fights: true, smart_objectives: true, smart_escapes: false,
+      smart_assists: false, smart_deaths: false, smart_length: 60, smart_tight: true, smart_beat: true },
+    balanced: { smart_sensitivity: 'balanced', smart_kills: true, smart_fights: true, smart_objectives: true, smart_escapes: true,
+      smart_assists: false, smart_deaths: false, smart_length: 120, smart_tight: true, smart_beat: true },
+    everything: { smart_sensitivity: 'everything', smart_kills: true, smart_fights: true, smart_objectives: true, smart_escapes: true,
+      smart_assists: true, smart_deaths: false, smart_length: 0, smart_tight: true, smart_beat: true } },
+    notes: { punchy: 'About 1 minute of your standout plays, cut to the beat',
+      balanced: 'About 2 minutes: every kill and anything exciting',
+      everything: 'Every play you were part of, no length limit',
+      custom: 'Your own mix of plays, length and cuts' } },
+  video: { box: '#video-custom', note: '#video-preset-note', list: {
+    light: { quality: 'low', fps: 30 }, balanced: { quality: 'standard', fps: 30 }, best: { quality: 'high', fps: 60 } },
+    notes: { light: 'Smaller files, easy on older PCs', balanced: 'Sharp video at 30 fps, recommended',
+      best: 'Sharpest video at a smooth 60 fps, bigger files', custom: 'Your own resolution, frame rate and encoder' } },
+};
+const customOpen = {};
+const presetOf = name => Object.keys(PRESETS[name].list).find(p => Object.entries(PRESETS[name].list[p]).every(([k, v]) => S[k] === v)) || 'custom';
+$$('.seg[data-preset]').forEach(g => g.onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const name = g.dataset.preset, p = b.dataset.p;
+  if (p === 'custom') { customOpen[name] = true; renderSettings(); return; }
+  customOpen[name] = false;
+  const r = await api.post('/api/settings', PRESETS[name].list[p]); S = r.settings; O = r.options; renderSettings();
+});
+
+// settings that are personal taste, not "recommended or not": no dot, no reset
+const NO_DOT = new Set(['accent', 'appearance', 'density', 'window_controls', 'launch_at_login', 'output_dir', 'editor_keys',
+  'update_channel', 'onboarded', 'microphone', 'voice_mic', 'monitor', 'region', 'editor_music', 'hotkey', 'enabled',
+  'rec_full', 'rec_clips', 'rec_auto', 'mode']);
+const keyOf = el => el.dataset.k || el.dataset.pk || el.dataset.rk || (el.id === 'game-vol' ? 'game_volume' : null);
+const isChanged = k => k && !NO_DOT.has(k) && O.defaults && k in O.defaults && String(S[k]) !== String(O.defaults[k]);
+const keysIn = el => [...new Set($$('[data-k],[data-pk],[data-rk],#game-vol', el).map(keyOf).filter(k => k && !NO_DOT.has(k) && O.defaults && k in O.defaults))];
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { } };
+const moreState = () => { try { return JSON.parse(lsGet('cicora.more') || '{}'); } catch (_) { return {}; } };
+const secName = el => { let h = el.closest('.modes') || el.closest('.list'); while (h && h.tagName !== 'H2') h = h.previousElementSibling; return h ? h.firstChild.textContent.trim() : 'Settings'; };
+
+// one "More options" toggle under each group of advanced rows, and a fold on each advanced section
+function buildMore() {
+  const conts = new Set($$('#settings .item.adv').map(r => r.parentElement));
+  for (const c of conts) {
+    if ($(':scope > .more-row', c)) continue;
+    const row = document.createElement('div'); row.className = 'more-row';
+    row.innerHTML = '<button class="more-tog"><span></span><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><span class="spacer"></span><button class="btn reset-sec">Reset to recommended</button>';
+    const foot = $(':scope > .sub-foot', c); c.insertBefore(row, foot || null);
+    $('.more-tog', row).onclick = () => { const st = moreState(), k = secName(c) + (c.closest('.mode-card') ? ':' + c.closest('.mode-card').id : '');
+      st[k] = !c.classList.contains('more-open'); lsSet('cicora.more', JSON.stringify(st)); renderLevels(); };
+    $('.reset-sec', row).onclick = async () => {
+      const box = c.closest('.list'), keys = keysIn(box).filter(isChanged); if (!keys.length) return;
+      const ok = await sheet('Go back to the recommended settings?', `${keys.length} setting${keys.length === 1 ? '' : 's'} in ${secName(c)} change back. Nothing else is touched.`,
+        [{ label: 'Reset', value: true, primary: true }, { label: 'Cancel', value: false }]);
+      if (!ok) return;
+      const r = await api.post('/api/settings', Object.fromEntries(keys.map(k => [k, O.defaults[k]])));
+      S = r.settings; O = r.options; Object.keys(customOpen).forEach(n => customOpen[n] = false); renderSettings(); toast('Back to the recommended settings');
+    };
+  }
+  for (const h of $$('#settings h2.adv-sec')) {
+    if (h.dataset.built) continue; h.dataset.built = 1;
+    h.insertAdjacentHTML('beforeend', '<button class="sec-tog"><span>Show</span><svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><small class="adv-tag">Advanced</small>');
+    h.onclick = () => { const st = moreState(), k = 'sec:' + h.firstChild.textContent.trim(); st[k] = !h.classList.contains('open'); lsSet('cicora.more', JSON.stringify(st)); renderLevels(); };
+  }
+}
+
+function renderLevels() {
+  if (!O.defaults) return;
+  buildMore();
+  const st = moreState(), all = lsGet('cicora.moreAll') === '1';
+  for (const [name, P] of Object.entries(PRESETS)) {
+    const cur = customOpen[name] ? 'custom' : presetOf(name);
+    $$(`.seg[data-preset="${name}"] button`).forEach(b => b.classList.toggle('on', b.dataset.p === cur));
+    $(P.box).classList.toggle('open', cur === 'custom');
+    $(P.note).textContent = P.notes[cur];
+  }
+  for (const r of $$('#settings .more-row')) {
+    const c = r.parentElement, k = secName(c) + (c.closest('.mode-card') ? ':' + c.closest('.mode-card').id : '');
+    const open = k in st ? st[k] : all;
+    c.classList.toggle('more-open', open);
+    const hidden = $$(':scope > .item.adv', c).filter(x => x.style.display !== 'none');
+    const changed = hidden.flatMap(x => keysIn(x)).filter(isChanged).length;
+    $('.more-tog span', r).textContent = open ? 'Fewer options' : `More options${changed ? ` · ${changed} changed` : ''}`;
+    $('.reset-sec', r).style.display = keysIn(c.closest('.list')).some(isChanged) ? '' : 'none';
+  }
+  for (const h of $$('#settings h2.adv-sec')) {
+    const k = 'sec:' + h.firstChild.textContent.trim(), open = k in st ? st[k] : all;
+    h.classList.toggle('open', open); $('.sec-tog span', h).textContent = open ? 'Hide' : 'Show';
+    for (let el = h.nextElementSibling; el && el.tagName !== 'H2'; el = el.nextElementSibling) el.classList.toggle('sec-hidden', !open);
+  }
+  // a dot on anything that isn't the recommended setting
+  for (const it of $$('#settings .item')) it.classList.toggle('changed', keysIn(it).some(isChanged));
+  // updates: which channel
+  $('#chan-note').textContent = S.update_channel === 'beta'
+    ? 'Beta: new features first, before everyone else gets them. They can have rough edges'
+    : 'Stable: tested releases. Switch to Beta to try new features early';
+}
+// draw the levels after every settings render
+{ const base = renderSettings; renderSettings = function () { base(); renderLevels(); }; }
+$('[data-k="update_channel"]').addEventListener('click', () => setTimeout(() => checkUpdates(false), 400));
+
+/* ---------- first run: how do you want to use it? ---------- */
+async function maybeWelcome() {
+  if (!S.onboarded) $('#welcome').classList.add('show');
+}
+$$('#welcome [data-wel]').forEach(b => b.onclick = async () => {
+  const simple = b.dataset.wel === 'simple';
+  const changes = simple ? { rec_full: true, rec_clips: false, rec_auto: true, ...PRESETS.smart.list.balanced, onboarded: true }
+    : { rec_full: true, rec_clips: true, rec_auto: true, onboarded: true };
+  lsSet('cicora.moreAll', simple ? '0' : '1'); lsSet('cicora.more', '{}');
+  lsSet('cicora.edView', simple ? 'quick' : 'fine');
+  const r = await api.post('/api/settings', changes); S = r.settings; O = r.options; renderSettings();
+  $('#welcome').classList.remove('show');
+  toast(simple ? 'All set. Play a game and your highlight video is made for you' : 'All set. Everything is in Settings');
+});

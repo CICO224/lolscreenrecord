@@ -229,3 +229,12 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
   border-radius: 980px; background: rgba(0,0,0,.62); opacity: 0; transition: opacity .15s, background .15s; }
 .egame:hover .eauto, .egame:focus-visible .eauto { opacity: 1; }
 .egame .eauto:hover { background: var(--accent); color: var(--on-accent); }
+
+/* ---------- Quick (watch, song, export) or Fine-tune (the full timeline) ---------- */
+.ed-mode button { padding: 4px 14px; }
+.ed-qnote { display: none; }
+#editor.quick .ed-qnote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 12px; }
+.ed-qnote span { color: var(--text-2); }
+.ed-qnote .linkish { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
+#editor.quick .ed-fs, #editor.quick .pv-tog, #editor.quick #pv-here, #editor.quick #pv-tl, #editor.quick #pv-ov,
+#editor.quick #pv-fields, #editor.quick #ed-split-wrap, #editor.quick #ed-same-wrap, #editor.quick #ed-keys { display: none !important; }

@@ -55,6 +55,8 @@ jobs:
             dist/Cicora-Setup-*.exe
             dist/CLIPCO-Setup-*.exe
           generate_release_notes: true
+          # vX.Y.Z-beta.N tags are pre-releases: only people on the beta channel get them
+          prerelease: ${{ contains(github.ref_name, '-beta') }}
           body: |
             ## Install
             1. Download the **Cicora-Setup** installer (.exe) from the assets below.

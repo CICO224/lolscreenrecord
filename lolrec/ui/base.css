@@ -380,3 +380,45 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 /* off-screen cards and rows aren't drawn (and their images can be released) until you scroll near them */
 .grid .clip, .egame, .mrow { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 .mrow { contain-intrinsic-size: auto 96px; }
+
+/* ---------- Now: technical numbers behind "Show details" ---------- */
+.tiles:not(.show) { display: none; }
+.details-tog { display: block; margin: 8px 2px 0 auto; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.details-tog:hover { color: var(--accent); }
+
+/* ---------- sidebar: the way into Ctrl+K ---------- */
+.cmdk-hint { display: flex; align-items: center; gap: 8px; width: 100%; margin: -4px 0 8px; padding: 6px 10px; border: 0; border-radius: 8px;
+  background: var(--fill); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.cmdk-hint:hover { background: var(--fill-2); color: var(--text); }
+.cmdk-hint svg { width: 14px; height: 14px; flex: none; }
+.cmdk-hint span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-hint kbd { background: var(--card); color: var(--text-2); font-size: 10.5px; }
+@media (max-width: 900px) { .cmdk-hint span, .cmdk-hint kbd { display: none; } .cmdk-hint { justify-content: center; } }
+
+/* ---------- Ctrl+K command bar ---------- */
+.cmdk { position: fixed; inset: 0; z-index: 30; display: none; justify-content: center; align-items: flex-start; padding-top: 12vh; background: var(--scrim); }
+.cmdk.show { display: flex; animation: fade .12s ease-out; }
+.cmdk-box { width: min(620px, calc(100% - 32px)); background: var(--material); backdrop-filter: saturate(180%) blur(30px); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden; display: flex; flex-direction: column; max-height: 66vh; }
+.cmdk-in { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: .5px solid var(--hairline); }
+.cmdk-in svg { width: 18px; height: 18px; color: var(--text-2); flex: none; }
+.cmdk-in input { flex: 1; border: 0; outline: none; background: none; font: inherit; font-size: 16px; color: var(--text); }
+.cmdk-list { overflow-y: auto; padding: 6px; }
+.cmdk-g { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 8px 10px 4px; }
+.cmdk-it { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+.cmdk-it.on { background: var(--accent); color: var(--on-accent); }
+.cmdk-none { padding: 18px; text-align: center; color: var(--text-2); }
+.cmdk-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: .5px solid var(--hairline); color: var(--text-3); font-size: 11.5px; }
+.cmdk-foot kbd { background: var(--fill); color: var(--text-2); margin-right: 3px; }
+
+/* ---------- first-run question ---------- */
+.sheet .box.welcome { width: min(520px, 100%); padding: 26px 24px 20px; }
+.box.welcome .logo { margin: 0 auto 12px; }
+.box.welcome > b { font-size: 19px; margin-bottom: 6px; }
+.wel-opts { display: grid; gap: 10px; text-align: left; }
+.wel { text-align: left; border: 0; border-radius: 12px; padding: 14px 16px; background: var(--card); box-shadow: var(--shadow); color: var(--text); font: inherit; cursor: pointer; transition: box-shadow .15s, transform .15s; }
+.wel:hover { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.wel:active { transform: scale(.99); }
+.wel b { display: block; font-size: 14.5px !important; margin-bottom: 3px !important; }
+.wel small { color: var(--text-2); font-size: 12.5px; line-height: 1.4; }
+.sheet .box p.wel-tip { margin: 14px 0 0; font-size: 12px; }
+.sheet .box p.wel-tip b { display: inline; font-size: inherit; margin: 0; }

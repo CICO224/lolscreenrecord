@@ -92,7 +92,7 @@ function render(s) {
   } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
   else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
   setText($('#hero-title'), title); setText($('#hero-sub'), sub);
-  $('#save-btn').disabled = !s.recording;
+  $('#save-btn').disabled = !s.recording; $('#save-btn').style.display = s.recording ? '' : 'none'; // only during a game
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
 
@@ -207,3 +207,9 @@ document.addEventListener('keydown', e => {
 }, true);
 // sliders that hand focus back to the editor after a drag keep it while you use the arrow keys
 const blurAfterDrag = e => { if (!e.target.dataset.kb) e.target.blur(); };
+
+/* ---------- Now: the technical numbers sit behind "Show details" ---------- */
+{ const show = on => { $('#tiles').classList.toggle('show', on); $('#details-tog').textContent = on ? 'Hide details' : 'Show details'; };
+  let on = false; try { on = localStorage.getItem('cicora.nowDetails') === '1'; } catch (_) { }
+  show(on);
+  $('#details-tog').onclick = () => { on = !on; show(on); try { localStorage.setItem('cicora.nowDetails', on ? '1' : '0'); } catch (_) { } }; }

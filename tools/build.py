@@ -20,12 +20,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "lolrec/__init__.py").read_text()).group(1)
+NUM_VERSION = re.match(r"[\d.]+", VERSION).group(0).rstrip(".")  # "1.20.0" of "1.20.0-beta.1" (file version info)
 BUILD = ROOT / "build"
 APP_DIR = BUILD / "dist" / "Cicora"
 
 VERSION_INFO = f"""
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=({VERSION.replace('.', ', ')}, 0), prodvers=({VERSION.replace('.', ', ')}, 0),
+  ffi=FixedFileInfo(filevers=({NUM_VERSION.replace('.', ', ')}, 0), prodvers=({NUM_VERSION.replace('.', ', ')}, 0),
                     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
@@ -108,7 +109,7 @@ def main() -> None:
     sign = sign_command()
     if sign:  # sign the app itself, then let Inno Setup sign installer + uninstaller
         subprocess.run(f'{sign} "{APP_DIR / "Cicora.exe"}"', check=True)
-    iscc = [find_iscc(), f"/DAppVersion={VERSION}"]
+    iscc = [find_iscc(), f"/DAppVersion={VERSION}", f"/DAppNumVersion={NUM_VERSION}"]
     if sign:
         iscc += ["/DSignTool", f"/Sclipco={sign} $p"]
     subprocess.run([*iscc, str(ROOT / "installer/Cicora.iss")], check=True)

@@ -57,6 +57,7 @@
     <button class="tl zoom" title="Zoom" data-win="zoom"><svg viewBox="0 0 8 8"><path d="M4 1.2v5.6M1.2 4h5.6"/></svg></button>
   </div>
   <div class="brand"><span class="logo"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg1g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in srgb, var(--accent) 70%, #fff)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--accent) 80%, #000)"/></linearGradient><filter id="lg1sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg1sh)" fill="url(#lg1g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg1g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><b>Cicora</b></div>
+  <button class="cmdk-hint" id="cmdk-hint" title="Jump anywhere or do anything (Ctrl+K)"><svg class="i"><use href="#i-search"/></svg><span>Search &amp; actions</span><kbd>Ctrl K</kbd></button>
   <nav>
     <span class="nav-h">Recorder</span>
     <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
@@ -88,7 +89,8 @@
     <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
     <div class="banner full" id="full-banner"><svg class="i"><use href="#i-warn"/></svg><span id="full-text"></span><button class="btn primary" id="full-fix">Choose what to delete</button></div>
     <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span class="upd-body"><span id="update-text"></span><span class="upd-bar" id="update-bar"><i id="update-fill"></i></span></span><button class="btn primary" id="update-now">Update now</button></div>
-    <div class="tiles">
+    <button class="details-tog" id="details-tog">Show details</button>
+    <div class="tiles" id="tiles">
       <div class="card tile"><small>CPU usage</small><b id="t-cpu">—</b></div>
       <div class="card tile"><small>Memory</small><b id="t-mem">—</b></div>
       <div class="card tile"><small>Replay buffer</small><b id="t-buf">—</b></div>
@@ -122,10 +124,12 @@
         <button data-f="game" title="Whole games, for the editor">Full games</button>
         <button data-f="reel" title="Each game's best clips, stitched together automatically">Reels</button>
       </div>
-      <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search clips, champions, dates…" spellcheck="false"></label>
+      <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
     </div>
     <div class="folders" id="folders"></div>
     <div class="fbar" id="fbar">
+      <button class="btn" id="f-tog" title="Filter by time, champion and play, or change the order"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="f-tog-txt">Filter</span></button>
+      <span class="fsel" id="fsel">
       <select class="pop" id="f-date" title="When">
         <option value="any">Any time</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
         <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom range…</option></select>
@@ -137,6 +141,7 @@
       <select class="pop" id="f-sort" title="Sort">
         <option value="new">Newest first</option><option value="old">Oldest first</option><option value="score">Best plays first</option>
         <option value="long">Longest</option><option value="big">Largest</option></select>
+      </span>
       <span class="spacer"></span>
       <span class="fcount" id="f-count"></span>
       <button class="btn" id="f-reset" style="display:none">Clear filters</button>
@@ -159,10 +164,12 @@
       <button class="btn" id="ed-back" style="display:none">‹ All games</button>
       <h1 id="ed-title">Editor</h1>
       <span class="spacer"></span>
+      <div class="seg ed-mode" id="ed-mode" style="display:none"><button data-v="quick" title="Watch the video Cicora put together, pick a song and export">Quick</button><button data-v="fine" title="The full timeline: choose, trim and add moments yourself">Fine-tune</button></div>
       <button class="ed-hint keys-link" id="ed-keys">⌨ Keyboard shortcuts</button>
     </div>
     <div id="ed-pick"></div>
     <div class="ed-wrap" id="ed-main" style="display:none">
+      <div class="card ed-qnote" id="ed-qnote"></div>
       <div class="ed-fs" id="ed-fs">
       <div class="card ed-stage">
         <video id="ed-video" preload="metadata"></video>
@@ -284,13 +291,16 @@
       <div class="mode-sub" id="clips-sub"><div class="mode-sub-in">
         <div class="item"><div class="label">What to keep</div>
           <div class="seg" data-k="sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
-        <div class="item stack"><div class="label">Plays saved as clips<small>Tap to turn on or off. Clips you save with the shortcut or your voice are always saved</small></div><div class="pills"><button class="pill" data-pk="clip_kills">Kills</button><button class="pill" data-pk="clip_fights">Teamfights</button><button class="pill" data-pk="clip_objectives">Objectives</button><button class="pill" data-pk="clip_escapes">Escapes</button><button class="pill" data-pk="clip_assists">Assists</button><button class="pill" data-pk="clip_deaths">Deaths</button></div></div>
+        <div class="item stack adv"><div class="label">Plays saved as clips<small>Tap to turn on or off. Clips you save with the shortcut or your voice are always saved</small></div><div class="pills"><button class="pill" data-pk="clip_kills">Kills</button><button class="pill" data-pk="clip_fights">Teamfights</button><button class="pill" data-pk="clip_objectives">Objectives</button><button class="pill" data-pk="clip_escapes">Escapes</button><button class="pill" data-pk="clip_assists">Assists</button><button class="pill" data-pk="clip_deaths">Deaths</button></div></div>
         <p class="sub-foot" id="sens-foot"></p>
       </div></div>
       </div>
       <div class="list mode-card" id="smart-card">
       <div class="item"><div class="label">Smart clipper<small>After each game, makes a highlight video for you: your best plays and the clips you saved, with the title card and your music</small></div><label class="switch"><input type="checkbox" data-k="rec_auto"><i></i></label></div>
       <div class="mode-sub" id="smart-sub"><div class="mode-sub-in">
+        <div class="item"><div class="label">Style<small id="smart-preset-note"></small></div>
+          <div class="seg" data-preset="smart"><button data-p="punchy">Short &amp; punchy</button><button data-p="balanced">Balanced</button><button data-p="everything">Everything</button><button data-p="custom">Custom</button></div></div>
+        <div class="custom-box" id="smart-custom">
         <div class="item"><div class="label">What to keep</div>
           <div class="seg" data-k="smart_sensitivity"><button data-v="best">Best only</button><button data-v="balanced">Balanced</button><button data-v="everything">Everything</button></div></div>
         <div class="item stack"><div class="label">Plays in the highlight video<small>Can differ from Clips. Clips you save yourself are always in it</small></div><div class="pills"><button class="pill" data-pk="smart_kills">Kills</button><button class="pill" data-pk="smart_fights">Teamfights</button><button class="pill" data-pk="smart_objectives">Objectives</button><button class="pill" data-pk="smart_escapes">Escapes</button><button class="pill" data-pk="smart_assists">Assists</button><button class="pill" data-pk="smart_deaths">Deaths</button></div></div>
@@ -298,10 +308,11 @@
           <div class="seg" data-k="smart_length"><button data-v="0">Any</button><button data-v="30">30 s</button><button data-v="60">1 min</button><button data-v="120">2 min</button></div></div>
         <div class="item"><div class="label">Tighter cuts<small>Trims each play to the action, using the game’s sound, so there’s less walking up and no dead time after</small></div><label class="switch"><input type="checkbox" data-k="smart_tight"><i></i></label></div>
         <div class="item"><div class="label">Cut to the beat<small>Each play ends on one of the song’s drops (needs a song in Settings › Editor)</small></div><label class="switch"><input type="checkbox" data-k="smart_beat"><i></i></label></div>
-        <div class="item"><div class="label">Learn what I like<small id="taste-note">Favorites, exports and the clips you delete teach it which plays you like</small></div>
+        </div>
+        <div class="item adv"><div class="label">Learn what I like<small id="taste-note">Favorites, exports and the clips you delete teach it which plays you like</small></div>
           <button class="btn" id="taste-reset">Reset</button><label class="switch"><input type="checkbox" data-k="learn"><i></i></label></div>
-        <div class="item"><div class="label">Vision model<small id="vision-note">Looks at a few frames of each play after the game to see how much is happening, and helps it learn what you like</small></div><label class="switch"><input type="checkbox" data-k="vision"><i></i></label></div>
-        <div class="item"><div class="label">Best of the week<small>Every Monday, a montage of last week’s top plays across all your games</small></div>
+        <div class="item adv"><div class="label">Vision model<small id="vision-note">Looks at a few frames of each play after the game to see how much is happening, and helps it learn what you like</small></div><label class="switch"><input type="checkbox" data-k="vision"><i></i></label></div>
+        <div class="item adv"><div class="label">Best of the week<small>Every Monday, a montage of last week’s top plays across all your games</small></div>
           <button class="btn" id="weekly-now">Make one now</button><label class="switch"><input type="checkbox" data-k="weekly"><i></i></label></div>
         <p class="sub-foot" id="smart-foot"></p>
       </div></div>
@@ -309,7 +320,7 @@
     </div>
     <p class="foot" id="mode-foot"></p>
 
-    <h2>Highlight length</h2>
+    <h2 class="adv-sec">Highlight length</h2>
     <div class="list">
       <div class="item"><div class="label">Before a highlight<small>How much of the build-up each highlight keeps</small></div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">After a highlight</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
@@ -319,8 +330,8 @@
     <h2>Shortcut &amp; voice</h2>
     <div class="list">
       <div class="item"><div class="label">Save clip<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
-      <div class="item"><div class="label">Saved with the shortcut<small>The last this-many seconds when you press the shortcut</small></div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
-      <div class="item"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
+      <div class="item adv"><div class="label">Saved with the shortcut<small>The last this-many seconds when you press the shortcut</small></div><div class="stepper" data-k="manual_seconds" data-step="5" data-min="10" data-max="120"><button>−</button><span></span><button>+</button></div></div>
+      <div class="item adv"><div class="label">Sound when saving a clip<small>A short chime when you press the shortcut in game</small></div><label class="switch"><input type="checkbox" data-k="sound_on_save"><i></i></label></div>
       <div class="item"><div class="label">Voice clipping<span class="beta-tag">Beta</span><small id="voice-note">Say “clip that” or “clip it” in game to save a clip</small></div><label class="switch"><input type="checkbox" data-k="voice_clip"><i></i></label></div>
       <div class="item" id="row-vmic"><div class="label">Listen to<small>Only your microphone, only during games. Nothing leaves your PC</small></div><select class="pop" data-k="voice_mic" id="sel-vmic"></select></div>
     </div>
@@ -329,35 +340,39 @@
     <h2>Editor</h2>
     <div class="list">
     <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
-      <div class="item"><div class="label">Music volume</div>
+      <div class="item adv"><div class="label">Music volume</div>
         <input type="range" class="range" id="def-mvol" data-rk="editor_music_volume" min="0" max="100" step="1"><span class="range-val" id="def-mvol-val"></span></div>
-      <div class="item"><div class="label">Game volume<small>How loud the game is under the music</small></div>
+      <div class="item adv"><div class="label">Game volume<small>How loud the game is under the music</small></div>
         <input type="range" class="range" id="def-gvol" data-rk="editor_game_volume" min="0" max="100" step="1"><span class="range-val" id="def-gvol-val"></span></div>
       <div class="item"><div class="label">Show my rank<small>Your rank on the title card of ranked games</small></div><label class="switch"><input type="checkbox" data-k="editor_rank"><i></i></label></div>
     </div>
     <p class="foot">The Smart clipper’s highlight videos use these too.</p>
 
-    <h2 id="keys-h">Editor shortcuts</h2>
+    <h2 id="keys-h" class="adv-sec">Editor shortcuts</h2>
     <div class="list" id="ed-keymap"></div>
     <p class="foot">Click a shortcut, then press the key you want. Backspace removes it.</p>
 
     <h2>Video</h2>
     <div class="list">
-      <div class="item"><div class="label">Record<small>League window records only the game, even when other windows are on top</small></div><div class="seg" data-k="capture_target"><button data-v="game">League window</button><button data-v="screen">Whole screen</button></div></div>
-      <div class="item"><div class="label">Quality</div><div class="seg" data-k="quality"><button data-v="low">Smaller</button><button data-v="standard">Standard</button><button data-v="high">High</button></div></div>
+      <div class="item"><div class="label">Quality<small id="video-preset-note"></small></div>
+        <div class="seg" data-preset="video"><button data-p="light">Light</button><button data-p="balanced">Balanced</button><button data-p="best">Best</button><button data-p="custom">Custom</button></div></div>
+      <div class="custom-box" id="video-custom">
+      <div class="item"><div class="label">Resolution &amp; bitrate</div><div class="seg" data-k="quality"><button data-v="low">Smaller</button><button data-v="standard">Standard</button><button data-v="high">High</button></div></div>
       <div class="item"><div class="label">Frame rate</div><div class="seg" data-k="fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
       <div class="item"><div class="label">Encoder<small>Hardware encoders barely use the CPU</small></div><select class="pop" data-k="encoder" id="sel-encoder"></select></div>
-      <div class="item"><div class="label">Display</div><select class="pop" data-k="monitor" id="sel-monitor"></select></div>
-      <div class="item"><div class="label">Show mouse cursor<small>On AMD graphics, turning this off saves about 110 MB of memory</small></div><label class="switch"><input type="checkbox" data-k="show_cursor"><i></i></label></div>
+      </div>
+      <div class="item adv"><div class="label">Record<small>League window records only the game, even when other windows are on top</small></div><div class="seg" data-k="capture_target"><button data-v="game">League window</button><button data-v="screen">Whole screen</button></div></div>
+      <div class="item adv"><div class="label">Display</div><select class="pop" data-k="monitor" id="sel-monitor"></select></div>
+      <div class="item adv"><div class="label">Show mouse cursor<small>On AMD graphics, turning this off saves about 110 MB of memory</small></div><label class="switch"><input type="checkbox" data-k="show_cursor"><i></i></label></div>
     </div>
     <p class="foot">Use Borderless or Windowed mode in League. Exclusive fullscreen can't be captured.</p>
 
     <h2>Audio</h2>
     <div class="list">
-      <div class="item"><div class="label">Game audio</div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
-      <div class="item"><div class="label">Game volume<small>How loud the game is in your recordings. Above 100% it's boosted, with a limiter so it never distorts</small></div>
+      <div class="item adv"><div class="label">Game audio</div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
+      <div class="item adv"><div class="label">Game volume<small>How loud the game is in your recordings. Above 100% it's boosted, with a limiter so it never distorts</small></div>
         <input type="range" class="range" id="game-vol" min="25" max="300" step="1"><span class="range-val" id="game-vol-val"></span></div>
-      <div class="item"><div class="label">Audio from<small>League only leaves out Discord, music and other apps</small></div><div class="seg" data-k="audio_source"><button data-v="game">League only</button><button data-v="system">All sounds</button></div></div>
+      <div class="item adv"><div class="label">Audio from<small>League only leaves out Discord, music and other apps</small></div><div class="seg" data-k="audio_source"><button data-v="game">League only</button><button data-v="system">All sounds</button></div></div>
       <div class="item"><div class="label">Microphone</div><select class="pop" data-k="microphone" id="sel-mic"></select></div>
     </div>
 
@@ -367,9 +382,9 @@
       <div class="item"><div class="label">Storage limit<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="storage_limit_gb"><option value="10">10 GB</option><option value="20">20 GB</option><option value="50">50 GB</option><option value="100">100 GB</option><option value="250">250 GB</option><option value="500">500 GB</option><option value="0">No limit</option><option value="custom">Custom…</option></select>
         <span id="custom-gb" style="display:none;align-items:center;gap:6px"><input id="custom-gb-in" type="number" min="1" max="2000" step="1" class="keycap" style="min-width:0;width:84px;text-align:right"> GB</span></div>
-      <div class="item" id="row-full"><div class="label">When storage is full<small id="full-note">After the game, Cicora asks you what to delete</small></div>
+      <div class="item adv" id="row-full"><div class="label">When storage is full<small id="full-note">After the game, Cicora asks you what to delete</small></div>
         <select class="pop" data-k="storage_full"><option value="ask">Ask me what to delete</option><option value="oldest">Delete oldest first</option><option value="biggest">Delete biggest first</option><option value="clips">Delete clips only, oldest first</option></select></div>
-      <div class="item"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
+      <div class="item adv"><div class="label">Delete old clips<small>Favorites are never deleted</small></div>
         <select class="pop" data-k="auto_delete_days"><option value="0">Never</option><option value="7">After 1 week</option><option value="14">After 2 weeks</option><option value="30">After 1 month</option><option value="90">After 3 months</option></select></div>
     </div>
 
@@ -388,10 +403,10 @@
     <h2>General</h2>
     <div class="list">
       <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
-      <div class="item"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click Cicora</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
-      <div class="item"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
+      <div class="item adv"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click Cicora</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
+      <div class="item adv"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
       <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
-      <div class="item"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
+      <div class="item adv"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
         <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
       <div class="item"><div class="label">Quit Cicora<small>Closing this window keeps Cicora running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
     </div>
@@ -401,9 +416,9 @@
     <div class="list">
       <div class="item"><div class="label">Appearance</div>
         <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-      <div class="item"><div class="label">Layout<small>Compact fits more on screen: tighter spacing, smaller cards and rows</small></div>
+      <div class="item adv"><div class="label">Layout<small>Compact fits more on screen: tighter spacing, smaller cards and rows</small></div>
         <div class="seg" data-k="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
-      <div class="item"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
+      <div class="item adv"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
         <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
       <div class="item"><div class="label">Accent color</div>
         <div class="swatches" id="accents">
@@ -425,6 +440,8 @@
       <div class="item"><span class="logo" style="--s:44px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg2g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in srgb, var(--accent) 70%, #fff)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--accent) 80%, #000)"/></linearGradient><filter id="lg2sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg2sh)" fill="url(#lg2g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg2g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><div class="label"><b>Cicora</b> <span id="app-version" style="color:var(--text-2)"></span>
         <small>Records your League of Legends games and finds the best moments for you. Free and open source. Formerly CLIPCO.</small><small id="update-status">Checks for updates automatically</small></div>
         <button class="btn" id="update-check">Check for updates</button></div>
+      <div class="item"><div class="label">Updates<small id="chan-note"></small></div>
+        <div class="seg" data-k="update_channel"><button data-v="stable">Stable</button><button data-v="beta">Beta</button></div></div>
       <div class="item"><div class="label">Install updates automatically<small>Only while you're not in a game and the window is closed; Cicora restarts in the tray</small></div><label class="switch"><input type="checkbox" data-k="auto_update"><i></i></label></div>
       <div class="item"><div class="label">Links</div>
         <button class="btn" data-link="repo">GitHub</button><button class="btn" data-link="releases">Release notes</button><button class="btn" data-link="issues">Report a problem</button><button class="btn" data-link="license">License</button></div>
@@ -481,6 +498,15 @@
   <b id="sheet-title"></b><p id="sheet-text"></p>
   <input id="sheet-input" class="sheet-in" style="display:none" maxlength="40" spellcheck="false">
   <div class="btns" id="sheet-btns"></div></div></div>
+<div class="sheet" id="welcome"><div class="box welcome">
+  <span class="logo" style="--s:60px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg3g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in srgb, var(--accent) 70%, #fff)"/><stop offset="1" style="stop-color:color-mix(in srgb, var(--accent) 80%, #000)"/></linearGradient><filter id="lg3sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg3sh)" fill="url(#lg3g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg3g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span>
+  <b>Welcome to Cicora</b><p>How do you want to use it? You can change anything later in Settings.</p>
+  <div class="wel-opts">
+    <button class="wel" data-wel="simple"><b>✨ Make my highlights for me</b><small>After every game, Cicora picks your best plays and makes a 2-minute video with music. Simple settings and a one-click editor.</small></button>
+    <button class="wel" data-wel="control"><b>⚙️ I want full control</b><small>Every mode on, every advanced setting in view, and the editor opens on its full timeline.</small></button>
+  </div>
+  <p class="wel-tip">Tip: play League in <b>Borderless</b> or <b>Windowed</b> mode so Cicora can record it.</p>
+</div></div>
 <div class="ctx" id="ctx"></div>
 <div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
 <div class="rz ne" data-rz="ne"></div><div class="rz nw" data-rz="nw"></div><div class="rz se" data-rz="se"></div><div class="rz sw" data-rz="sw"></div>
@@ -493,6 +519,7 @@
 <script src="/ui/editor.js"></script>
 <script src="/ui/preview.js"></script>
 <script src="/ui/settings.js"></script>
+<script src="/ui/command.js"></script>
 <script src="/ui/start.js"></script>
 </body>
 </html>

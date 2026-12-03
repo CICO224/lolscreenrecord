@@ -5,6 +5,9 @@
 #ifndef AppVersion
   #define AppVersion "1.1.0"
 #endif
+#ifndef AppNumVersion
+  #define AppNumVersion AppVersion
+#endif
 #define AppExe "Cicora.exe"
 #define RepoURL "https://github.com/CICO224/lolscreenrecord"
 
@@ -18,7 +21,7 @@ AppPublisherURL={#RepoURL}
 AppSupportURL={#RepoURL}/issues
 AppUpdatesURL={#RepoURL}/releases
 AppCopyright=Copyright (c) 2026 Richson Limec. MIT License.
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppNumVersion}
 VersionInfoDescription=Cicora Setup
 DefaultDirName={localappdata}\Programs\Cicora
 DisableProgramGroupPage=yes

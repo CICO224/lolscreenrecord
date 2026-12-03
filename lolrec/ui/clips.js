@@ -161,6 +161,12 @@ function renderGrid() {
   list.sort((a, b) => by(a[0]) - by(b[0]));
   const active = $('#f-date').value !== 'any' || champ || play || sort !== 'new' || q;
   $('#f-reset').style.display = active ? '' : 'none';
+  { // one Filter button: shows how many filters are on, and opens by itself while any are
+    const n = [$('#f-date').value !== 'any', champ, play, sort !== 'new'].filter(Boolean).length;
+    $('#f-tog-txt').textContent = n ? `Filter · ${n}` : 'Filter';
+    $('#f-tog').classList.toggle('on', !!n);
+    if (n) $('#fbar').classList.add('open');
+  }
   $('#f-count').textContent = clips.length ? `${list.length} of ${clips.length} clip${clips.length === 1 ? '' : 's'}` : '';
   // newest/oldest first: grouped under the day they were made (Today, Yesterday, Monday…), like Photos
   let last = null;
@@ -505,3 +511,5 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#ctx')) hid
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtx(); });
 window.addEventListener('blur', hideCtx);
 $('main').addEventListener('scroll', hideCtx, { passive: true });
+
+$('#f-tog').onclick = () => $('#fbar').classList.toggle('open');

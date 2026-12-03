@@ -26,7 +26,7 @@ from .ddragon import DataDragon
 from .highlights import THRESHOLDS, Collector, Detector
 from .hotkey import Hotkey
 from .replay import CaptureSession, Library, concat, make_thumbnail, probe_duration
-from .settings import APP_NAME, DATA_DIR, Settings
+from .settings import APP_NAME, DATA_DIR, DEFAULTS, Settings
 from .winutil import copy_file_to_clipboard, copy_text_to_clipboard, play_sound
 
 SOUND_SAVED = Path(__file__).resolve().parent / "ui" / "saved.wav"
@@ -1662,7 +1662,7 @@ class Engine:
 
     def check_update(self) -> dict | None:
         try:
-            self.update = updater.check()
+            self.update = updater.check(self.settings["update_channel"])
         except Exception as exc:  # noqa: BLE001 -- offline etc.
             log.info("update check failed: %s", exc)
         return self.update
@@ -1677,7 +1677,7 @@ class Engine:
         soon as Cicora is idle: no game, nothing saving, window closed."""
         last_check = 0.0
         while True:
-            if updater.feed_url() and time.time() - last_check > 6 * 3600:
+            if updater.feed_url(self.settings["update_channel"]) and time.time() - last_check > 6 * 3600:
                 last_check = time.time()
                 was = self.update
                 if self.check_update() and not was and not self.settings["auto_update"]:
@@ -1783,6 +1783,8 @@ class Engine:
             "monitors": monitor_count(),
             "hotkey_ok": self.hotkey.ok,
             "ffmpeg": self.ffmpeg,
+            "defaults": DEFAULTS,  # for "changed" dots and Reset in Settings
+            "beta": updater.is_beta(),
         }
 
     def state(self) -> dict:

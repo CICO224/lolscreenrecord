@@ -99,6 +99,8 @@ DEFAULTS = {
     "auto_update": True,        # install updates by itself when Cicora is idle
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
+    "update_channel": "stable", # stable | beta (pre-releases: new features to try first)
+    "onboarded": False,         # answered the first-run question ("how do you want to use Cicora?")
 }
 
 CHOICES = {
@@ -117,6 +119,7 @@ CHOICES = {
     "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
     "quality": {"low", "standard", "high"},
     "fps": {30, 60},
+    "update_channel": {"stable", "beta"},
 }
 RANGES = {"pre_seconds": (3, 60), "post_seconds": (1, 20), "manual_seconds": (10, 120),
           "storage_limit_gb": (0, 2000), "monitor": (0, 16), "auto_delete_days": (0, 365),
@@ -156,6 +159,12 @@ class Settings:
             full = self.data["mode"] != "clips"
             self.data.update(rec_full=full, rec_clips=not full, rec_auto=not full)
         self.data["mode"] = "editor" if self.data["rec_full"] else "clips"
+        if isinstance(stored, dict) and stored and "onboarded" not in stored:
+            self.data["onboarded"] = True  # been using it already: no first-run question
+        if not isinstance(stored, dict) or "update_channel" not in stored:
+            from . import __version__
+            if "-beta" in __version__:  # installed a beta: keep getting betas
+                self.data["update_channel"] = "beta"
         if isinstance(stored, dict) and stored:
             # the Smart clipper starts from the choices you had made for both
             for k in ("sensitivity", "kills", "fights", "objectives", "escapes", "assists", "deaths"):

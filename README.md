@@ -134,7 +134,9 @@ for everything else.
 ### 🎨 Feels at home
 Light and dark mode, eight accent colors or **any hex color** (the logo follows it), and your choice of **macOS-style** or **Windows-style**
 window buttons. Every slider moves smoothly when you drag it and in 5% steps with the arrow keys. A **Compact** layout fits more on screen.
-Cicora lives in the tray, starts with Windows if you want it to, and updates itself.
+Cicora lives in the tray, starts with Windows if you want it to, and updates itself. Pick **Stable** (tested releases) or **Beta** (new features first) under Settings › About.
+
+Settings stay simple: each section shows the essentials, with **More options** for the rest, presets like *Short & punchy* with **Custom** for full control, a dot on anything you changed and **Reset to recommended**. Press **Ctrl+K** to jump anywhere or do anything by typing.
 
 <img src="docs/screenshots/settings.png" alt="Settings" width="860">
 

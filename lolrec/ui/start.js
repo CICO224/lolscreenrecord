@@ -17,4 +17,4 @@ tick();
 window.addEventListener('pywebviewready', setupNativeWindow);
 setupNativeWindow();
 loadMusic().then(() => S.hotkey !== undefined && renderSettings());  // fills the default-music picker
-loadSettings(); // editor shortcuts and the rest of your settings
+loadSettings().then(maybeWelcome); // editor shortcuts and the rest of your settings; the first-run question

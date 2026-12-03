@@ -21,6 +21,7 @@ async function showEditorHome() {
   edV().playbackRate = 1; $('#ed-speed').value = '1';
   if (edIsFull()) edFull(false);
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
+  $('#ed-mode').style.display = 'none'; $('#editor').classList.remove('quick');
   $('#ed-title').textContent = 'Editor';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
   const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)).sort((a, b) => (b.started || 0) - (a.started || 0));
@@ -75,14 +76,37 @@ function openEditor(key) {
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
+  $('#ed-mode').style.display = g.edit_of ? 'none' : '';
   const first = ED.moments[0];
   edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays
   edV().src = '/media/' + encodeURIComponent(g.video);
   pvPause(); PV.t = 0; PV.segs = []; pvV().src = edV().src;
   if (!$('#editor').classList.contains('on')) go('editor', true);
   drawEditor();
+  edSetView(g.edit_of ? 'fine' : edViewPref());  // a single clip opens on the timeline
 }
 $('#ed-back').onclick = showEditorHome;
+
+/* ---------- Quick (watch, pick a song, export) or Fine-tune (the full timeline) ---------- */
+const edViewPref = () => { try { return localStorage.getItem('cicora.edView') || 'quick'; } catch (_) { return 'quick'; } };
+function edSetView(v, remember) {
+  const quick = v === 'quick';
+  $('#editor').classList.toggle('quick', quick);
+  $$('#ed-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (remember) try { localStorage.setItem('cicora.edView', v); } catch (_) { }
+  if (quick) { edV().pause(); $('#ed-pv').classList.remove('collapsed'); }  // the preview is the quick view
+  edQuickNote();
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));  // redraw what was hidden
+}
+function edQuickNote() {
+  if (!ED) return;
+  const n = edOut().length;
+  $('#ed-qnote').innerHTML = n
+    ? `<b>✨ Cicora picked ${n} moment${n === 1 ? '' : 's'} for this video.</b><span>Press play to watch it, pick a song, then export.</span><button class="linkish" data-v="fine">Change the picks in Fine-tune ›</button>`
+    : `<b>No moments are picked yet.</b><span>Choose the plays you want on the timeline.</span><button class="linkish" data-v="fine">Open Fine-tune ›</button>`;
+}
+$('#ed-mode').onclick = e => { const b = e.target.closest('button'); if (b) edSetView(b.dataset.v, true); };
+$('#ed-qnote').onclick = e => { const b = e.target.closest('[data-v]'); if (b) edSetView(b.dataset.v, true); };
 
 // Leaving the Editor page unloads both video players (the editor's and the Preview's): a loaded
 // full game holds a video decoder and its frame buffers. Coming back reloads them where you were.
