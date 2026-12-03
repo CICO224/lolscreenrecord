@@ -18,6 +18,29 @@ pub fn queue_info(id: i64) -> Value {
     json!({"queue": id, "queue_name": label, "queue_group": group})
 }
 
+/// Which "Game modes to record" switch (Settings › Recording) a game falls under, from its queue (the
+/// League client) or, when the client didn't answer, the game's own mode name. Unknown → None (recorded).
+pub fn record_group(queue: Option<i64>, game_mode: Option<&str>) -> Option<&'static str> {
+    let mode = game_mode.unwrap_or("").to_ascii_uppercase();
+    if mode == "PRACTICETOOL" || mode == "TUTORIAL" { return Some("custom"); }
+    if let Some(id) = queue.filter(|&q| q >= 0) {
+        return Some(match id {
+            420 => "solo", 440 => "flex", 400 | 430 | 490 | 480 => "normal",
+            450 | 100 | 720 | 2400 => "aram", 1700 | 1710 => "arena",
+            0 | 3100 | 830 | 840 | 850 | 870 | 880 | 890 => "custom",
+            _ => "other",
+        });
+    }
+    Some(match mode.as_str() {
+        "ARAM" => "aram", "CHERRY" => "arena",
+        "" | "CLASSIC" => return None, // unknown, or Summoner's Rift: ranked, normal or custom can't be told apart
+        _ => "other",
+    })
+}
+
+pub const RECORD_GROUPS: [(&str, &str); 7] = [("solo", "Ranked Solo/Duo"), ("flex", "Ranked Flex"), ("normal", "Normal games"),
+    ("aram", "ARAM"), ("arena", "Arena"), ("custom", "Custom games, Practice Tool and Co-op vs AI"), ("other", "Other modes")];
+
 pub fn league_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![];
     let pd = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
@@ -196,6 +219,23 @@ pub fn game_timeline(game_id: i64, champion_name: impl Fn(&str) -> Option<String
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn game_mode_switches() {
+        use super::record_group as g;
+        assert_eq!(g(Some(420), Some("CLASSIC")), Some("solo"));
+        assert_eq!(g(Some(440), None), Some("flex"));
+        assert_eq!(g(Some(490), Some("CLASSIC")), Some("normal"));
+        assert_eq!(g(Some(450), Some("ARAM")), Some("aram"));
+        assert_eq!(g(Some(1700), Some("CHERRY")), Some("arena"));
+        assert_eq!(g(Some(0), Some("CLASSIC")), Some("custom"));
+        assert_eq!(g(Some(-1), Some("PRACTICETOOL")), Some("custom"));
+        assert_eq!(g(Some(1900), Some("URF")), Some("other"));
+        // without the League client: only modes the game itself names
+        assert_eq!(g(None, Some("ARAM")), Some("aram"));
+        assert_eq!(g(None, Some("CLASSIC")), None);
+        assert_eq!(g(None, None), None);
+    }
+
     #[test]
     fn ranks_and_queues() {
         assert_eq!(super::rank_text(Some(&serde_json::json!({"tier": "Gold", "division": "II", "lp": 45}))), "GOLD II  ·  45 LP");

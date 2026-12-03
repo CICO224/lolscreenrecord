@@ -89,7 +89,8 @@ function render(s) {
     if (s.game_started) parts.push(mmss(Date.now() / 1000 - s.game_started) + ' in game');
     if (s.source) parts.push(s.source + (s.audio_scope === 'game' ? ' + League audio' : ''));
     sub = parts.join(' · ') || 'In game';
-  } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
+  } else if (s.in_game && s.skipped) { title = 'Not recording this game'; sub = `${s.skipped} is turned off in Settings › Recording`; }
+  else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
   else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
   setText($('#hero-title'), title); setText($('#hero-sub'), sub);
   // not in a game: no empty live feed, and a line saying what CLIPCO will do in your next game

@@ -47,6 +47,7 @@ pub struct Rec {
     game_clips: Vec<Value>,                   // this game's highlights, for the post-game notification
     force_screen: bool,
     restarts: u32,
+    pub skipped: Option<String>, // this game's mode is off in Settings › Recording: its name, and nothing is recorded
 }
 
 impl Rec {
@@ -184,6 +185,14 @@ impl App {
     }
 
     fn handle(&self, client: &live::LiveClient, feed: Feed) {
+        let skipped = self.rec.lock().skipped.is_some();
+        if skipped { // a game mode you don't record: wait for it to end, touching nothing
+            if matches!(feed, Feed::Disconnected) {
+                { let mut r = self.rec.lock(); r.skipped = None; r.in_game = false; r.game_started = None; }
+                self.feed("Game ended", "info", None);
+            }
+            return;
+        }
         match feed {
             Feed::Connected { player, backlog } => self.game_started(client, player, &backlog),
             Feed::Event(ev) => self.game_event(&ev),
@@ -193,6 +202,24 @@ impl App {
 
     fn game_started(&self, client: &live::LiveClient, player: Option<String>, backlog: &[Value]) {
         if self.quitting.load(Ordering::SeqCst) { return; } // closing (an update): the next CLIPCO records it from the start
+        // Settings › Recording › Game modes: is this one recorded?
+        let queue = crate::lcu::current_queue();
+        let mode = client.game_mode();
+        if let Some(g) = crate::lcu::record_group(queue.as_ref().and_then(|q| q["queue"].as_i64()), mode.as_deref()) {
+            if !self.settings.bool(&format!("rec_q_{g}")) {
+                let name = queue.as_ref().and_then(|q| q["queue_name"].as_str().map(String::from))
+                    .or_else(|| crate::lcu::RECORD_GROUPS.iter().find(|(k, _)| *k == g).map(|(_, n)| n.to_string())).unwrap_or_default();
+                {
+                    let mut r = self.rec.lock();
+                    r.in_game = true; r.player = player; r.game_started = Some(now()); r.game_key = None;
+                    r.detector = None; r.events = None; r.skipped = Some(name.clone());
+                }
+                self.feed.lock().clear();
+                self.feed(&format!("Not recording this game: {name} is off in Settings › Recording"), "info", None);
+                eprintln!("game mode {g} ({name}) is off: not recording");
+                return;
+            }
+        }
         let players = client.players();
         let s = &self.settings;
         // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
@@ -657,7 +684,11 @@ impl App {
     pub fn save_manual(&self) -> bool {
         let (has_session, full_key) = { let r = self.rec.lock();
             (r.session.is_some(), r.session.as_ref().filter(|s| s.ring_seconds.is_none()).and(r.game_key.clone())) };
-        if !has_session { self.notify("Not recording — clips are available during a game", true); return false; }
+        if !has_session {
+            let skipped = self.rec.lock().skipped.clone();
+            self.notify(&match skipped { Some(n) => format!("Not recording — {n} is off in Settings › Recording"), None => "Not recording — clips are available during a game".into() }, true);
+            return false;
+        }
         if self.settings.bool("sound_on_save") { crate::winutil::play_saved_sound(); }
         let t = now();
         let secs = self.settings.int("manual_seconds") as f64;
@@ -710,7 +741,7 @@ impl App {
     pub fn enabled_changed(&self) {
         let collector = self.rec.lock().collector.clone();
         let mut r = self.rec.lock();
-        if !r.in_game { return; }
+        if !r.in_game || r.skipped.is_some() { return; }
         if self.settings.bool("enabled") { self.start_capture(&mut r); }
         else { drop(r); if let Some(c) = collector { c.flush(); } let mut r = self.rec.lock(); self.stop_capture(&mut r, true); }
     }

@@ -35,6 +35,8 @@ pub fn defaults() -> &'static Map<String, Value> {
         let v = json!({
             "enabled": true, "keep_games": "auto",
             "rec_full": true, "rec_clips": true, "rec_auto": true, "mode": "editor",
+            "rec_q_solo": true, "rec_q_flex": true, "rec_q_normal": true, "rec_q_aram": true, "rec_q_arena": true,
+            "rec_q_custom": true, "rec_q_other": true,
             "sensitivity": "balanced",
             "clip_kills": true, "clip_fights": true, "clip_objectives": true, "clip_escapes": true,
             "clip_assists": false, "clip_deaths": false, "highlight_reel": true,

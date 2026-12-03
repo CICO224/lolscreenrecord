@@ -81,6 +81,7 @@ impl Tray {
         let mut r = a.rec.lock();
         let recording = r.session.as_mut().map_or(false, |s| s.running());
         if recording { return (1, format!("CLIPCO — recording{}", r.champion().map(|c| format!(" ({c})")).unwrap_or_default())); }
+        if let Some(n) = &r.skipped { return (0, format!("CLIPCO — not recording ({n})")); }
         if r.in_game { return (0, "CLIPCO — in game".into()); }
         (0, "CLIPCO — waiting for a match".into())
     }

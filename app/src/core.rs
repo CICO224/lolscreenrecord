@@ -101,7 +101,7 @@ impl App {
         let (source, scope, mode, buffered) = (s.map(|s| if s.cfg.window.is_some() { "League window" } else { "Whole screen" }),
             s.and_then(|s| s.audio_scope), s.map_or_else(|| self.settings.str("mode"), |s| s.mode.to_string()), s.map_or(0.0, |s| s.buffered_seconds()));
         let recorder_pid = s.and_then(|s| s.pid());
-        let (in_game, player, champion, started) = (r.in_game, r.player.clone(), r.champion(), r.game_started);
+        let (in_game, player, champion, started, skipped) = (r.in_game, r.player.clone(), r.champion(), r.game_started, r.skipped.clone());
         drop(r);
         // all of CLIPCO, as Task Manager counts it: this process, ffmpeg, and the window's WebView2 processes
         let (cpu, parts) = crate::usage::tree(recorder_pid);
@@ -114,7 +114,7 @@ impl App {
         let voice = self.voice_info();
         let (nav, update, update_progress) = (self.nav.lock().clone(), self.update.lock().clone(), self.update_progress.lock().clone());
         json!({
-            "ready": ready, "enabled": self.settings.bool("enabled"), "in_game": in_game, "recording": recording,
+            "ready": ready, "enabled": self.settings.bool("enabled"), "in_game": in_game, "recording": recording, "skipped": skipped,
             "source": source, "audio_scope": scope, "mode": mode, "buffered": buffered,
             "player": player.as_deref().map(|p| p.split('#').next().unwrap_or(p)), "champion": champion,
             "game_started": if in_game { json!(started) } else { Value::Null },

@@ -14,6 +14,8 @@
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
+  <a href="#how-clipco-compares">Compare</a>
+  &nbsp;·&nbsp;
   <a href="#faq">FAQ</a>
   &nbsp;·&nbsp;
   <a href="#for-developers">Developers</a>
@@ -61,6 +63,10 @@ one) that sees how much is happening on screen. Turn the vision model off on a w
 **Clips** and the **Smart clipper** each have their own settings: how picky to be, and which plays count. For
 example, Clips can save **only kills** while the Smart clipper's video also has teamfights and objectives.
 Clips you save yourself always count.
+
+**Pick the game modes** it records (Settings → Recording → Game modes): Ranked Solo/Duo, Ranked Flex,
+Normals, ARAM, Arena, Custom & Practice Tool, and other modes. Turn off ARAM, say, and CLIPCO leaves
+those games alone: no recording, no clips, no highlight video.
 
 **🎙️ Voice clipping (beta):** say **"clip that"** or **"ClipCo, clip that"** in game and it saves a
 clip, like the shortcut. Speech is recognized on your PC by [Vosk](https://alphacephei.com/vosk),
@@ -165,6 +171,29 @@ quality. Press **Ctrl+K** to jump anywhere or do anything by typing.
   window's graphics acceleration to save more memory while it's open.
 - Captures **only the League window** and **only League's sound**, so Discord, music and other
   apps stay out of your clips.
+
+## How CLIPCO compares
+
+CLIPCO does one game, League of Legends, and tries to do it really well. Here's how it stacks up
+against the tools League players usually use instead:
+
+| | **CLIPCO** | NVIDIA App (Instant Replay) | OBS Studio | Outplayed |
+| --- | --- | --- | --- | --- |
+| Price | Free, open source | Free | Free, open source | Free with ads; paid Premium |
+| Graphics cards | AMD, NVIDIA, Intel (or CPU) | NVIDIA only | Any | Any |
+| Starts recording when your match loads | ✅ | You turn on Instant Replay | You press Record | ✅ |
+| Finds your League plays (kills, teamfights, steals…) | ✅ From the game's own events | Only in games with NVIDIA Highlights | ❌ Save clips by hotkey yourself | ✅ |
+| Timeline of the game's events to review it | ✅ Review mode | ❌ | ❌ | ✅ |
+| Makes a highlight video with music for you | ✅ Smart clipper, cut to the beat | ❌ | ❌ | |
+| League match history and scoreboard | ✅ | ❌ | ❌ | |
+| Choose which game modes are recorded | ✅ | ❌ | ❌ | |
+| Needs another platform running | No | No | No | Overwolf |
+| Ads | None | None | None | In the free version |
+
+Each of the others is better at something: OBS for streaming and custom scenes, the NVIDIA App
+for any game with almost no setup on an NVIDIA card, and Outplayed for thousands of games. If you
+mostly play League and want your highlights made for you, that's what CLIPCO is for. (Blank cells:
+we couldn't confirm it either way. Compared December 2026; these apps change, so check their sites.)
 
 ## FAQ
 
