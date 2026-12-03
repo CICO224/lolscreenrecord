@@ -115,7 +115,8 @@ impl Listener {
     }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(c) = self.child.lock().as_mut() { let _ = c.kill(); }
+        let mut g = self.child.lock();
+        if let Some(c) = g.as_mut() { let _ = c.kill(); }
     }
 }
 
@@ -146,7 +147,7 @@ fn listen(ffmpeg: &std::path::Path, mic: &str, stop: &AtomicBool, child: &Mutex<
         }
     }
     unsafe { free(rec) };
-    if let Some(c) = child.lock().as_mut() { let _ = c.kill(); }
+    { let mut g = child.lock(); if let Some(c) = g.as_mut() { let _ = c.kill(); } }
     res
 }
 

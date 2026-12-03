@@ -32,7 +32,7 @@ impl App {
         })));
     }
 
-    pub fn voice_stop(&self) { if let Some(v) = self.voice.lock().take() { v.stop(); } }
+    pub fn voice_stop(&self) { let v = self.voice.lock().take(); if let Some(v) = v { v.stop(); } }
 
     pub fn voice_info(&self) -> Value {
         let mut v = self.voice_setup.info();
@@ -115,7 +115,9 @@ impl App {
                 }
             }
             let idle = !self.rec.lock().in_game && self.tasks.lock().is_empty() && !self.window_open();
-            if let Some(u) = self.update.lock().clone() {
+            // (read first: a lock taken inside `if let` stays held for the whole block, and installing locks it again)
+            let pending = self.update.lock().clone();
+            if let Some(u) = pending {
                 if self.settings.bool("auto_update") && idle {
                     self.tell(&format!("Updating CLIPCO to {}…", u["version"].as_str().unwrap_or("")), false, true);
                     self.install_update();
@@ -137,12 +139,13 @@ impl App {
             let id = now().to_bits();
             app.tasks.lock().push((id, label));
             let res = updater::download_and_launch(&info, &data_dir().join("update"), &|done, total| {
-                if let Some(p) = app.update_progress.lock().as_mut() { p["done"] = json!(done); p["total"] = json!(total); }
+                let mut g = app.update_progress.lock();
+                if let Some(p) = g.as_mut() { p["done"] = json!(done); p["total"] = json!(total); }
             });
             app.tasks.lock().retain(|(i, _)| *i != id);
             match res {
                 Ok(()) => {
-                    if let Some(p) = app.update_progress.lock().as_mut() { p["stage"] = json!("install"); }
+                    { let mut g = app.update_progress.lock(); if let Some(p) = g.as_mut() { p["stage"] = json!("install"); } }
                     // the installer waits for CLIPCO to close, then installs and starts it again
                     if let Some(q) = app.quit_hook.get() { q(); }
                 }

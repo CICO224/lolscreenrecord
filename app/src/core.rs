@@ -105,6 +105,13 @@ impl App {
         // all of CLIPCO, as Task Manager counts it: this process, ffmpeg, and the window's WebView2 processes
         let (cpu, parts) = crate::usage::tree(recorder_pid);
         let (app_mb, ffmpeg_mb, window_mb) = parts;
+        // each value is read on its own (one lock at a time): a status request must never wait on two
+        let feed: Vec<Value> = self.feed.lock().iter().take(25).cloned().collect();
+        let (error, notice) = (self.error.lock().clone(), self.notice.lock().clone());
+        let busy = self.tasks.lock().last().map(|t| t.1.clone());
+        let hotkey_ok = self.hotkey.lock().ok;
+        let voice = self.voice_info();
+        let (nav, update, update_progress) = (self.nav.lock().clone(), self.update.lock().clone(), self.update_progress.lock().clone());
         json!({
             "ready": ready, "enabled": self.settings.bool("enabled"), "in_game": in_game, "recording": recording,
             "source": source, "audio_scope": scope, "mode": mode, "buffered": buffered,
@@ -112,13 +119,13 @@ impl App {
             "game_started": if in_game { json!(started) } else { Value::Null },
             "encoder": if ready { json!(crate::capture::encoder_name(&self.encoder())) } else { Value::Null },
             "cpu": (cpu * 10.0).round() / 10.0, "memory": app_mb + ffmpeg_mb + window_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": window_mb},
-            "vision": if self.settings.bool("vision") { self.vision_setup.info() } else { Value::Null }, "feed": self.feed.lock().iter().take(25).cloned().collect::<Vec<_>>(),
-            "error": *self.error.lock(), "notice": *self.notice.lock(), "busy": self.tasks.lock().last().map(|t| t.1.clone()),
-            "hotkey": self.settings.str("hotkey"), "hotkey_ok": self.hotkey.lock().ok,
-            "voice": self.voice_info(),
+            "vision": if self.settings.bool("vision") { self.vision_setup.info() } else { Value::Null }, "feed": feed,
+            "error": error, "notice": notice, "busy": busy,
+            "hotkey": self.settings.str("hotkey"), "hotkey_ok": hotkey_ok,
+            "voice": voice,
             "storage_over": self.storage_over(), "storage_full": self.settings.str("storage_full"),
             "library_version": self.library().version.load(std::sync::atomic::Ordering::Relaxed),
-            "nav": *self.nav.lock(), "update": *self.update.lock(), "update_progress": *self.update_progress.lock(), "version": VERSION,
+            "nav": nav, "update": update, "update_progress": update_progress, "version": VERSION,
         })
     }
 
