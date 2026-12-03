@@ -100,6 +100,8 @@ small.warn { color: var(--orange, #ff9f0a); }
 /* ---------- simple first, advanced one click away ---------- */
 .item.adv { display: none; }
 .more-open > .item.adv { display: flex; }
+.more-row .more-tog, h2.adv-sec .sec-tog, h2.adv-sec .adv-tag { display: none; }
+h2.adv-sec { cursor: default; }
 .more-row { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; position: relative; }
 .more-row::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: .5px solid var(--hairline); }
 .more-tog { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 500; padding: 4px 0; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

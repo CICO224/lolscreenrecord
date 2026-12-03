@@ -100,14 +100,16 @@ function rvStrip() {
   if (!ED || !RV || !RV.items.length) { strip.innerHTML = ''; strip.classList.toggle('empty', true); return; }
   strip.classList.remove('empty');
   const dur = edDur(), pxPerSec = $('#ed-scroll').clientWidth * ED.zoom / dur, pct = v => Math.min(100, v / dur * 100);
+  // in Review, the category you picked in the list is all the timeline shows too
+  const f = edReview() && RV.filter !== 'all' ? RV.filter : null, ok = it => !f || it.cat === f;
   let html = '';
   RV.items.forEach((it, i) => {
-    if (it.cat === 'fight') html += `<div class="evfight" style="left:${pct(it.v - 2)}%;width:${Math.max(.3, pct(it.end + 2) - pct(it.v - 2))}%" data-ev="${i}"></div>`;
+    if (it.cat === 'fight' && ok(it)) html += `<div class="evfight" style="left:${pct(it.v - 2)}%;width:${Math.max(.3, pct(it.end + 2) - pct(it.v - 2))}%" data-ev="${i}"></div>`;
   });
   // your kills, deaths and assists: portraits, in two rows so close ones don't cover each other
   const ends = [-1e9, -1e9], SZ = 24;
   RV.items.forEach((it, i) => {
-    if (!rvMine(it) && !(it.mine && it.cat === 'objective' && it.moment)) return;
+    if (!ok(it) || (!rvMine(it) && !(it.mine && it.cat === 'objective' && it.moment))) return;
     const x = it.v * pxPerSec;
     let row = ends.findIndex(e => e <= x - SZ / 2 - 2); if (row < 0) row = ends[0] <= ends[1] ? 0 : 1;
     ends[row] = x + SZ / 2;
@@ -115,6 +117,7 @@ function rvStrip() {
   });
   // everyone else's kills (dots) and objectives (small team-colored tags) underneath
   RV.items.forEach((it, i) => {
+    if (!ok(it)) return;
     if (it.cat === 'other') html += `<i class="evdot ${it.ally === false ? 'enemy' : it.ally ? 'ally' : ''}" data-ev="${i}" style="left:${pct(it.v)}%"></i>`;
     else if (it.cat === 'objective' && !it.moment) html += `<b class="evobj ${it.ally === false ? 'enemy' : it.ally ? 'ally' : ''} ${it.mine ? 'mine' : ''}" data-ev="${i}" style="left:${pct(it.v)}%">${OBJ_GLYPH[it.obj] || '•'}</b>`;
     else if (it.moment && !rvMine(it) && it.cat !== 'fight') html += `<button class="evm sm ${it.cat}" data-ev="${i}" style="left:${pct(it.v)}%;top:5px;--c:${rvRing(it)}">${rvIcon(it)}</button>`;
@@ -141,6 +144,7 @@ function rvTip(x, y, v, it) {
   evTip.style.top = Math.max(8, y - h - 14) + 'px';
 }
 const rvTipOff = () => { evTip.classList.remove('on'); clearTimeout(tipT); };
+document.addEventListener('pointermove', e => { if (evTip.classList.contains('on') && !e.target.closest('#ed-inner')) rvTipOff(); }, { passive: true });
 $('#ed-inner').addEventListener('pointermove', e => {
   if (!ED || e.buttons) return rvTipOff();
   const m = e.target.closest('[data-ev]'), r = $('#ed-inner').getBoundingClientRect();
@@ -208,6 +212,23 @@ function rvStep(dir) {
   const hit = dir > 0 ? list.find(it => at(it) > t + .5) : [...list].reverse().find(it => at(it) < t - 1.5);
   if (hit) rvJump(hit, !edV().paused || dir > 0);
 }
+
+/* the list folds away to give the video the room (remembered), and Review fills the window: no empty space under it */
+const rvSetOpen = open => {
+  $('#editor').classList.toggle('rv-closed', !open);
+  try { localStorage.setItem('cicora.rvOpen', open ? '1' : '0'); } catch (_) { }
+  requestAnimationFrame(() => { rvFit(); if (ED) drawEditor(); });
+};
+try { $('#editor').classList.toggle('rv-closed', localStorage.getItem('cicora.rvOpen') === '0'); } catch (_) { }
+$('#rv-hide').onclick = () => rvSetOpen(false);
+$('#rv-show').onclick = () => rvSetOpen(true);
+function rvFit() {
+  const fs = $('#ed-fs');
+  if (!edReview() || fs.classList.contains('full')) { fs.style.height = ''; return; }
+  const top = fs.getBoundingClientRect().top + $('main').scrollTop - $('main').getBoundingClientRect().top;
+  fs.style.height = Math.max(420, $('main').clientHeight - top - 16) + 'px';
+}
+window.addEventListener('resize', () => { clearTimeout(rvFit.t); rvFit.t = setTimeout(() => { rvFit(); if (ED && edReview()) rvStrip(); }, 80); });
 
 /* open a full game straight in Review (from Clips, or the Editor's game cards) */
 function openReview(key, from) {

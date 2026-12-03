@@ -99,6 +99,7 @@ function edSetView(v, remember) {
   if (remember && !review) try { localStorage.setItem('cicora.edView', v); } catch (_) { }
   if (quick) { edV().pause(); $('#ed-pv').classList.remove('collapsed'); }  // the preview is the quick view
   if (review) { pvPause(); if (ED) { ED.sel = null; ED.loop = false; if (ED.rec != null) markMoment(); } rvDraw(); }
+  rvFit();
   edQuickNote();
   requestAnimationFrame(() => { if (!quick && ED) drawEditor(); window.dispatchEvent(new Event('resize')); });  // redraw what was hidden (the timeline needs its width)
 }
@@ -316,9 +317,17 @@ $('#ed-vol').onchange = blurAfterDrag; // keep Space/arrows for the editor
 edV().addEventListener('volumechange', edVolUI);
 edVolUI();
 $('#ed-undo').onclick = edUndo;
-$('#ed-zin').onclick = () => { ED.zoom = Math.min(16, ED.zoom * 2); drawEditor(); followHead(); };
-$('#ed-zout').onclick = () => { ED.zoom = Math.max(1, ED.zoom / 2); drawEditor(); };
-$('#ed-scroll').addEventListener('wheel', e => { if (!e.ctrlKey || !ED) return; e.preventDefault(); ED.zoom = Math.min(16, Math.max(1, ED.zoom * (e.deltaY < 0 ? 1.25 : .8))); drawEditor(); }, { passive: false });
+// zoom around a point of the timeline: the mouse (Ctrl+scroll) or the playhead (the − / + buttons)
+function edZoom(z, clientX) {
+  const sc = $('#ed-scroll'), r = sc.getBoundingClientRect(), inner = $('#ed-inner');
+  const x = clientX != null ? clientX - r.left : edV().currentTime / edDur() * inner.offsetWidth - sc.scrollLeft;
+  const frac = (sc.scrollLeft + x) / inner.offsetWidth;
+  ED.zoom = Math.min(16, Math.max(1, z)); drawEditor();
+  sc.scrollLeft = frac * inner.offsetWidth - x;
+}
+$('#ed-zin').onclick = () => edZoom(ED.zoom * 2);
+$('#ed-zout').onclick = () => edZoom(ED.zoom / 2);
+$('#ed-scroll').addEventListener('wheel', e => { if (!e.ctrlKey || !ED) return; e.preventDefault(); edZoom(ED.zoom * (e.deltaY < 0 ? 1.25 : .8), e.clientX); }, { passive: false });
 function followHead() { const sc = $('#ed-scroll'); sc.scrollLeft = edV().currentTime / edDur() * sc.scrollWidth - sc.clientWidth / 2; }
 $('#ed-filters').addEventListener('click', e => { const c = e.target.closest('[data-filter]'); if (c) { ED.filter = c.dataset.filter; drawEditor(); } });
 $('#ed-intro').onchange = () => ED && drawSummary();
@@ -478,6 +487,7 @@ function edIsFull() { return $('#ed-fs').classList.contains('full'); }
 function edFull(on = !edIsFull()) {
   if (on === edIsFull()) return;
   $('#ed-fs').classList.toggle('full', on);
+  rvFit();  // Review sizes itself to the window; fullscreen fills the screen instead
   const b = $('#ed-full');
   b.classList.toggle('active', on);
   edKeyTitles();

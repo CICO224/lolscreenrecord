@@ -196,6 +196,7 @@
           <input type="range" class="range sm ed-vol" id="ed-vol" min="0" max="100" step="1" title="Volume (scroll to adjust)">
           <span class="ed-sep"></span>
           <button class="icon-btn" id="ed-undo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+          <button class="icon-btn" id="rv-show" title="Show what happened"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16M11 10l-2 2 2 2"/></svg></button>
           <button class="icon-btn" id="ed-full" title="Fullscreen (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
         </div>
         <div class="ed-tl">
@@ -213,7 +214,8 @@
       </div>
       <div class="card ed-insp" id="ed-insp"></div>
       <div class="card ed-rv" id="ed-rv">
-        <div class="rv-head"><b>What happened</b><small id="rv-sum"></small></div>
+        <div class="rv-head"><b>What happened</b><small id="rv-sum"></small>
+          <button class="icon-btn" id="rv-hide" title="Hide the list"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16M8.5 10l2 2-2 2"/></svg></button></div>
         <div class="chips" id="rv-filters"></div>
         <div class="rv-list" id="rv-list"></div>
         <div class="rv-note" id="rv-note"></div>

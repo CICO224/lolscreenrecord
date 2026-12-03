@@ -404,15 +404,16 @@ function renderLevels() {
   }
   for (const r of $$('#settings .more-row')) {
     const c = r.parentElement, k = secName(c) + (c.closest('.mode-card') ? ':' + c.closest('.mode-card').id : '');
-    const open = k in st ? st[k] : all;
+    const open = true;  // each pane is short enough to show everything (no "More options" fold)
     c.classList.toggle('more-open', open);
     const hidden = $$(':scope > .item.adv', c).filter(x => x.style.display !== 'none');
     const changed = hidden.flatMap(x => keysIn(x)).filter(isChanged).length;
     $('.more-tog span', r).textContent = open ? 'Fewer options' : `More options${changed ? ` · ${changed} changed` : ''}`;
-    $('.reset-sec', r).style.display = keysIn(c.closest('.list')).some(isChanged) ? '' : 'none';
+    const resettable = keysIn(c.closest('.list')).some(isChanged);
+    $('.reset-sec', r).style.display = resettable ? '' : 'none'; r.style.display = resettable ? '' : 'none';
   }
   for (const h of $$('#settings h2.adv-sec')) {
-    const k = 'sec:' + h.firstChild.textContent.trim(), open = k in st ? st[k] : all;
+    const open = true;
     h.classList.toggle('open', open); $('.sec-tog span', h).textContent = open ? 'Hide' : 'Show';
     for (let el = h.nextElementSibling; el && el.tagName !== 'H2'; el = el.nextElementSibling) el.classList.toggle('sec-hidden', !open);
   }
