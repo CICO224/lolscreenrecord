@@ -160,6 +160,65 @@ function fillChampions() {
   sel.innerHTML = '<option value="">All champions</option>' + champs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   sel.value = champs.includes(cur) ? cur : '';
 }
+/* ---------- grouped by year, month and day (folds are remembered); each game's videos in one folder ---------- */
+const TREE_KEY = 'cicora.tree';
+const treeState = () => { try { return JSON.parse(localStorage.getItem(TREE_KEY) || '{}') || {}; } catch (_) { return {}; } };
+const treeOpen = (key, dflt) => { const st = treeState(); return key in st ? !!st[key] : dflt; };
+document.addEventListener('click', e => {
+  const h = e.target.closest('[data-tk] > .thead'); if (!h) return;
+  const sec = h.parentElement, open = sec.classList.contains('closed');
+  sec.classList.toggle('closed', !open);
+  const st = treeState(); st[sec.dataset.tk] = open;
+  try { localStorage.setItem(TREE_KEY, JSON.stringify(st)); } catch (_) { }
+});
+const CHEV = '<svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+/* entries: [{ t: seconds, n: how many videos, html }] in display order -> years > months > days.
+   The newest year and month start open (with their days); older ones start folded. */
+function timeTree(entries, unit, bodyClass, ns = '') {  // ns: each list folds on its own
+  const years = new Map();
+  for (const e of entries) {
+    const d = new Date((e.t || 0) * 1000), y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
+    if (!years.has(y)) years.set(y, new Map());
+    const months = years.get(y);
+    if (!months.has(m)) months.set(m, new Map());
+    const days = months.get(m);
+    if (!days.has(day)) days.set(day, { t: e.t, list: [] });
+    days.get(day).list.push(e);
+  }
+  const count = n => `${n} ${unit}${n === 1 ? '' : 's'}`, sum = l => l.reduce((a, e) => a + (e.n || 1), 0);
+  const head = (lvl, label, n) => `<button class="thead ${lvl}">${CHEV}<b>${esc(label)}</b><small>${count(n)}</small></button>`;
+  const firstY = years.keys().next().value, firstM = years.size ? years.get(firstY).keys().next().value : null;
+  return [...years].map(([y, months]) => {
+    const yOpen = treeOpen(`${ns}y${y}`, y === firstY);
+    const mHtml = [...months].map(([m, days]) => {
+      const newest = y === firstY && m === firstM, mk = `${ns}m${y}-${m + 1}`;
+      const mName = new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long' });
+      const dHtml = [...days].map(([day, { t, list }]) => {
+        const dk = `${ns}d${y}-${m + 1}-${day}`;
+        return `<div class="tgroup d ${treeOpen(dk, true) ? '' : 'closed'}" data-tk="${dk}">${head('d', dayLabel(t), sum(list))}
+          <div class="tbody ${bodyClass}">${list.map(e => e.html).join('')}</div></div>`;
+      }).join('');
+      const n = [...days.values()].reduce((a, d) => a + sum(d.list), 0);
+      return `<div class="tgroup m ${treeOpen(mk, newest) ? '' : 'closed'}" data-tk="${mk}">${head('m', mName, n)}<div class="tbody">${dHtml}</div></div>`;
+    }).join('');
+    const n = [...months.values()].reduce((a, ds) => a + [...ds.values()].reduce((b, d) => b + sum(d.list), 0), 0);
+    return `<div class="tgroup y ${yOpen ? '' : 'closed'}" data-tk="${ns}y${y}">${head('y', String(y), n)}<div class="tbody">${mHtml}</div></div>`;
+  }).join('');
+}
+// one game's full game and clips, together: a folder with the champion, result, mode and KDA
+function gameFolder(g, items, open) {
+  const full = items.find(([c]) => c.kind === 'game'), clipsN = items.length - (full ? 1 : 0);
+  const res = g.result === 'win' ? '<span class="res win">Victory</span>' : g.result === 'lose' ? '<span class="res lose">Defeat</span>' : '';
+  const kda = g.kills != null && (g.kills || g.deaths || g.assists) ? `${g.kills} / ${g.deaths} / ${g.assists}` : '';
+  const what = [full ? 'Full game' : '', clipsN ? `${clipsN} clip${clipsN === 1 ? '' : 's'}` : ''].filter(Boolean).join(' + ');
+  const art = g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : '';
+  const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+  items.sort((a, b) => (b[0].kind === 'game') - (a[0].kind === 'game') || (a[0].created || 0) - (b[0].created || 0));  // full game first, then in game order
+  return `<div class="gfolder ${open ? '' : 'closed'}" data-tk="g${esc(g.key)}"><button class="thead g"><span class="gf-art" ${art}></span>
+      <span class="gf-txt"><b>${esc(g.champion || 'Match')}${res}</b><small>${[queueLabel(g), kda, what, time].filter(Boolean).map(esc).join(' · ')}</small></span>${CHEV}</button>
+    <div class="tbody cgrid">${items.map(([c, i]) => card(c, i)).join('')}</div></div>`;
+}
+
 function renderGrid() {
   fillChampions(); renderFolders();
   const q = ($('#search').value || '').trim().toLowerCase();
@@ -181,13 +240,23 @@ function renderGrid() {
     if (n) $('#fbar').classList.add('open');
   }
   $('#f-count').textContent = clips.length ? `${list.length} of ${clips.length} clip${clips.length === 1 ? '' : 's'}` : '';
-  // newest/oldest first: grouped under the day they were made (Today, Yesterday, Monday…), like Photos
-  let last = null;
+  // newest/oldest first: under the year, month and day of the game, with each game's videos in one folder
   const byDay = sort === 'new' || sort === 'old';
-  $('#grid').innerHTML = list.length ? list.map(([c, i]) => {
-    const d = byDay ? dayLabel(c.created) : null, head = d && d !== last ? `<h3 class="gday">${esc(d)}</h3>` : '';
-    last = d; return head + card(c, i);
-  }).join('')
+  $('#grid').classList.toggle('tree', byDay && !!list.length);
+  let entries = list.map(([c, i]) => ({ t: at(c), n: 1, html: card(c, i), c, i }));
+  if (byDay) {
+    const groups = new Map();
+    for (const e of entries) { const g = clipGame(e.c); if (g && isMatch(g)) { if (!groups.has(g.key)) groups.set(g.key, []); groups.get(g.key).push(e); } }
+    let firstFolder = true;
+    entries = entries.flatMap(e => {
+      const g = clipGame(e.c), grp = g && groups.get(g.key);
+      if (!grp || grp.length < 2) return [e];  // a lone video stays a plain card
+      if (grp[0] !== e) return [];             // the folder sits where its game's first video was
+      const open = treeOpen(`g${g.key}`, firstFolder); firstFolder = false;
+      return [{ t: e.t, n: grp.length, html: gameFolder(g, grp.map(x => [x.c, x.i]), open) }];
+    });
+  }
+  $('#grid').innerHTML = list.length ? (byDay ? timeTree(entries, 'video', 'cgrid') : entries.map(e => e.html).join(''))
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${folderSel && !clips.some(c => c.folder === folderSel) ? 'This folder is empty. Drag clips onto it, or right-click a clip → Move to Folder.' : clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
 }
 // a highlight's tags ("Triple kill", "Teamfight won 3–1", "Baron steal"…) -> the kind of play

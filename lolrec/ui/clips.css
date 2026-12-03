@@ -83,6 +83,36 @@
 .clip .thumb .dur, .clip .thumb .kind { z-index: 1; }
 .kind.video { background: linear-gradient(135deg, #ff375f, #ff9f0a); }
 /* day headers in the grid, like Photos */
+/* grouped by year > month > day, each game's videos in a folder (the folds are remembered) */
+.grid.tree { display: block; }
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 18px; }
+.compact .cgrid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 12px; }
+.cgrid .clip { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.tgroup { margin-bottom: 6px; }
+.tgroup.closed > .tbody, .gfolder.closed > .tbody { display: none; }
+.thead { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 6px 4px; margin: 0; color: var(--text);
+  font: inherit; text-align: left; border-radius: 8px; cursor: pointer; }
+.thead:hover { background: var(--fill); }
+.thead .chev { width: 14px; height: 14px; color: var(--text-3); transition: transform .18s; flex: none; transform: rotate(90deg); }
+.closed > .thead .chev { transform: none; }
+.thead small { color: var(--text-3); font-size: 12px; font-weight: 500; }
+.thead.y b { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+.thead.m b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.thead.d b { font-size: 15px; font-weight: 600; }
+.tgroup.y > .tbody { padding-left: 4px; }
+.tgroup.m { margin-top: 4px; }
+.tgroup.m > .tbody { padding: 2px 0 8px 22px; }
+.tgroup.d > .tbody { padding: 6px 0 16px 22px; }
+.gfolder { grid-column: 1 / -1; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.gfolder > .thead.g { padding: 8px 12px 8px 8px; border-radius: 0; gap: 12px; }
+.gfolder > .thead.g .chev { margin-left: auto; }
+.gf-art { width: 92px; height: 52px; border-radius: 8px; background: var(--fill) center 20% / cover no-repeat; flex: none; }
+.gf-txt { display: grid; gap: 3px; min-width: 0; }
+.gf-txt b { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.gf-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-txt .res { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 7px; border-radius: 99px; color: #fff; }
+.gf-txt .res.win { background: var(--green); } .gf-txt .res.lose { background: var(--red); }
+.gfolder > .cgrid { padding: 6px 14px 16px; border-top: .5px solid var(--hairline); }
 .grid .gday { grid-column: 1 / -1; margin: 10px 0 -8px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
 .grid .gday:first-child { margin-top: 0; }
 

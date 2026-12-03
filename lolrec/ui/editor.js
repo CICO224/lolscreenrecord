@@ -41,10 +41,8 @@ async function showEditorHome() {
         <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
   };
   let html = '';
-  if (games.length) {
-    const days = new Map();
-    for (const g of games) { const d = dayLabel(g.started); if (!days.has(d)) days.set(d, []); days.get(d).push(g); }
-    html = [...days].map(([d, gs]) => `<h2 class="eday">${esc(d)}<small>${gs.length} game${gs.length === 1 ? '' : 's'}</small></h2><div class="egames">${gs.map(gameCard).join('')}</div>`).join('');
+  if (games.length) {  // under the year, month and day they were played, folding like Clips
+    html = `<div class="etree">${timeTree(games.map(g => ({ t: g.started, n: 1, html: gameCard(g) })), 'game', 'egames', 'e')}</div>`;
   } else html = '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>';
   if (edits.length) html += `<h2 class="eday">Clips you’re editing</h2><div class="egames">${edits.map(g => `<button class="egame" data-open="${esc(g.key)}">
       <div class="art" ${g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : ''}></div>
