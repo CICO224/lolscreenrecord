@@ -20,7 +20,7 @@
 .play span { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.85); display: grid; place-items: center; }
 .play svg { width: 18px; height: 18px; fill: #1d1d1f; stroke: none; margin-left: 3px; }
 .clip b { display: block; margin: 9px 2px 1px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.clip small { display: block; margin: 0 2px; color: var(--text-2); font-size: 12px; }
+.clip small { display: block; margin: 0 2px; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent { display: grid; gap: 14px; }
 .recent .clip { display: flex; gap: 12px; align-items: center; }
 .recent .clip .thumb { width: 132px; flex: none; }

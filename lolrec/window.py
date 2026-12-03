@@ -27,6 +27,8 @@ class MONITORINFO(ctypes.Structure):
 user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 user32.MonitorFromWindow.restype = ctypes.c_void_p
 user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(MONITORINFO)]
+user32.MonitorFromRect.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD]
+user32.MonitorFromRect.restype = ctypes.c_void_p
 
 
 def _rect(hwnd: int) -> tuple[int, int, int, int]:
@@ -42,6 +44,36 @@ def _work_area(hwnd: int) -> tuple[int, int, int, int]:
     user32.GetMonitorInfoW(user32.MonitorFromWindow(wintypes.HWND(hwnd), MONITOR_DEFAULTTONEAREST), ctypes.byref(mi))
     w = mi.rcWork
     return w.left, w.top, w.right - w.left, w.bottom - w.top
+
+
+# Where the window was when you closed it: it opens there again, at that size (or filling the screen).
+def load_place(path: Path) -> dict | None:
+    try:
+        p = json.loads(path.read_text(encoding="utf-8"))
+        x, y, w, h = (int(v) for v in p["rect"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if w < 400 or h < 300:
+        return None
+    r = wintypes.RECT(x, y, x + w, y + h)
+    mon = user32.MonitorFromRect(ctypes.byref(r), 0)  # 0: none if that spot is off every screen now
+    if not mon:
+        return None
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    user32.GetMonitorInfoW(mon, ctypes.byref(mi))
+    wa = mi.rcWork  # keep the title bar on screen and the window no bigger than the screen
+    w, h = min(w, wa.right - wa.left), min(h, wa.bottom - wa.top)
+    x = max(wa.left, min(x, wa.right - w))
+    y = max(wa.top, min(y, wa.bottom - h))
+    return {"rect": (x, y, w, h), "zoomed": bool(p.get("zoomed")), "dpi": int(p.get("dpi") or 96)}
+
+
+def save_place(path: Path, rect, zoomed: bool, dpi: int) -> None:
+    try:
+        path.write_text(json.dumps({"rect": list(rect), "zoomed": zoomed, "dpi": dpi}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def available() -> bool:
@@ -176,8 +208,16 @@ def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
     webview.settings["DRAG_REGION_SELECTOR"] = ".drag"
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True  # buttons in the title bar stay clickable
     api = Api()
+    place_file = storage.parent / "window-place.json"
+    place = load_place(place_file) if x is None else None  # (tests open it off-screen)
+    size = dict(width=1120, height=760)
+    if place:  # pywebview takes logical pixels; the saved place is physical
+        k = 96 / place["dpi"]
+        px, py, pw, ph = place["rect"]
+        size = dict(width=round(pw * k), height=round(ph * k))
+        x, y = round(px * k), round(py * k)
     win = webview.create_window(
-        "CLIPCO", url, js_api=api, width=1120, height=760, min_size=(860, 560), x=x, y=y, focus=focus,
+        "CLIPCO", url, js_api=api, **size, min_size=(860, 560), x=x, y=y, focus=focus,
         frameless=True, easy_drag=False, shadow=True,
         background_color="#1e1e1e" if dark else "#f5f5f7")
     api._window = win
@@ -186,8 +226,27 @@ def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
         hwnd = api._hwnd()
         _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)  # Windows 11 rounded corners
         _dwm(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, int(dark))
+        if place:
+            if _rect(hwnd) != place["rect"]:  # a screen with another scale: put it exactly back
+                user32.SetWindowPos(wintypes.HWND(hwnd), None, *place["rect"], SWP_NOZORDER | SWP_NOACTIVATE)
+            if place["zoomed"]:
+                api._fill(hwnd)
+        elif x is None:  # first time: the middle of the screen
+            ax, ay, aw, ah = _work_area(hwnd)
+            _, _, w, h = _rect(hwnd)
+            user32.SetWindowPos(wintypes.HWND(hwnd), None, ax + (aw - w) // 2, ay + (ah - h) // 2, w, h,
+                                SWP_NOZORDER | SWP_NOACTIVATE)
+
+    def closing():
+        hwnd = api._hwnd()
+        if hwnd and place_file and x != -20000:
+            zoomed = api.is_zoomed()
+            rect = api._filled or _rect(hwnd)  # filling the screen: remember the size it goes back to
+            if not user32.IsIconic(wintypes.HWND(hwnd)):
+                save_place(place_file, rect, zoomed, user32.GetDpiForWindow(wintypes.HWND(hwnd)) or 96)
 
     win.events.shown += shown
+    win.events.closing += closing
     win.events.maximized += api._maximized_by_windows
     storage.mkdir(parents=True, exist_ok=True)
     webview.start(gui="edgechromium", storage_path=str(storage), private_mode=False, debug=False)
