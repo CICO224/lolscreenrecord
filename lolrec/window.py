@@ -15,8 +15,33 @@ from ctypes import wintypes
 from pathlib import Path
 
 user32 = ctypes.windll.user32
-DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND = 20, 33, 2
+DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMWCP_DONOTROUND = 20, 33, 2, 1
 SWP_NOZORDER, SWP_NOACTIVATE = 0x4, 0x10
+SW_RESTORE, MONITOR_DEFAULTTONEAREST = 9, 2
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = ctypes.c_void_p
+user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(MONITORINFO)]
+
+
+def _rect(hwnd: int) -> tuple[int, int, int, int]:
+    r = wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r))
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def _work_area(hwnd: int) -> tuple[int, int, int, int]:
+    """The screen the window is on, minus the taskbar (what a normal maximized window fills)."""
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    user32.GetMonitorInfoW(user32.MonitorFromWindow(wintypes.HWND(hwnd), MONITOR_DEFAULTTONEAREST), ctypes.byref(mi))
+    w = mi.rcWork
+    return w.left, w.top, w.right - w.left, w.bottom - w.top
 
 
 def available() -> bool:
@@ -68,6 +93,7 @@ class Api:
     def __init__(self):
         self._window = None
         self._zoomed = False
+        self._filled = None  # the size to go back to while the window fills the screen
 
     def _hwnd(self) -> int:
         return int(_own_window() or 0)
@@ -78,20 +104,51 @@ class Api:
     def minimize(self):
         self._window.minimize()
 
+    # Maximize fills the screen's work area (everything but the taskbar), like any Windows app. A frameless
+    # window that Windows maximizes itself covers the taskbar, so CLIPCO sizes the window instead.
     def is_zoomed(self) -> bool:
         hwnd = self._hwnd()
-        return bool(user32.IsZoomed(wintypes.HWND(hwnd))) if hwnd else self._zoomed
+        if not hwnd:
+            return self._zoomed
+        if self._filled and _rect(hwnd) != _work_area(hwnd):
+            self._filled = None  # dragged or resized away since: it's a normal window again
+        return bool(self._filled) or bool(user32.IsZoomed(wintypes.HWND(hwnd)))
 
     def zoom(self):
-        # toggle between the normal and the maximized size, from the window's real state
-        # (the maximized/restored events also flip it, so never toggle a cached flag)
-        target = not self.is_zoomed()
-        if target:
-            self._window.maximize()
+        """Toggle between the normal size and filling the screen (above the taskbar)."""
+        hwnd = self._hwnd()
+        if not hwnd:
+            return False
+        if self.is_zoomed():
+            self._unfill(hwnd)
         else:
-            self._window.restore()
-        self._zoomed = target
-        return target
+            self._fill(hwnd)
+        return self.is_zoomed()
+
+    def _fill(self, hwnd: int) -> None:
+        if user32.IsZoomed(wintypes.HWND(hwnd)):  # maximized by Windows (Win+Up, snapping to the top): undo that first
+            user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
+        self._filled = self._filled or _rect(hwnd)
+        x, y, w, h = _work_area(hwnd)
+        user32.SetWindowPos(wintypes.HWND(hwnd), None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)
+        _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND)  # square corners, like a maximized window
+        self._zoomed = True
+
+    def _unfill(self, hwnd: int) -> None:
+        if user32.IsZoomed(wintypes.HWND(hwnd)):
+            user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
+        if self._filled:
+            x, y, w, h = self._filled
+            user32.SetWindowPos(wintypes.HWND(hwnd), None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)
+        self._filled = None
+        _dwm(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND)
+        self._zoomed = False
+
+    def _maximized_by_windows(self) -> None:
+        """Win+Up or dragging to the top of the screen maximized it over the taskbar: fill the work area instead."""
+        hwnd = self._hwnd()
+        if hwnd and user32.IsZoomed(wintypes.HWND(hwnd)):
+            self._fill(hwnd)
 
     def fullscreen(self, on):
         """Fill the screen (the editor's fullscreen view) or go back."""
@@ -131,8 +188,7 @@ def run(url: str, storage: Path, appearance: str = "auto", x: int | None = None,
         _dwm(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, int(dark))
 
     win.events.shown += shown
-    win.events.maximized += lambda: setattr(api, "_zoomed", True)
-    win.events.restored += lambda: setattr(api, "_zoomed", False)
+    win.events.maximized += api._maximized_by_windows
     storage.mkdir(parents=True, exist_ok=True)
     webview.start(gui="edgechromium", storage_path=str(storage), private_mode=False, debug=False)
 
