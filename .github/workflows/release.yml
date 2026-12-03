@@ -28,6 +28,14 @@ jobs:
         with:
           toolchain: "1.100.1"
 
+      # and only that one: the cache is labelled with every installed Rust version, so the machine's own
+      # (which varies) would make every run miss it
+      - name: Remove other Rust versions
+        shell: pwsh
+        run: |
+          rustup toolchain list | Where-Object { $_ -notmatch "^1\.100\.1-" } | ForEach-Object { rustup toolchain uninstall ($_ -split " ")[0] }
+          rustup toolchain list
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "app -> target"
