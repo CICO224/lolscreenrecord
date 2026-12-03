@@ -22,6 +22,12 @@ jobs:
 
       # the compiled libraries from the default branch's last CI run (see ci.yml), so only CLIPCO itself
       # and whatever changed since gets compiled
+      # one Rust version everywhere: GitHub's machines don't all have the same one, and the cache only
+      # matches builds made with the same version (bump it here and in release.yml / ci.yml together)
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "app -> target"
