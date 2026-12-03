@@ -51,6 +51,53 @@ pub fn play_saved_sound() {
     }
 }
 
+/// Put a file on the clipboard (paste it into Discord or a chat), as Explorer's copy does.
+pub fn copy_file_to_clipboard(path: &Path) -> bool {
+    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use std::os::windows::ffi::OsStrExt;
+    let Ok(abs) = std::fs::canonicalize(path) else { return false };
+    let s = abs.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    let wide: Vec<u16> = std::ffi::OsStr::new(&s).encode_wide().chain([0, 0]).collect();
+    // DROPFILES { pFiles: 20, pt: (0,0), fNC: 0, fWide: 1 } then the double-null-terminated list
+    let mut buf: Vec<u8> = vec![];
+    buf.extend(20u32.to_le_bytes()); buf.extend([0u8; 8]); buf.extend(0u32.to_le_bytes()); buf.extend(1u32.to_le_bytes());
+    for w in &wide { buf.extend(w.to_le_bytes()); }
+    unsafe {
+        let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, buf.len()) else { return false };
+        let p = GlobalLock(h) as *mut u8;
+        if p.is_null() { return false; }
+        std::ptr::copy_nonoverlapping(buf.as_ptr(), p, buf.len());
+        let _ = GlobalUnlock(h);
+        if OpenClipboard(None).is_err() { return false; }
+        let _ = EmptyClipboard();
+        let ok = SetClipboardData(15 /* CF_HDROP */, HANDLE(h.0)).is_ok();
+        let _ = CloseClipboard();
+        let _: HGLOBAL = h;
+        ok
+    }
+}
+
+pub fn copy_text_to_clipboard(text: &str) -> bool {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) else { return false };
+        let p = GlobalLock(h) as *mut u16;
+        if p.is_null() { return false; }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
+        let _ = GlobalUnlock(h);
+        if OpenClipboard(None).is_err() { return false; }
+        let _ = EmptyClipboard();
+        let ok = SetClipboardData(13 /* CF_UNICODETEXT */, HANDLE(h.0)).is_ok();
+        let _ = CloseClipboard();
+        ok
+    }
+}
+
 /// Open an https link in the default browser (callers build the URL; pages can't pass one in).
 pub fn open_url(url: &str) {
     if url.starts_with("https://") {

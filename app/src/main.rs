@@ -6,6 +6,10 @@ mod audio;
 mod capture;
 mod core;
 mod ddragon;
+mod edit;
+mod exports;
+mod lcu;
+mod smart;
 mod highlights;
 mod hotkey;
 mod library;
@@ -31,6 +35,7 @@ fn main() {
     tauri::Builder::default()
         // a second CLIPCO.exe just opens this one's window
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::open(app)))
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             window::win_minimize, window::win_close, window::win_is_zoomed, window::win_zoom,
             window::win_fullscreen, window::win_drag, window::win_bounds, window::win_set_bounds])
@@ -40,6 +45,11 @@ fn main() {
                 .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lolrec/music"));
             let core = core::App::new(music);
             app.manage(core.clone());
+            { // Windows notifications ("Saved: Triple kill", "Your highlight video is ready")
+                use tauri_plugin_notification::NotificationExt;
+                let h = app.handle().clone();
+                let _ = core.notify_hook.set(Box::new(move |title: &str, body: &str| { let _ = h.notification().builder().title(title).body(body).show(); }));
+            }
             core.start(); // watch for games and record them
             app.manage(window::Port(port));
 

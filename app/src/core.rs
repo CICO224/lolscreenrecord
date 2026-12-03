@@ -40,6 +40,14 @@ pub struct App {
     pub hotkey: Mutex<crate::hotkey::Hotkey>,
     pub tasks: Mutex<Vec<(u64, String)>>,
     pub this: OnceLock<Weak<App>>,
+    // after the game (exports.rs)
+    pub taste: crate::smart::Taste,
+    pub exports: Mutex<Option<std::sync::mpsc::Sender<crate::exports::Job>>>,
+    pub notify_hook: OnceLock<Box<dyn Fn(&str, &str) + Send + Sync>>,
+    pub region_cache: OnceLock<String>,
+    pub review_tried: Mutex<std::collections::HashMap<String, f64>>,
+    pub storage_warned: Mutex<bool>,
+    pub smart_after: Mutex<std::collections::HashSet<String>>,
 }
 
 pub fn find_ffmpeg() -> Option<PathBuf> {
@@ -60,7 +68,10 @@ impl App {
         let app = Arc::new(App { settings, library: RwLock::new(library), ddragon: DataDragon::new(data_dir().join("ddragon")),
             music_dir, ffmpeg: find_ffmpeg(), rec: Mutex::new(Default::default()), feed: Mutex::new(VecDeque::new()),
             error: Mutex::new(None), notice: Mutex::new(None), encoders: RwLock::new(vec![]), microphones: RwLock::new(vec![]),
-            ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new() });
+            ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new(),
+            taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), notify_hook: OnceLock::new(),
+            region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false),
+            smart_after: Mutex::new(Default::default()) });
         let _ = app.this.set(Arc::downgrade(&app));
         app
     }
@@ -99,10 +110,10 @@ impl App {
     pub fn options(&self) -> Value {
         let regions: Map<String, Value> = REGIONS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         json!({
-            "regions": regions, "detected_region": null,
+            "regions": regions, "detected_region": if self.settings.str("region") == "auto" { json!(self.region()) } else { Value::Null },
             "encoders": self.encoders.read().iter().map(|e| json!({"id": e, "name": crate::capture::encoder_name(e)})).collect::<Vec<_>>(),
             "microphones": *self.microphones.read(),
-            "taste": {}, "keep_model": null, "monitors": crate::capture::monitor_count(), "hotkey_ok": self.hotkey.lock().ok,
+            "taste": self.taste.summary(), "keep_model": self.taste.model_info(), "monitors": crate::capture::monitor_count(), "hotkey_ok": self.hotkey.lock().ok,
             "ffmpeg": self.ffmpeg.as_ref().map(|p| p.display().to_string()),
             "defaults": defaults(), "beta": VERSION.contains("-beta"),
         })
@@ -112,6 +123,7 @@ impl App {
     pub fn apply_settings(&self, changes: &Map<String, Value>) -> Map<String, Value> {
         let applied = self.settings.update(changes);
         if applied.contains_key("hotkey") { self.set_hotkey(); }
+        if applied.contains_key("enabled") { self.enabled_changed(); }
         if applied.contains_key("output_dir") {
             *self.library.write() = Arc::new(Library::new(self.settings.output_dir()));
         }

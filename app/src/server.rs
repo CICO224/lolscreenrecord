@@ -84,7 +84,7 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
         "/api/review" => {
             let game = query.split('&').find_map(|kv| kv.strip_prefix("game="))
                 .map(|v| percent_decode_str(v).decode_utf8_lossy().into_owned()).unwrap_or_default();
-            return json_resp(blocking(move || app.review(&game)).await);
+            return json_resp(blocking(move || app.review_full(&game)).await);
         }
         _ => {}
     }
@@ -226,12 +226,75 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
                 .filter_map(|v| v.as_str().map(String::from)).take(500).collect();
             ok(app.library().set_folder(&ids, &s(&body, "folder")))
         }
-        "/api/clip/favorite" => {
-            let mut m = Map::new(); m.insert("fav".into(), json!(body.get("fav").and_then(Value::as_bool).unwrap_or(false)));
-            app.library().set_meta(&s(&body, "id"), m); ok(true)
-        }
+        "/api/clip/favorite" => { app.set_favorite(&s(&body, "id"), body.get("fav").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
         "/api/clip/rename" => { app.library().rename(&s(&body, "id"), &s(&body, "title")); ok(true) }
-        "/api/clip/delete" => { app.library().delete(&s(&body, "id")); ok(true) }
+        "/api/clip/delete" => { app.delete_clip(&s(&body, "id")); ok(true) }
+        "/api/clip/edit" => {
+            let id = s(&body, "id");
+            let key = blocking(move || app.clip_project(&id)).await;
+            json_resp(json!({"ok": key.is_some(), "game": key}))
+        }
+        "/api/clip/trim" => {
+            let (a, b) = (body.get("start").and_then(Value::as_f64), body.get("end").and_then(Value::as_f64));
+            ok(match (a, b) { (Some(a), Some(b)) => app.trim_clip(&s(&body, "id"), a, b), _ => false })
+        }
+        "/api/clip/export" => {
+            let focus = body.get("focus").and_then(Value::as_f64).filter(|f| f.is_finite()).unwrap_or(0.5);
+            let (id, preset) = (s(&body, "id"), s(&body, "preset"));
+            ok(blocking(move || app.export_clip(&id, &preset, focus)).await)
+        }
+        "/api/clip/upload" => ok(app.upload_clip(&s(&body, "id"))),
+        "/api/reel" => {
+            let ids: Vec<String> = body.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+            ok(app.custom_reel(&s(&body, "game"), &ids, body.get("intro").and_then(Value::as_bool).unwrap_or(false)))
+        }
+        "/api/highlights" => {
+            let ranges = body.get("ranges").and_then(Value::as_array).cloned().unwrap_or_default();
+            let vertical = body.get("vertical").and_then(Value::as_f64).filter(|v| v.is_finite());
+            let batch = body.get("batch").and_then(Value::as_array).and_then(|b| {
+                let (i, n) = (b.first()?.as_i64()?, b.get(1)?.as_i64()?);
+                (b.len() == 2 && 1 <= i && i <= n && n <= 500).then_some((i, n))
+            });
+            let ok_ = blocking(move || app.export_highlights(&s(&body, "game"), &ranges, body.get("intro").and_then(Value::as_bool).unwrap_or(false),
+                &s(&body, "title"), body.get("music").unwrap_or(&Value::Null), vertical, &s(&body, "mode"), body.get("rank").and_then(Value::as_bool).unwrap_or(false), batch)).await;
+            ok(ok_)
+        }
+        "/api/rank" => { let g = s(&body, "game"); json_resp(json!({"rank": blocking(move || app.rank(&g)).await})) }
+        "/api/loudness" => {
+            let ranges = body.get("ranges").and_then(Value::as_array).cloned().unwrap_or_default();
+            let g = s(&body, "game");
+            json_resp(json!({"db": blocking(move || app.loudness(&g, &ranges)).await}))
+        }
+        "/api/music/add" => {
+            let picked = blocking(|| rfd::FileDialog::new().set_title("Choose a song for your highlight videos")
+                .add_filter("Music", &["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"]).pick_file()).await;
+            let added = picked.as_ref().and_then(|p| app.add_music(p));
+            json_resp(json!({"ok": added.is_some(), "id": added, "cancelled": picked.is_none(), "music": app.music()}))
+        }
+        "/api/music/remove" => json_resp(json!({"ok": app.remove_music(&s(&body, "id")), "music": app.music()})),
+        "/api/open-profile" => {
+            let region = Some(s(&body, "region")).filter(|r| !r.is_empty()).unwrap_or_else(|| app.region());
+            let url = crate::lcu::opgg_url(&region, &s(&body, "name"), &s(&body, "tag"));
+            if let Some(u) = &url { winutil::open_url(u); }
+            ok(url.is_some())
+        }
+        "/api/game/keep" => ok(app.keep_game(&s(&body, "game"), body.get("keep").and_then(Value::as_bool).unwrap_or(false))),
+        "/api/storage/clean" => { let w = s(&body, "what"); json_resp(json!({"removed": blocking(move || app.clean(&w)).await})) }
+        "/api/smart/make" => ok(app.smart_video_now(&s(&body, "game"))),
+        "/api/weekly" => ok(blocking(move || app.make_weekly(None, None)).await),
+        "/api/taste/reset" => { app.taste.reset(); ok(true) }
+        "/api/pick-folder" => {
+            let cur = app.settings.str("output_dir");
+            let c2 = cur.clone();
+            let chosen = blocking(move || rfd::FileDialog::new().set_title("Choose where CLIPCO saves your clips").set_directory(&c2).pick_folder()).await;
+            json_resp(json!({"chosen": chosen.map(|p| p.display().to_string()), "current": cur}))
+        }
+        "/api/output-folder" => {
+            let (p, mv) = (s(&body, "path"), body.get("move").and_then(Value::as_bool).unwrap_or(false));
+            let a = app.clone();
+            let done = blocking(move || a.change_output(&p, mv)).await;
+            json_resp(json!({"ok": done, "settings": app.settings.all()}))
+        }
         "/api/game/skin" => {
             let key = s(&body, "game");
             let Some(skin) = body.get("skin").and_then(Value::as_i64) else { return ok(false) };

@@ -152,6 +152,91 @@ impl Library {
         self.save(&data);
     }
 
+    // -- storage --
+    fn favorites(&self) -> std::collections::HashSet<String> {
+        let _g = self.lock.lock();
+        self.load().iter().filter(|(_, v)| v["fav"] == true).map(|(k, _)| k.clone()).collect()
+    }
+
+    /// Videos oldest first, with their sizes.
+    fn sized(&self) -> Vec<(PathBuf, u64, f64)> {
+        let mut v: Vec<(PathBuf, u64, f64)> = self.videos().into_iter().map(|p| { let s = p.metadata().map(|m| m.len()).unwrap_or(0); let t = mtime(&p); (p, s, t) }).collect();
+        v.sort_by(|a, b| a.2.total_cmp(&b.2));
+        v
+    }
+
+    /// How many bytes the videos are over the limit (0 when they fit or there's no limit).
+    pub fn over_limit(&self, max: u64) -> u64 {
+        if max == 0 { return 0; }
+        self.sized().iter().map(|x| x.1).sum::<u64>().saturating_sub(max)
+    }
+
+    /// Delete non-favorite videos until the folder fits: oldest or biggest first, optionally only clips
+    /// (never full games or reels); videos in `keep` stay. Returns how many bytes are still over.
+    pub fn enforce_limit(&self, max: u64, order: &str, clips_only: bool, keep: &[String]) -> u64 {
+        if max == 0 { return 0; }
+        let favs = self.favorites();
+        let files = self.sized();
+        let mut total: u64 = files.iter().map(|x| x.1).sum();
+        let data = { let _g = self.lock.lock(); self.load() };
+        let kind = |n: &str| data.get(n).and_then(|m| m["kind"].as_str()).unwrap_or("clip").to_string();
+        let mut victims: Vec<&(PathBuf, u64, f64)> = files.iter().filter(|(p, _, _)| {
+            let n = p.file_name().unwrap().to_string_lossy().into_owned();
+            !favs.contains(&n) && !keep.contains(&n) && !(clips_only && matches!(kind(&n).as_str(), "game" | "reel"))
+        }).collect();
+        if order == "biggest" { victims.sort_by(|a, b| b.1.cmp(&a.1)); }
+        for (p, size, _) in victims {
+            if total <= max { break; }
+            total -= size;
+            self.delete(&p.file_name().unwrap().to_string_lossy());
+        }
+        total.saturating_sub(max)
+    }
+
+    /// Delete non-favorite videos older than `days`; returns how many.
+    pub fn delete_older_than(&self, days: i64) -> usize {
+        if days <= 0 { return 0; }
+        let cutoff = crate::capture::now() - days as f64 * 86400.0;
+        let favs = self.favorites();
+        let old: Vec<String> = self.sized().into_iter().filter(|(_, _, t)| *t < cutoff).map(|(p, _, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+            .filter(|n| !favs.contains(n)).collect();
+        for n in &old { self.delete(n); }
+        old.len()
+    }
+
+    /// Move every video, sidecar, thumbnail, export and the index into `target` (merging); returns how many videos moved.
+    pub fn move_to(&self, target: &Path) -> usize {
+        let _ = std::fs::create_dir_all(target);
+        let _g = self.lock.lock();
+        let data = self.load();
+        let other: Map<String, Value> = std::fs::read_to_string(target.join(".library.json")).ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let mut merged = other.clone();
+        for (k, v) in &data { if k != "_games" { merged.insert(k.clone(), v.clone()); } }
+        let mut games = other.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
+        games.extend(data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default());
+        merged.insert("_games".into(), Value::Object(games));
+        let mut moved = 0;
+        for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.join(&n).exists() { continue; }
+            if std::fs::rename(e.path(), target.join(&n)).is_ok() || (std::fs::copy(e.path(), target.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok()) { moved += 1; }
+        }
+        for sub in [".thumbs", "Exports"] {
+            let src = self.folder.join(sub);
+            if !src.is_dir() { continue; }
+            let _ = std::fs::create_dir_all(target.join(sub));
+            for e in std::fs::read_dir(&src).into_iter().flatten().flatten() {
+                let to = target.join(sub).join(e.file_name());
+                if !to.exists() && std::fs::rename(e.path(), &to).is_err() { let _ = std::fs::copy(e.path(), &to).map(|_| std::fs::remove_file(e.path())); }
+            }
+            let _ = std::fs::remove_dir(&src);
+        }
+        let _ = std::fs::write(target.join(".library.json"), serde_json::to_string_pretty(&Value::Object(merged)).unwrap_or_default());
+        let _ = std::fs::remove_file(self.index_path());
+        moved
+    }
+
     // -- folders (only in CLIPCO: the files stay where they are) --
     pub fn folders(&self) -> Vec<String> {
         let _g = self.lock.lock();

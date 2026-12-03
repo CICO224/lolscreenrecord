@@ -13,10 +13,13 @@ use std::time::Duration;
 use crate::capture::{self, find_game, make_thumbnail, now, probe_duration, CaptureConfig, CaptureSession};
 use crate::core::App;
 use crate::highlights::{threshold, Collector, Detector, Moment};
+#[allow(unused_imports)]
+use crate::exports;
 use crate::live::{self, name_key, same_player, Feed};
 use crate::settings::data_dir;
 
 pub const RING_SECONDS: u32 = 180; // the replay buffer; bounds the longest automatic clip
+#[allow(dead_code)]
 const CLIP_KINDS: [(&str, &str); 6] = [("kill", "clip_kills"), ("fight", "clip_fights"), ("objective", "clip_objectives"),
     ("escape", "clip_escapes"), ("assist", "clip_assists"), ("death", "clip_deaths")];
 const OBJ_KEYS: [&str; 8] = ["kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors"];
@@ -40,6 +43,8 @@ pub struct Rec {
     game_id: u64,
     dead_times: Vec<(f64, f64)>,
     dead_since: Option<f64>,
+    smart_parts: Vec<(f64, PathBuf, Value)>, // highlights kept aside for the Smart clipper (no Full game)
+    game_clips: Vec<Value>,                   // this game's highlights, for the post-game notification
     force_screen: bool,
     restarts: u32,
 }
@@ -133,6 +138,8 @@ impl App {
             }
             app.set_hotkey();
             app.ready.store(true, Ordering::SeqCst);
+            let a = app.clone();
+            std::thread::spawn(move || { a.cleanup(); a.backfill_queues(None); std::thread::sleep(Duration::from_secs(60)); a.weekly_check(); });
             let w = app.clone();
             std::thread::spawn(move || w.watchdog());
             let client = live::LiveClient::new();
@@ -209,7 +216,7 @@ impl App {
             r.events = Some(vec![]);
             for ev in backlog { r.count_objective(ev); r.log_event(ev); }
             r.game_started = Some(now());
-            r.moments.clear(); r.dead_times.clear(); r.dead_since = None; r.force_screen = false;
+            r.moments.clear(); r.smart_parts.clear(); r.game_clips.clear(); r.dead_times.clear(); r.dead_since = None; r.force_screen = false;
             r.game_key = Some(key.clone());
             r.clock = client.game_time().map(|g| (now(), g));
             r.game_id += 1;
@@ -230,6 +237,8 @@ impl App {
         }
         let (app, gid) = (self.me(), self.rec.lock().game_id);
         std::thread::spawn(move || app.poll_health(gid));
+        let (app, k) = (self.me(), key.clone());
+        std::thread::spawn(move || app.label_game(&k)); // queue and rank, from the League client
         let app = self.me();
         std::thread::spawn(move || { // the mode can take a moment to show up
             let c = live::LiveClient::new();
@@ -304,12 +313,28 @@ impl App {
         let collector = self.rec.lock().collector.clone();
         if let Some(c) = collector { c.flush(); }
         self.save_events();
-        {
+        let (key, full, clips, kept) = {
             let mut r = self.rec.lock();
+            let full = r.session.as_ref().map_or(false, |s| s.mode == "editor");
+            let key = r.game_key.clone();
+            if self.settings.bool("rec_auto") && full { if let Some(k) = &key { self.smart_after.lock().insert(k.clone()); } } // made once the full game is saved
             self.stop_capture(&mut r, true);
             r.in_game = false;
-        }
+            (key, full, std::mem::take(&mut r.game_clips), std::mem::take(&mut r.smart_parts))
+        };
         self.feed("Game ended", "info", None);
+        if self.settings.bool("rec_auto") && !full && !kept.is_empty() {
+            let (app, k) = (self.me(), key.clone());
+            let temp = data_dir().join("smart").join(safe(key.as_deref().unwrap_or("game")));
+            std::thread::spawn(move || app.smart_from_clips(k, kept, temp));
+        }
+        let app = self.me();
+        std::thread::spawn(move || app.cleanup());
+        let app = self.me();
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(120)); app.weekly_check(); });
+        if let Some(k) = key.clone() { let app = self.me(); std::thread::spawn(move || app.backfill_queues(Some(&k))); }
+        if self.settings.str("keep_games") == "ask" { if let Some(k) = &key { self.library().set_game(k, obj(json!({"pending": true}))); } }
+        self.session_summary(key.as_deref(), &clips);
     }
 
     fn save_events(&self) {
@@ -480,6 +505,8 @@ impl App {
                 make_thumbnail(&ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())), (dur / 2.0).min(60.0));
                 lib.add(&out, obj(json!({"title": title, "kind": "game", "champion": champ, "duration": dur, "game": game_key})));
                 self.notify(&format!("Saved {} ({}:{:02})", title.to_lowercase(), (dur / 60.0) as u64, (dur % 60.0) as u64), false);
+                self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
+                if let Some(k) = &game_key { if self.smart_after.lock().remove(k) { self.smart_video(k); } }
             } else {
                 self.notify("Couldn't save the full game", true);
             }
@@ -530,44 +557,64 @@ impl App {
     }
 
     // -- highlights and clips -----------------------------------------------------------------------
-    /// Is this moment a play Clips (or the Smart clipper) keeps? Its kind is switched on and it
-    /// clears "What to keep" (assists and deaths count whenever they're on; your own saves always).
-    fn wants(&self, meta: &Value, which: &str) -> bool {
-        let kind = meta["kind"].as_str().unwrap_or("");
-        if kind == "manual" { return true; }
-        let prefix = if which == "clips" { "clip_" } else { "smart_" };
-        let kinds: Vec<&str> = meta["kinds"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_else(|| vec![kind]);
-        let on = kinds.iter().any(|k| CLIP_KINDS.iter().any(|(ck, c)| ck == k && self.settings.bool(&c.replace("clip_", prefix))));
-        if !on { return false; }
-        let level = self.settings.str(if which == "clips" { "sensitivity" } else { "smart_sensitivity" });
-        kind == "death" || kind == "assist" || meta["score"].as_f64().unwrap_or(0.0) >= threshold(&level)
-    }
-
-    /// A finished highlight window: a marker for the editor (Full game), and a clip file (Clips).
+    /// A finished highlight window:
+    /// - Full game: a marker for the editor (every moment; you filter there).
+    /// - Clips: a clip file, when it's a highlight you keep.
+    /// - Smart clipper without Full game: the clip (or, without Clips, a copy kept aside) goes into the
+    ///   video it makes after the game. With Full game it picks from the markers once the game is saved.
     fn on_window(&self, start: f64, end: f64, meta: Value) {
         let full = { let r = self.rec.lock(); match &r.session { Some(s) => s.mode == "editor", None => return } };
         if full { self.add_moment(start, end, &meta); }
-        if self.settings.bool("rec_clips") && self.wants(&meta, "clips") {
+        let to_video = self.settings.bool("rec_auto") && !full && self.wants_scored(&meta, "smart");
+        if self.settings.bool("rec_clips") && self.wants_scored(&meta, "clips") {
             self.save_clip(start, end, meta["title"].as_str().unwrap_or("Highlight"), meta["kind"].as_str().unwrap_or("kill"),
-                           meta["key_at"].as_f64().unwrap_or(end), meta["score"].as_f64(), meta["tags"].clone());
+                           meta["key_at"].as_f64().unwrap_or(end), meta["score"].as_f64(), meta["tags"].clone(), to_video);
+        } else if to_video {
+            self.smart_keep(start, end, &meta);
+        }
+    }
+
+    fn part_meta(meta: &Value, clip_start: f64) -> Value {
+        json!({"key": (meta["key_at"].as_f64().unwrap_or(clip_start) - clip_start).max(0.0), "score": meta["score"].as_f64().unwrap_or(0.0),
+               "kind": meta["kind"], "kinds": if meta["kinds"].is_array() { meta["kinds"].clone() } else { json!([meta["kind"]]) },
+               "manual": meta["kind"] == "manual"})
+    }
+
+    /// A highlight kept aside (not in your library) for the Smart clipper's video.
+    fn smart_keep(&self, start: f64, end: f64, meta: &Value) {
+        let (ffmpeg, work, seg, key, n) = {
+            let r = self.rec.lock();
+            let Some(s) = &r.session else { return };
+            (s.cfg.ffmpeg.clone(), s.work_dir.clone(), s.seg_seconds(), r.game_key.clone(), r.smart_parts.len())
+        };
+        let d = data_dir().join("smart").join(safe(key.as_deref().unwrap_or("game")));
+        let _ = std::fs::create_dir_all(&d);
+        let out = d.join(format!("{n:03}.mp4"));
+        if let Some(cs) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) {
+            let mut r = self.rec.lock();
+            r.smart_parts.push((start, out, Self::part_meta(meta, cs)));
+            r.game_clips.push(json!({"title": meta["title"], "kind": meta["kind"], "score": meta["score"].as_f64().unwrap_or(5.0), "at": start}));
+            drop(r);
+            self.notify(&format!("Highlight: {}", meta["title"].as_str().unwrap_or("")), false);
         }
     }
 
     /// Mark a moment on the full recording for the editor.
     fn add_moment(&self, start: f64, end: f64, meta: &Value) {
-        let mut r = self.rec.lock();
-        let Some(key) = r.game_key.clone() else { return };
         let kind = meta["kind"].as_str().unwrap_or("kill");
-        let key_at = meta["key_at"].as_f64().unwrap_or(start);
         let score = meta["score"].as_f64();
         // pre-pick what clears your "What to keep" level; deaths and assists are there to filter
         let picked = kind == "manual" || (kind != "death" && kind != "assist"
-            && score.unwrap_or(0.0) >= threshold(&self.settings.str("smart_sensitivity")));
+            && score.unwrap_or(0.0) * self.likes(meta) >= threshold(&self.settings.str("smart_sensitivity")));
+        let mut r = self.rec.lock();
+        let Some(key) = r.game_key.clone() else { return };
+        let key_at = meta["key_at"].as_f64().unwrap_or(start);
         let id: String = format!("{:x}", (now() * 1e6) as u64 ^ (std::process::id() as u64) << 20).chars().rev().take(10).collect();
         let m = json!({"id": id, "start": start, "end": end, "key": key_at, "title": meta["title"], "kind": kind,
             "kinds": meta.get("kinds").cloned().unwrap_or_else(|| json!([kind])), "score": score,
             "tags": meta.get("tags").cloned().unwrap_or_else(|| json!([])), "game_time": r.game_clock(key_at), "picked": picked});
         r.moments.push(m);
+        r.game_clips.push(json!({"marker": true, "title": meta["title"], "kind": kind, "score": score.unwrap_or(5.0)}));
         let mut i = Map::new(); i.insert("moments".into(), json!(r.moments));
         drop(r);
         self.library().set_game(&key, i);
@@ -582,22 +629,29 @@ impl App {
         if self.settings.bool("sound_on_save") { crate::winutil::play_saved_sound(); }
         let t = now();
         let secs = self.settings.int("manual_seconds") as f64;
+        let manual = json!({"key_at": t - 2.0, "title": "Saved moment", "kind": "manual", "score": null, "tags": []});
         let marked = full_key.is_some();
-        if marked { self.add_moment(t - secs, t, &json!({"key_at": t - 2.0, "title": "Saved moment", "kind": "manual", "score": null, "tags": []})); }
+        if marked { self.add_moment(t - secs, t, &manual); }
         if !self.settings.bool("rec_clips") {
+            if !marked && self.settings.bool("rec_auto") { // only the Smart clipper: it goes in its video
+                let app = self.me();
+                std::thread::spawn(move || app.smart_keep(t - secs, t, &manual));
+                return true;
+            }
             if !marked { self.notify("Shortcut clips are off. Turn on Clips in Settings", true); }
             return marked;
         }
         let app = self.me();
-        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, json!([])));
+        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, json!([]), false));
         true
     }
 
-    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Value) {
-        let (ffmpeg, work, seg, champ, key, game_time) = {
+    #[allow(clippy::too_many_arguments)]
+    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Value, smart: bool) {
+        let (ffmpeg, work, seg, champ, key, game_time, editor) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
-            (s.cfg.ffmpeg.clone(), s.work_dir.clone(), s.seg_seconds(), r.champion(), r.game_key.clone(), r.game_clock(key_at))
+            (s.cfg.ffmpeg.clone(), s.work_dir.clone(), s.seg_seconds(), r.champion(), r.game_key.clone(), r.game_clock(key_at), s.mode == "editor")
         };
         let lib = self.library();
         let stamp = Local::now().format("%Y-%m-%d %H.%M.%S");
@@ -609,6 +663,23 @@ impl App {
                        (key_at - clip_start).max(0.5).min(dur - 0.2));
         lib.add(&out, obj(json!({"title": title, "kind": kind, "champion": champ, "duration": dur, "score": score,
             "tags": tags, "game": key, "game_time": game_time})));
-        self.notify(&format!("Saved: {title}"), false);
+        {
+            let mut r = self.rec.lock();
+            r.game_clips.push(json!({"title": title, "kind": kind, "score": score.unwrap_or(5.0), "at": start}));
+            if smart || (kind == "manual" && !editor && self.settings.bool("rec_auto")) { // also goes in the Smart clipper's video
+                r.smart_parts.push((start, out.clone(), Self::part_meta(&json!({"kind": kind, "score": score, "key_at": key_at, "kinds": [kind]}), clip_start)));
+            }
+        }
+        self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
+        self.tell(&format!("Saved: {title}"), false, true);
+    }
+
+    /// Settings › Record games automatically, switched mid-game.
+    pub fn enabled_changed(&self) {
+        let collector = self.rec.lock().collector.clone();
+        let mut r = self.rec.lock();
+        if !r.in_game { return; }
+        if self.settings.bool("enabled") { self.start_capture(&mut r); }
+        else { drop(r); if let Some(c) = collector { c.flush(); } let mut r = self.rec.lock(); self.stop_capture(&mut r, true); }
     }
 }
