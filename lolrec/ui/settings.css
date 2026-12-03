@@ -100,6 +100,9 @@ small.warn { color: var(--orange, #ff9f0a); }
 /* ---------- simple first, advanced one click away ---------- */
 .item.adv { display: none; }
 .more-open > .item.adv { display: flex; }
+.gb-pill { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 980px; font-size: 11.5px; font-weight: 600; vertical-align: 1px;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); font-variant-numeric: tabular-nums; }
+.gb-pill:empty { display: none; }
 .more-row .more-tog, h2.adv-sec .sec-tog, h2.adv-sec .adv-tag { display: none; }
 h2.adv-sec { cursor: default; }
 .more-row { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; position: relative; }

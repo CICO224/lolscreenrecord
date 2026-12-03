@@ -14,8 +14,8 @@ async function loadStorage() {
 /* how many full games each storage limit holds, from the size of your own recent full games */
 let GAME_EST = null;
 function gbEstimate() {
-  const e = GAME_EST, note = $('#gb-est'); if (!note) return;
-  if (!e || !e.bytes) { note.textContent = ''; return; }
+  const e = GAME_EST, note = $('#gb-est'), pill = $('#gb-pill'); if (!note) return;
+  if (!e || !e.bytes) { note.textContent = pill.textContent = ''; return; }
   const n = gb => Math.max(0, Math.floor(gb * 1024 ** 3 / e.bytes)), games = k => `${k} full game${k === 1 ? '' : 's'}`;
   for (const o of $$('select[data-k="storage_limit_gb"] option')) {
     const gb = +o.value;
@@ -23,10 +23,11 @@ function gbEstimate() {
     o.textContent = gb > 0 ? `${o.dataset.label} · about ${games(n(gb))}` : o.dataset.label;
   }
   const each = `${size(e.bytes)} each`, mins = Math.round(e.seconds / 60);
-  const basis = e.measured ? `your last ${e.measured === 1 ? 'game was' : e.measured + ' games were'} about ${mins} min and ${each}`
-    : `guessing ${size(e.bytes)} for a ${mins}-minute game at your video quality`;
-  note.textContent = (S.storage_limit_gb > 0 ? `Holds about ${games(n(S.storage_limit_gb))}`
-    : `Your disk has room for about ${games(Math.floor(e.free / e.bytes))} more`) + ` · ${basis}`;
+  // the count sits next to the title; how it was worked out goes on the line under it
+  pill.textContent = S.storage_limit_gb > 0 ? `≈ ${games(n(S.storage_limit_gb))}` : `Room for ≈ ${games(Math.floor(e.free / e.bytes))}`;
+  pill.title = 'How many full games fit, going by your recent games';
+  note.textContent = (e.measured ? `Your last ${e.measured === 1 ? 'game was' : e.measured + ' games were'} about ${mins} min and ${each}`
+    : `About ${size(e.bytes)} for a ${mins}-minute game at your video quality`) + ' · ';
 }
 $$('[data-clean]').forEach(b => b.onclick = async () => {
   const what = b.dataset.clean;
