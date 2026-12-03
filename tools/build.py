@@ -75,6 +75,14 @@ def main() -> None:
     ap.add_argument("--pyinstaller", default=str(ROOT / ".venv-build/Scripts/pyinstaller.exe"))
     args = ap.parse_args()
     ffmpeg_dir = Path(args.ffmpeg_dir)
+    if (ROOT / "app" / "Cargo.toml").exists():
+        # The Rust + Tauri version (this branch): the same installer, built by build_rust.py. The release
+        # workflow runs this script, so it builds whichever version the branch holds.
+        import build_rust
+        if build_rust.VERSION != VERSION:
+            sys.exit(f"app/Cargo.toml's version {build_rust.VERSION} doesn't match lolrec/__init__.py's {VERSION}")
+        build_rust.build(ffmpeg_dir)
+        return
     if not (ffmpeg_dir / "ffmpeg.exe").exists():
         sys.exit(f"ffmpeg.exe not found in {ffmpeg_dir}")
 

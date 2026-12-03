@@ -27,11 +27,16 @@ NUM_VERSION = re.match(r"[\d.]+", VERSION)[0].rstrip(".")
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ffmpeg-dir", required=True, help="folder with ffmpeg.exe (and LICENSE)")
-    args = ap.parse_args()
-    ffmpeg_dir = Path(args.ffmpeg_dir)
+    args, _ = ap.parse_known_args()
+    build(Path(args.ffmpeg_dir))
+
+
+def build(ffmpeg_dir: Path) -> None:
     if not (ffmpeg_dir / "ffmpeg.exe").exists():
         sys.exit(f"ffmpeg.exe not found in {ffmpeg_dir}")
     cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo.exe")
+    if os.environ.get("CI"):  # the release build on GitHub runs the Rust tests first
+        subprocess.run([cargo, "test"], cwd=APP, check=True)
     subprocess.run([cargo, "build", "--release"], cwd=APP, check=True)
 
     shutil.rmtree(STAGE, ignore_errors=True)
