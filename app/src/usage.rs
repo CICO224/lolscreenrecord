@@ -10,7 +10,7 @@ use windows_sys::Win32::System::ProcessStatus::GetProcessMemoryInfo;
 pub fn tree(recorder: Option<u32>) -> (f64, (u64, u64, u64)) {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
     use std::collections::HashMap;
     static PREV: parking_lot::Mutex<Option<(std::time::Instant, HashMap<u32, f64>)>> = parking_lot::Mutex::new(None);
     let me = std::process::id();
@@ -30,20 +30,25 @@ pub fn tree(recorder: Option<u32>) -> (f64, (u64, u64, u64)) {
     let mut i = 0;
     while i < ours.len() { let p = ours[i]; ours.extend(parent.iter().filter(|(c, pp)| **pp == p && **c != p).map(|(c, _)| *c)); i += 1; }
     let (mut parts, mut busy) = ((0u64, 0u64, 0u64), HashMap::new());
+    let ft = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+    let mut my_start = 0u64;
     for pid in ours {
         unsafe {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+            // only the "query" right (no memory access): Task Manager's numbers need nothing more, and CLIPCO
+            // never holds a handle that could read another program's memory
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if h.is_null() { continue; }
+            let (mut a, mut b, mut k, mut u): (FILETIME, FILETIME, FILETIME, FILETIME) = std::mem::zeroed();
+            let timed = GetProcessTimes(h, &mut a, &mut b, &mut k, &mut u) != 0;
+            if pid == me { my_start = ft(a); }
+            // a child starts after its parent; an older process here only reuses a dead parent's ID: not ours
+            else if !timed || ft(a) < my_start { CloseHandle(h); continue; }
             // the private working set: Task Manager's "Memory" (what the Python app showed too)
             let mut c: windows_sys::Win32::System::ProcessStatus::PROCESS_MEMORY_COUNTERS_EX2 = std::mem::zeroed();
             c.cb = std::mem::size_of_val(&c) as u32;
             let mb = if GetProcessMemoryInfo(h, &mut c as *mut _ as *mut _, c.cb) != 0 {
                 ((if c.PrivateWorkingSetSize > 0 { c.PrivateWorkingSetSize } else { c.PrivateUsage }) / (1024 * 1024)) as u64 } else { 0 };
-            let (mut a, mut b, mut k, mut u): (FILETIME, FILETIME, FILETIME, FILETIME) = std::mem::zeroed();
-            if GetProcessTimes(h, &mut a, &mut b, &mut k, &mut u) != 0 {
-                let t = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) as f64 / 1e7;
-                busy.insert(pid, t(k) + t(u));
-            }
+            if timed { busy.insert(pid, (ft(k) + ft(u)) as f64 / 1e7); }
             CloseHandle(h);
             if pid == me { parts.0 += mb } else if Some(pid) == recorder { parts.1 += mb } else { parts.2 += mb }
         }

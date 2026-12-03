@@ -73,7 +73,8 @@ pub fn open(app: &AppHandle, page: &str) {
     let core = app.state::<std::sync::Arc<crate::core::App>>().inner().clone();
     if let Some(w) = main_window(app) {
         if !page.is_empty() { core.navigate(page); }
-        let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus();
+        // (not set_focus: Tauri's falls back to simulating an Alt key press; CLIPCO never simulates input)
+        let _ = w.unminimize(); let _ = w.show();
         if let Ok(h) = w.hwnd() { crate::winutil::force_foreground(h.0 as isize); }
         return;
     }
@@ -107,7 +108,6 @@ pub fn open(app: &AppHandle, page: &str) {
                 }
             }
             let _ = w.show();
-            let _ = w.set_focus();
             if let Ok(h) = w.hwnd() { crate::winutil::force_foreground(h.0 as isize); } // in front, as you asked for it
             let ww = w.clone();
             w.on_window_event(move |e| if let tauri::WindowEvent::CloseRequested { .. } = e { save_place(&ww); });

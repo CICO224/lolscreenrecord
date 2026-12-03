@@ -59,3 +59,20 @@ jobs:
       - name: Release build
         working-directory: app
         run: cargo build --release
+
+      # the real app, started on its own port with its own folders, attacked like a hostile website would
+      - name: Security tests against the running app
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP "clipco-live"
+          New-Item -ItemType Directory -Force "$d\roaming\CLIPCO", "$d\local", "$d\videos" | Out-Null
+          "not for you" | Set-Content "$d\secret.txt"
+          @{ output_dir = "$d\videos"; onboarded = $true; auto_update = $false } | ConvertTo-Json | Set-Content "$d\roaming\CLIPCO\settings.json"
+          $env:LOLREC_PORT = "47390"; $env:APPDATA = "$d\roaming"; $env:LOCALAPPDATA = "$d\local"
+          $p = Start-Process app\target\release\clipco.exe -ArgumentList "--background" -PassThru
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:47390/api/ping | Out-Null; break } catch { Start-Sleep 1 } }
+          $env:CLIPCO_LIVE_PORT = "47390"; $env:CLIPCO_LIVE_SECRET = "$d\secret.txt"
+          python -m unittest tests.test_security_live -v
+          $code = $LASTEXITCODE
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          exit $code

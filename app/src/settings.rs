@@ -115,7 +115,8 @@ impl Settings {
     pub fn load_from(path: PathBuf) -> Self {
         let mut data = defaults().clone();
         let stored: Option<Map<String, Value>> = std::fs::read_to_string(&path).ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            // (a file saved by Notepad or PowerShell can start with a BOM: read it anyway, never reset to defaults)
+            .and_then(|s| serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).ok())
             .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None });
         if let Some(st) = &stored {
             for (k, v) in st { if data.contains_key(k) { data.insert(k.clone(), v.clone()); } }
@@ -177,7 +178,12 @@ impl Settings {
                         if data[k] != json!(v) { data.insert(k.into(), json!(v)); applied.insert(k.into(), json!(v)); }
                     }
                 }
-                if key == "output_dir" && as_text.trim().is_empty() { value = json!(default_output()); }
+                if key == "output_dir" {
+                    // a folder path as text, and a whole one (C:\... or \\server\...): never a number or "videos"
+                    if !value.is_string() || !changes[key].is_string() { continue; }
+                    if as_text.trim().is_empty() { value = json!(default_output()); }
+                    else if !std::path::Path::new(as_text.trim()).is_absolute() { continue; }
+                }
                 if data[key] != value { data.insert(key.clone(), value.clone()); applied.insert(key.clone(), value); }
             }
             let on = |d: &Map<String, Value>, k: &str| d[k].as_bool().unwrap_or(false);
@@ -237,6 +243,20 @@ mod tests {
         ch(json!({"rec_full": false, "rec_clips": false, "rec_auto": false}));
         assert!(s.bool("rec_full") || s.bool("rec_clips") || s.bool("rec_auto"));
         assert!(ch(json!({"editor_keys": "{\"play\": 5}"})).is_empty());
+        // the save folder: only a whole path, given as text
+        assert!(ch(json!({"output_dir": 5})).is_empty());
+        assert!(ch(json!({"output_dir": "videos"})).is_empty());
+        assert!(ch(json!({"output_dir": r"..\x"})).is_empty());
+        assert_eq!(ch(json!({"output_dir": r"D:\Clips"}))["output_dir"], json!(r"D:\Clips"));
+    }
+
+    #[test]
+    fn a_bom_doesnt_reset_settings() {
+        let p = tmp();
+        std::fs::write(&p, "\u{feff}{\"output_dir\": \"D:\\\\LOL\", \"fps\": 60}").unwrap();
+        let s = Settings::load_from(p);
+        assert_eq!(s.str("output_dir"), r"D:\LOL");
+        assert_eq!(s.int("fps"), 60);
     }
 
     #[test]
