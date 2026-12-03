@@ -6,11 +6,9 @@ also ships these separate components, each under its own license:
 | Component | License | Notes |
 | --- | --- | --- |
 | [FFmpeg](https://ffmpeg.org) ("essentials" build by [Gyan Doshi](https://www.gyan.dev/ffmpeg/builds/)) | GPL v3 | Bundled unmodified as a separate program (`ffmpeg\ffmpeg.exe`); its license is in `ffmpeg\LICENSE.txt`. Source code: https://ffmpeg.org/download.html and the build's source links at https://www.gyan.dev/ffmpeg/builds/ |
-| [Python](https://www.python.org) runtime | PSF License | Embedded by PyInstaller |
-| [pywebview](https://github.com/r0x0r/pywebview) | BSD 3-Clause | CLIPCO's app window |
-| [pythonnet](https://github.com/pythonnet/pythonnet) / clr_loader | MIT | Used by pywebview |
-| Microsoft WebView2 SDK (`Microsoft.Web.WebView2.*.dll`) | Microsoft WebView2 SDK license (redistributable) | Uses the WebView2 runtime that ships with Windows |
-| [PyInstaller](https://pyinstaller.org) bootloader | GPL v2 with bootloader exception | Allows distributing the packaged app under any license |
+| [Tauri](https://tauri.app) and its crates (tao, wry, …) | MIT OR Apache-2.0 | CLIPCO's app window, compiled into `CLIPCO.exe` |
+| Other Rust crates compiled into `CLIPCO.exe` (about 330, e.g. axum, tokio, serde, rustls, windows) | Mostly MIT and/or Apache-2.0; a few under BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 (unmodified), CDLA-Permissive-2.0 | The full list with licenses: `cargo metadata` in `app/`, or `Cargo.lock` |
+| Microsoft WebView2 runtime | Microsoft software license | Not bundled: it ships with Windows 10/11 |
 
 **Voice clipping** (off by default) downloads, the first time you turn it on, the
 [Vosk](https://alphacephei.com/vosk) speech recognizer (`libvosk.dll` and its MinGW runtime

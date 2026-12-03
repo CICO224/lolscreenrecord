@@ -74,7 +74,12 @@ shutdowns, solo kills, low-HP outplays, whole teamfights you were part of (with 
 escapes, the winning push, your assists, and every death as its own moment. Filter to **only kills**,
 **only deaths**, **only teamfights**…, tick the moments you want, and export one highlight video.
 The best moments come pre-picked. **Pick nothing and you still have the full game.**
-The Editor opens on your games grouped by day, as big cards with your champion, result, mode and KDA.
+The Editor opens on your games as big cards with your champion, result, mode and KDA, folded by
+**year, month and day** like the Clips tab.
+
+The timeline shows what happened in the game the way Outplayed does: a strip of **kill, death, assist,
+objective and teamfight markers** above the moments. Hover a marker to see a still from that second, click it to jump
+there, and zoom with the mouse wheel: the timeline zooms around your cursor.
 
 - **Edit precisely:** drag a moment's edges or type its start, end or length; step frame by frame,
   slow down to 0.25×, loop, split, duplicate, rename, re-categorize, and undo anything
@@ -92,6 +97,13 @@ The Editor opens on your games grouped by day, as big cards with your champion, 
   Pick the default song, music and game volume, and whether your rank shows, in Settings → Editor.
 
 <img src="docs/screenshots/editor.png" alt="Highlight editor" width="860">
+
+### 🔍 Review mode
+Click a **full game** in Clips to watch it back with none of the editing tools in the way: just the
+video, the event markers and a **What happened** list (kills, deaths, assists, teamfights,
+objectives, escapes), each with its game time. Click a row to jump to it, filter by category (the
+markers follow the filter), and fold the list away to give the video the whole window. Games recorded
+before this feature get their events from the League client's match history.
 
 ### 🎵 Music, synced live
 A second, collapsible **Preview** player plays your highlight video exactly as it will export, with
@@ -123,9 +135,11 @@ Press <kbd>Alt</kbd>+<kbd>F10</kbd> in game to mark a moment yourself (a soft ch
 
 ### ✂️ Edit and share
 Everything is sorted by what CLIPCO made: **Highlight videos**, **Smart clips**, **My clips**, **Full games** and
-**Reels**, grouped by day (Today, Yesterday, Monday…), with a filter for the kind of play. Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
+**Reels**, folded by **year, month and day** (open and close each one; CLIPCO remembers), with a filter for the kind of play.
+**Every game has its own folder**: its full game, its clips, and any video you make from them later all
+land together, even a game with only a full game or only clips. Trim clips, **copy** one and paste it straight into Discord, make a **Discord-ready** copy that fits
 under 10 MB, frame a **vertical 9:16** video for TikTok/Shorts, or **upload and copy a link**.
-Sort clips into **folders** (drag them in), rename them right on the card, and right-click any clip
+Sort clips into your own **folders** too (drag them in), rename them right on the card, and right-click any clip
 for everything else.
 
 <img src="docs/screenshots/clips.png" alt="Clips library" width="860">
@@ -133,17 +147,22 @@ for everything else.
 ### 🎨 Feels at home
 Light and dark mode, eight accent colors or **any hex color** (the logo follows it), and your choice of **macOS-style** or **Windows-style**
 window buttons. Every slider moves smoothly when you drag it and in 5% steps with the arrow keys. A **Compact** layout fits more on screen.
-CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself. Pick **Stable** (tested releases) or **Beta** (new features first) under Settings › About.
+The window behaves like any Windows app: Snap, maximize and fullscreen work as you'd expect, and it opens where and
+how big you left it. CLIPCO lives in the tray, starts with Windows if you want it to, and updates itself. Pick **Stable** (tested releases) or **Beta** (new features first) under Settings › About.
 
-Settings stay simple: each section shows the essentials, with **More options** for the rest, presets like *Short & punchy* with **Custom** for full control, a dot on anything you changed and **Reset to recommended**. Press **Ctrl+K** to jump anywhere or do anything by typing.
+Settings work like a Mac's: a row of icon tabs (Recording, Clips, Editor, Storage…), one pane at a time,
+with presets like *Short & punchy* and **Custom** for full control, a dot on anything you changed and
+**Reset to recommended**. Next to the storage limit, CLIPCO estimates **how many full games fit** at your
+quality. Press **Ctrl+K** to jump anywhere or do anything by typing.
 
 <img src="docs/screenshots/settings.png" alt="Settings" width="860">
 
 ### 🪶 Light on your PC
 - Records with your **graphics card** (AMD, NVIDIA or Intel), using about 1% CPU while in game.
-- About **25 MB of memory** in the tray; nothing is recorded outside matches.
+- Built in **Rust** since 1.21: about **18 MB of memory** in the tray and about half of what earlier
+  versions used with the window open, from a 37 MB installer. Nothing is recorded outside matches.
 - Optional: **close the window when a game starts** (recording carries on in the tray), or turn off the
-  window's graphics acceleration to save about 170 MB while it's open.
+  window's graphics acceleration to save more memory while it's open.
 - Captures **only the League window** and **only League's sound**, so Discord, music and other
   apps stay out of your clips.
 
@@ -215,50 +234,62 @@ the SHA-256 shown on the release page, or build it yourself (see below).
 
 ## For developers
 
-CLIPCO is Python with no third-party runtime packages for the recorder itself; the app window uses
-[pywebview](https://github.com/r0x0r/pywebview) (WebView2). Requires Windows 10 2004+ and Python 3.12+.
+Since 1.21, CLIPCO is a [Rust](https://www.rust-lang.org) app built with [Tauri](https://tauri.app) 2
+(the window is WebView2, which ships with Windows). The Rust app lives in `app/`; its UI is plain
+HTML/CSS/JS in `lolrec/ui/`, embedded into the exe at build time. Requires Windows 10 2004+, Rust
+(stable, MSVC) and the Visual Studio Build Tools.
 
 ```powershell
-python -m lolrec                 # run from source (opens the window; falls back to Edge without pywebview)
-python -m lolrec events          # just print the live kill feed
-python -m unittest discover tests
+cd app
+cargo run                        # run from source (debug build)
+cargo test                       # Rust tests
+cd ..
 python tools/check_ui.py         # every UI script parses and index.html loads them all
 ```
+
+The original Python app (up to 1.20) is still in `lolrec/*.py` with its tests (`python -m unittest
+discover tests`); the Rust app was ported from it and behaves the same way.
 
 **Build the installer**
 
 ```powershell
-python -m venv .venv-build; .venv-build\Scripts\pip install pyinstaller pywebview
 winget install JRSoftware.InnoSetup
 python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # e.g. a Gyan "essentials" build
 ```
 
-**Release.** Bump `__version__` in `lolrec/__init__.py`, commit, then push a tag:
-`git tag v1.15.0 && git push origin main v1.15.0`. The *Release* workflow tests, builds the installer
-on Windows and publishes it; installed copies offer the update within six hours and verify its
-SHA-256 before installing.
+`tools/build.py` hands off to `tools/build_rust.py`, which runs `cargo build --release` and packs
+`CLIPCO.exe`, FFmpeg and the music into `CLIPCO-Setup.exe` with Inno Setup. The installer replaces
+any earlier version in place, keeping your settings and library.
 
-**Code signing.** With a code-signing certificate, set `CLIPCO_SIGN_PFX` and `CLIPCO_SIGN_PASSWORD`
-and `tools/build.py` signs the app, installer and uninstaller.
+**Release.** Set the same version in `app/Cargo.toml`, `app/tauri.conf.json` and
+`lolrec/__init__.py` (the build checks they match), commit, then push a tag:
+`git tag v1.21.0 && git push origin main v1.21.0`. The *Release* workflow tests, builds the installer
+on Windows and publishes it; installed copies offer the update within six hours and verify its
+SHA-256 before installing. A tag like `v1.22.0-beta.1` publishes to the Beta channel only.
 
 <details>
 <summary><b>How it works</b></summary>
 
-| Piece | File |
+| Piece | File (in `app/src/`) |
 | --- | --- |
-| Live Client Data API: events, scoreboard, HP, game clock | `lolrec/api.py` |
-| Capture: Windows Graphics Capture of the League window → AMF / NVENC / QSV (x264 fallback) | `lolrec/ffmpeg.py` |
-| League-only audio via WASAPI process loopback (pure ctypes) | `lolrec/audio.py` |
-| 2-second MPEG-TS segments; full games and clips are joined without re-encoding | `lolrec/replay.py` |
-| Highlight scoring and grouping moments | `lolrec/highlights.py` |
-| League client (read-only): queue, rank, match history | `lolrec/lcu.py` |
-| Engine: game lifecycle, moments, matches, storage, updates | `lolrec/engine.py` |
-| Editor exports, trims, Discord/vertical copies, title cards, music mix and ducking | `lolrec/edit.py` |
+| Live Client Data API: events, scoreboard, HP, game clock | `live.rs` |
+| Capture: Windows Graphics Capture of the League window → AMF / NVENC / QSV (x264 fallback), via FFmpeg | `capture.rs` |
+| League-only audio via WASAPI process loopback | `audio.rs` |
+| Recording a game: 2-second MPEG-TS segments, joined into full games and clips without re-encoding | `recorder.rs` |
+| Highlight scoring and grouping moments | `highlights.rs` |
+| Smart clipper: picking plays, tighter cuts, beat sync, the keep model | `smart.rs` |
+| League client (read-only): queue, rank, match history, timelines | `lcu.rs` |
+| App state, settings, the library (games, clips, folders, storage limit) | `core.rs`, `settings.rs`, `library.rs` |
+| Editor exports, trims, Discord/vertical copies, title cards, music mix and ducking | `edit.rs`, `exports.rs` |
 | Built-in music tracks (`tools/make_music.py` makes the synthesized ones) | `lolrec/music/` |
-| Localhost API (127.0.0.1 only) | `lolrec/server.py` |
+| Localhost API (127.0.0.1 only), serving the embedded UI | `server.rs` |
 | The UI: markup in `index.html`, one stylesheet and one script per page (see below) | `lolrec/ui/` |
-| App window, tray, hotkey, notifications | `lolrec/window.py`, `lolrec/tray.py`, `lolrec/hotkey.py` |
-| Icons (Data Dragon), op.gg links, share links, updater | `lolrec/ddragon.py`, `lolrec/riot.py`, `lolrec/share.py`, `lolrec/updater.py` |
+| App window, tray, hotkey, notifications | `window.rs`, `tray.rs`, `hotkey.rs`, `winutil.rs` |
+| Voice clipping (Vosk), vision model helper, updater | `voice.rs`, `vision.rs`, `updater.rs`, `extras.rs` |
+| Champion icons and splash art (Data Dragon) | `ddragon.rs` |
+
+The page was written for the Python app's `window.pywebview.api`; a small shim in the Rust app maps
+those calls to Tauri commands, so the same UI runs on both.
 
 **The UI** (`lolrec/ui/`) is plain HTML, CSS and JavaScript with no build step. The files share one
 global scope and load in order, with `start.js` last, so start-up code only runs once everything exists:
@@ -271,7 +302,9 @@ global scope and load in order, with `start.js` last, so start-up code only runs
 | Clips, the clip viewer, the right-click menu | `clips.css` | `clips.js` |
 | Editor: timeline, moments, playback | `editor.css` | `editor.js` |
 | Editor: music, Preview window, title card options, export | (in `editor.css`) | `preview.js` |
+| Review mode: event markers, What happened list | `review.css` | `review.js` |
 | Settings | `settings.css` | `settings.js` |
+| Ctrl+K command palette | (in `base.css`) | `command.js` |
 
 To add a page or feature, put its code in the matching file, or add a new `.js`/`.css` and list it in
 `index.html` (before `start.js`). `tools/check_ui.py` fails CI if a file isn't loaded or doesn't parse.
@@ -288,7 +321,7 @@ custom header that browsers won't send cross-site; file access is limited to you
 folders (names like `..` are refused); numbers from the page are range-checked before they reach
 FFmpeg; a malformed request gets an error instead of breaking the server; profile links are built
 server-side for op.gg only. The League client's password never leaves CLIPCO. Updates are only downloaded from GitHub over HTTPS and must match the
-release's published SHA-256. See `tests/test_security.py`. Found a problem? Please open an issue.
+release's published SHA-256. See `app/src/server.rs`. Found a problem? Please open an issue.
 </details>
 
 ## License
