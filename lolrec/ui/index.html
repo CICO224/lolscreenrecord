@@ -17,6 +17,11 @@
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-look" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.3 10h.01M12.6 10h.01M15.9 10h.01M18 10h.01M6.5 14h11"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 13h18M16.5 16h.01M13.5 16h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
@@ -284,15 +289,53 @@
 
   <!-- SETTINGS -->
   <section id="settings">
-    <div class="title-row"><h1>Settings</h1></div>
+    <div class="title-row"><h1>Settings</h1><div class="set-tabs" id="set-tabs" role="tablist"></div></div>
 
-    <h2 style="margin-top:0">Recording</h2>
+    <div class="pane" data-pane="general" data-title="General" data-color="#8e8e93" data-icon="i-gear" data-desc="Startup, notifications and the app window">
+    <h2 data-same="1">General</h2>
+    <div class="list">
+      <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
+      <div class="item adv"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click CLIPCO</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
+      <div class="item adv"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
+      <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
+      <div class="item adv"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
+        <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
+      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
+    </div>
+    </div>
+
+    <div class="pane" data-pane="appearance" data-title="Appearance" data-color="#5856d6" data-icon="i-look" data-desc="Light or dark, your color and the layout">
+    <h2 data-same="1">Appearance</h2>
+    <div class="list">
+      <div class="item"><div class="label">Appearance</div>
+        <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+      <div class="item adv"><div class="label">Layout<small>Compact fits more on screen: tighter spacing, smaller cards and rows</small></div>
+        <div class="seg" data-k="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
+      <div class="item adv"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
+        <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
+      <div class="item"><div class="label">Accent color</div>
+        <div class="swatches" id="accents">
+          <button data-accent="blue" style="--c:#007aff" title="Blue"></button>
+          <button data-accent="purple" style="--c:#af52de" title="Purple"></button>
+          <button data-accent="pink" style="--c:#ff2d55" title="Pink"></button>
+          <button data-accent="red" style="--c:#ff3b30" title="Red"></button>
+          <button data-accent="orange" style="--c:#ff9500" title="Orange"></button>
+          <button data-accent="yellow" style="--c:#ffcc00" title="Yellow"></button>
+          <button data-accent="green" style="--c:#34c759" title="Green"></button>
+          <button data-accent="graphite" style="--c:#8e8e93" title="Graphite"></button>
+          <label class="sw-custom" id="accent-custom" title="Custom color"><input type="color" id="accent-pick"></label>
+          <input id="accent-hex" class="hexin" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Type a hex color">
+        </div></div>
+    </div>
+    </div>
+
+    <div class="pane" data-pane="recording" data-title="Recording" data-color="#ff3b30" data-icon="i-rec" data-desc="What CLIPCO records during your games and what it keeps">
+    <h2 data-same="1">Recording</h2>
     <div class="list">
       <div class="item"><div class="label">Record games automatically<small>Starts when a match loads, stops when it ends</small></div><label class="switch"><input type="checkbox" data-k="enabled"><i></i></label></div>
       <div class="item"><div class="label">After each game<small>Ask lets you decide whether a game's recording is worth keeping</small></div>
         <div class="seg" data-k="keep_games"><button data-v="auto">Keep automatically</button><button data-v="ask">Ask me</button></div></div>
     </div>
-
     <h2>Modes</h2>
     <div class="modes">
       <div class="list mode-card" id="full-card">
@@ -331,14 +374,15 @@
       </div>
     </div>
     <p class="foot" id="mode-foot"></p>
-
     <h2 class="adv-sec">Highlight length</h2>
     <div class="list">
       <div class="item"><div class="label">Before a highlight<small>How much of the build-up each highlight keeps</small></div><div class="stepper" data-k="pre_seconds" data-step="5" data-min="5" data-max="60"><button>−</button><span></span><button>+</button></div></div>
       <div class="item"><div class="label">After a highlight</div><div class="stepper" data-k="post_seconds" data-step="1" data-min="1" data-max="20"><button>−</button><span></span><button>+</button></div></div>
     </div>
     <p class="foot">Used for clips, the Smart clipper’s video and the moments marked in the editor.</p>
+    </div>
 
+    <div class="pane" data-pane="shortcuts" data-title="Shortcuts" data-color="#636366" data-icon="i-keys" data-desc="Saving clips while you play, and the editor’s keys">
     <h2>Shortcut &amp; voice</h2>
     <div class="list">
       <div class="item"><div class="label">Save clip<small id="hk-note">Works while the game is focused</small></div><button class="keycap" id="hotkey"></button></div>
@@ -348,8 +392,13 @@
       <div class="item" id="row-vmic"><div class="label">Listen to<small>Only your microphone, only during games. Nothing leaves your PC</small></div><select class="pop" data-k="voice_mic" id="sel-vmic"></select></div>
     </div>
     <p class="foot" id="voice-foot" style="display:none">The first time you turn it on, CLIPCO downloads the free Vosk speech recognizer and its English model (about 70 MB). It runs entirely on your PC and only knows a few phrases, so other talk is ignored.</p>
+    <h2 id="keys-h">Editor shortcuts</h2>
+    <div class="list" id="ed-keymap"></div>
+    <p class="foot">Click a shortcut, then press the key you want. Backspace removes it.</p>
+    </div>
 
-    <h2>Editor</h2>
+    <div class="pane" data-pane="editor" data-title="Editor" data-color="#af52de" data-icon="i-cut" data-desc="What every new highlight video starts with">
+    <h2 data-same="1">Editor</h2>
     <div class="list">
     <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
       <div class="item adv"><div class="label">Music volume</div>
@@ -359,11 +408,9 @@
       <div class="item"><div class="label">Show my rank<small>Your rank on the title card of ranked games</small></div><label class="switch"><input type="checkbox" data-k="editor_rank"><i></i></label></div>
     </div>
     <p class="foot">The Smart clipper’s highlight videos use these too.</p>
+    </div>
 
-    <h2 id="keys-h" class="adv-sec">Editor shortcuts</h2>
-    <div class="list" id="ed-keymap"></div>
-    <p class="foot">Click a shortcut, then press the key you want. Backspace removes it.</p>
-
+    <div class="pane" data-pane="video" data-title="Video & Audio" data-color="#ff9500" data-icon="i-cam" data-desc="Recording quality, what’s captured and what you hear">
     <h2>Video</h2>
     <div class="list">
       <div class="item"><div class="label">Quality<small id="video-preset-note"></small></div>
@@ -378,7 +425,6 @@
       <div class="item adv"><div class="label">Show mouse cursor<small>On AMD graphics, turning this off saves about 110 MB of memory</small></div><label class="switch"><input type="checkbox" data-k="show_cursor"><i></i></label></div>
     </div>
     <p class="foot">Use Borderless or Windowed mode in League. Exclusive fullscreen can't be captured.</p>
-
     <h2>Audio</h2>
     <div class="list">
       <div class="item adv"><div class="label">Game audio</div><label class="switch"><input type="checkbox" data-k="game_audio"><i></i></label></div>
@@ -387,8 +433,11 @@
       <div class="item adv"><div class="label">Audio from<small>League only leaves out Discord, music and other apps</small></div><div class="seg" data-k="audio_source"><button data-v="game">League only</button><button data-v="system">All sounds</button></div></div>
       <div class="item"><div class="label">Microphone</div><select class="pop" data-k="microphone" id="sel-mic"></select></div>
     </div>
+    <p class="foot">Changes here take effect from the next game.</p>
+    </div>
 
-    <h2>Storage</h2>
+    <div class="pane" data-pane="storage" data-title="Storage" data-color="#30b0c7" data-icon="i-disk" data-desc="Where your recordings go and how much space they use">
+    <h2 data-same="1">Storage</h2>
     <div class="list">
       <div class="item"><div class="label">Save location</div><span class="value" id="out-dir"></span><button class="btn" id="pick-folder">Change…</button></div>
       <div class="item"><div class="label">Storage limit<small>Favorites are never deleted</small></div>
@@ -411,43 +460,10 @@
       </div>
     </div>
     <p class="foot">Cleanup never touches clips you've starred as favorites.</p>
-
-    <h2>General</h2>
-    <div class="list">
-      <div class="item"><div class="label">Open at login<small>Starts in the tray and waits quietly until a game starts</small></div><label class="switch"><input type="checkbox" data-k="launch_at_login"><i></i></label></div>
-      <div class="item adv"><div class="label">Close the window when a game starts<small>Frees the window’s memory while you play. Recording carries on in the tray, and the window opens again when you click CLIPCO</small></div><label class="switch"><input type="checkbox" data-k="close_in_game"><i></i></label></div>
-      <div class="item adv"><div class="label">Graphics acceleration<small>Off uses about 170 MB less memory while the window is open, but videos in the editor play on the CPU. Applies the next time you open the window</small></div><label class="switch"><input type="checkbox" data-k="window_gpu"><i></i></label></div>
-      <div class="item"><div class="label">Notifications<small>A Windows notification when a clip is saved</small></div><label class="switch"><input type="checkbox" data-k="notifications"><i></i></label></div>
-      <div class="item adv"><div class="label">Region<small>Used to open players' op.gg profiles from the scoreboard</small></div>
-        <select class="pop" data-k="region" id="sel-region"><option value="auto" id="region-auto">Automatic</option></select></div>
-      <div class="item"><div class="label">Quit CLIPCO<small>Closing this window keeps CLIPCO running in the tray</small></div><button class="btn danger" id="quit">Quit</button></div>
-    </div>
-    <p class="foot">Video and audio changes take effect from the next game.</p>
-
-    <h2>Appearance</h2>
-    <div class="list">
-      <div class="item"><div class="label">Appearance</div>
-        <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
-      <div class="item adv"><div class="label">Layout<small>Compact fits more on screen: tighter spacing, smaller cards and rows</small></div>
-        <div class="seg" data-k="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
-      <div class="item adv"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
-        <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
-      <div class="item"><div class="label">Accent color</div>
-        <div class="swatches" id="accents">
-          <button data-accent="blue" style="--c:#007aff" title="Blue"></button>
-          <button data-accent="purple" style="--c:#af52de" title="Purple"></button>
-          <button data-accent="pink" style="--c:#ff2d55" title="Pink"></button>
-          <button data-accent="red" style="--c:#ff3b30" title="Red"></button>
-          <button data-accent="orange" style="--c:#ff9500" title="Orange"></button>
-          <button data-accent="yellow" style="--c:#ffcc00" title="Yellow"></button>
-          <button data-accent="green" style="--c:#34c759" title="Green"></button>
-          <button data-accent="graphite" style="--c:#8e8e93" title="Graphite"></button>
-          <label class="sw-custom" id="accent-custom" title="Custom color"><input type="color" id="accent-pick"></label>
-          <input id="accent-hex" class="hexin" maxlength="7" spellcheck="false" placeholder="#RRGGBB" title="Type a hex color">
-        </div></div>
     </div>
 
-    <h2>About</h2>
+    <div class="pane" data-pane="about" data-title="About" data-color="#007aff" data-icon="i-info" data-desc="Version, updates and links">
+    <h2 data-same="1">About</h2>
     <div class="list">
       <div class="item"><span class="logo" style="--s:44px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg2g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient><filter id="lg2sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg2sh)" fill="url(#lg2g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg2g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
         <small>Records your League of Legends games and finds the best moments for you. Free and open source.</small><small id="update-status">Checks for updates automatically</small></div>
@@ -459,6 +475,7 @@
         <button class="btn" data-link="repo">GitHub</button><button class="btn" data-link="releases">Release notes</button><button class="btn" data-link="issues">Report a problem</button><button class="btn" data-link="license">License</button></div>
     </div>
     <p class="foot">MIT License. Bundles FFmpeg (GPL v3). CLIPCO isn't endorsed by Riot Games.</p>
+    </div>
 
   </section>
 </main>

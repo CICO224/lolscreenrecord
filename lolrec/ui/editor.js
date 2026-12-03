@@ -440,7 +440,7 @@ function edKeyTitles() {
   $('#ed-add').title = 'Mark where your moment starts, then press again where it ends' + k('mark');
   $('#ed-keys').title = ED_ACTIONS.map(([a, label]) => `${keyName(km[a]).padEnd(7)} ${label}`).join('\n') + '\nCtrl+Z  Undo\n\nClick to change them';
 }
-$('#ed-keys').onclick = () => { go('settings'); setTimeout(() => $('#keys-h').scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); };
+$('#ed-keys').onclick = () => settingsAt($('#keys-h'));
 document.addEventListener('keydown', e => {
   if (!ED || !$('#editor').classList.contains('on') || e.target.closest('input, textarea') || current >= 0) return;
   const v = edV();

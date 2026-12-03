@@ -222,6 +222,5 @@ const blurAfterDrag = e => { if (!e.target.dataset.kb) e.target.blur(); };
 // the mode chips on Now open Settings at the modes
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-modes]')) return;
-  go('settings');
-  setTimeout(() => { const h = [...$$('#settings h2')].find(x => x.textContent.trim().startsWith('Modes')); if (h) h.scrollIntoView({ block: 'start' }); }, 150);
+  settingsAt([...$$('#settings h2')].find(x => x.textContent.trim().startsWith('Modes')));
 });

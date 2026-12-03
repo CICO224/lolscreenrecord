@@ -8,13 +8,7 @@ document.body.insertAdjacentHTML('beforeend', `<div class="cmdk" id="cmdk"><div 
 const CMDK = { items: [], shown: [], sel: 0 };
 const cmdkOpen = () => $('#cmdk').classList.contains('show');
 
-function cmdkSettingsPage(h2) {  // open Settings at a section (and unfold it if it's folded)
-  go('settings');
-  setTimeout(() => {
-    if (h2.classList.contains('adv-sec') && !h2.classList.contains('open')) h2.click();
-    h2.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, 120);
-}
+const cmdkSettingsPage = h2 => settingsAt(h2);  // open Settings at a section (and unfold it if it's folded)
 
 async function cmdkBuild() {
   const out = [], add = (group, label, run, words = '') => out.push({ group, label, run, hay: (label + ' ' + words).toLowerCase() });
@@ -33,7 +27,7 @@ async function cmdkBuild() {
   if ($('#save-btn').style.display !== 'none') add('Actions', 'Save a clip now', () => $('#save-btn').click(), 'clip save record');
   add('Actions', 'Show my recordings in Explorer', () => api.post('/api/reveal'), 'folder files open');
   add('Actions', 'Free up space…', () => openCleanup(), 'storage delete disk');
-  add('Actions', 'Check for updates', () => { go('settings'); checkUpdates(true); }, 'update version beta');
+  add('Actions', 'Check for updates', () => { go('settings'); showPane('about'); checkUpdates(true); }, 'update version beta');
   add('Actions', 'Make my Best of the week video', async () => { const r = await api.post('/api/weekly'); toast(r.ok ? 'Making your Best of the week video…' : 'Not enough plays in the last 7 days yet', !r.ok); }, 'weekly montage');
   for (const [v, name] of [['dark', 'Dark mode'], ['light', 'Light mode'], ['auto', 'Appearance: match Windows']]) add('Look', name, () => set('appearance', v), 'theme appearance');
   add('Look', S.density === 'compact' ? 'Comfortable layout' : 'Compact layout', () => set('density', S.density === 'compact' ? 'comfortable' : 'compact'), 'density spacing');

@@ -394,7 +394,7 @@ function buildMore() {
 
 function renderLevels() {
   if (!O.defaults) return;
-  buildMore(); buildJump();
+  buildMore();
   const st = moreState(), all = lsGet('cicora.moreAll') === '1';
   for (const [name, P] of Object.entries(PRESETS)) {
     const cur = customOpen[name] ? 'custom' : presetOf(name);
@@ -442,25 +442,31 @@ $$('#welcome [data-wel]').forEach(b => b.onclick = async () => {
   toast(simple ? 'All set. Play a game and your highlight video is made for you' : 'All set. Everything is in Settings');
 });
 
-/* ---------- a row of section shortcuts under the title; the one you're in is highlighted ---------- */
-function buildJump() {
-  if ($('#set-jump')) return;
-  const hs = $$('#settings > h2'), bar = document.createElement('div');
-  bar.className = 'set-jump'; bar.id = 'set-jump';
-  bar.innerHTML = hs.map((h, i) => `<button data-j="${i}">${esc(h.firstChild.textContent.trim())}</button>`).join('');
-  $('#settings .title-row').appendChild(bar);
-  bar.onclick = e => {
-    const b = e.target.closest('[data-j]'); if (!b) return;
-    const h = hs[+b.dataset.j];
-    if (h.classList.contains('adv-sec') && !h.classList.contains('open')) h.click();
-    h.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  };
-  const mark = () => {
-    if (!$('#settings').classList.contains('on')) return;
-    const line = $('#settings .title-row').getBoundingClientRect().bottom + 40;
-    let cur = 0; hs.forEach((h, i) => { if (h.getBoundingClientRect().top <= line) cur = i; });
-    const main = $('main'); if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = hs.length - 1;
-    $$('#set-jump button').forEach((b, i) => b.classList.toggle('on', i === cur));
-  };
-  $('main').addEventListener('scroll', mark, { passive: true }); mark();
+/* ---------- panes: a row of icon tabs like a Mac app's Settings window, one pane at a time ---------- */
+const PANE_ORDER = ['general', 'recording', 'video', 'shortcuts', 'editor', 'storage', 'appearance', 'about'];
+const paneTile = (p, big) => `<span class="ptile${big ? ' big' : ''}" style="--c:${p.dataset.color}"><svg class="i"><use href="#${p.dataset.icon}"/></svg></span>`;
+function buildPanes() {
+  const tabs = $('#set-tabs'); if (tabs.children.length) return;
+  const panes = PANE_ORDER.map(k => $(`#settings .pane[data-pane="${k}"]`)).filter(Boolean);
+  panes.forEach(p => p.parentElement.appendChild(p));  // in tab order
+  tabs.innerHTML = panes.map(p => `<button role="tab" data-pane="${p.dataset.pane}">${paneTile(p)}<span>${esc(p.dataset.title)}</span></button>`).join('');
+  for (const p of panes) p.insertAdjacentHTML('afterbegin', `<div class="pane-head">${paneTile(p, true)}<div><b>${esc(p.dataset.title)}</b><small>${esc(p.dataset.desc)}</small></div></div>`);
+  tabs.onclick = e => { const b = e.target.closest('[data-pane]'); if (b) showPane(b.dataset.pane); };
+  showPane(lsGet('cicora.setPane') || 'general');
 }
+function showPane(name, target) {
+  if (!$(`#settings .pane[data-pane="${name}"]`)) name = 'general';
+  $$('#settings .pane').forEach(p => p.classList.toggle('on', p.dataset.pane === name));
+  $$('#set-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.pane === name); b.setAttribute('aria-selected', b.dataset.pane === name); });
+  lsSet('cicora.setPane', name);
+  if (!target) { $('main').scrollTop = 0; return; }
+  if (target.classList.contains('adv-sec') && !target.classList.contains('open')) target.click();
+  setTimeout(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+}
+// open Settings at a section or row (Ctrl+K, the editor's shortcuts link, the mode chips on Now)
+function settingsAt(el) {
+  go('settings');
+  const p = el && el.closest('.pane');
+  showPane(p ? p.dataset.pane : 'general', el && el.tagName === 'H2' && el.dataset.same ? null : el);
+}
+buildPanes();
