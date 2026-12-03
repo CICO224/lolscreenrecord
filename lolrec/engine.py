@@ -1728,9 +1728,25 @@ class Engine:
         except OSError:
             free = 0
         return {"categories": [{"name": k, "bytes": v, "count": counts[k]} for k, v in cats.items()],
-                "free": free, "limit": int(self.settings["storage_limit_gb"] * 1024**3),
+                "game_size": self.game_size_estimate(), "free": free, "limit": int(self.settings["storage_limit_gb"] * 1024**3),
                 "limit_gb": self.settings["storage_limit_gb"],
                 "folder": str(lib.folder)}
+
+    # rough MB per second of a full game when there are none to measure yet (1080p, 30 fps; 60 fps is ~1.6x)
+    GAME_RATE_GUESS = {"low": 0.7, "standard": 1.2, "high": 2.0}
+
+    def game_size_estimate(self) -> dict:
+        """How big one full game is: measured from your last 10 full games (bytes per second and how long
+        your games last), or guessed from the quality settings before there are any."""
+        games = sorted((c for c in self.library.items() if c["kind"] == "game" and (c.get("duration") or 0) >= 300
+                        and c.get("size")), key=lambda c: c.get("created") or 0, reverse=True)[:10]
+        if games:
+            secs = sum(c["duration"] for c in games)
+            rate, length, measured = sum(c["size"] for c in games) / secs, secs / len(games), len(games)
+        else:
+            mbps = self.GAME_RATE_GUESS.get(self.settings["quality"], 1.2) * (1.6 if int(self.settings["fps"]) >= 60 else 1)
+            rate, length, measured = mbps * 1024**2, 30 * 60, 0
+        return {"bytes": round(rate * length), "seconds": round(length), "measured": measured}
 
     def clean(self, what: str) -> int:
         """Delete full games or reels (favorites kept), or all exports."""

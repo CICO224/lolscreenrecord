@@ -4,6 +4,7 @@ Run:  python -m unittest discover tests"""
 import os
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 
@@ -79,3 +80,25 @@ class Batch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GameSizeEstimate(unittest.TestCase):
+    def engine(self, items, quality="standard", fps=30):
+        from lolrec.engine import Engine
+        e = Engine.__new__(Engine)
+        e.library = types.SimpleNamespace(items=lambda: items)
+        e.settings = {"quality": quality, "fps": fps}
+        return e
+
+    def test_measured_from_recent_full_games(self):
+        items = [{"kind": "game", "duration": 1200, "size": 3_600_000_000, "created": 2},
+                 {"kind": "game", "duration": 1800, "size": 5_400_000_000, "created": 1},
+                 {"kind": "game", "duration": 60, "size": 1, "created": 3},  # a remake: too short to count
+                 {"kind": "kill", "duration": 20, "size": 50_000_000, "created": 4}]
+        r = self.engine(items).game_size_estimate()
+        self.assertEqual((r["measured"], r["seconds"], r["bytes"]), (2, 1500, 4_500_000_000))
+
+    def test_guess_before_any_games(self):
+        r = self.engine([], "high", 60).game_size_estimate()
+        self.assertEqual((r["measured"], r["seconds"]), (0, 1800))
+        self.assertAlmostEqual(r["bytes"] / 1024**3, 2.0 * 1.6 * 1800 / 1024, places=2)

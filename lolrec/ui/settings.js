@@ -9,6 +9,24 @@ async function loadStorage() {
   $('#storage-bar').innerHTML = st.categories.map(c => `<i style="width:${c.bytes / total * 100}%;background:${STORE_COLORS[c.name]}" title="${c.name}"></i>`).join('');
   $('#storage-legend').innerHTML = st.categories.map(c => `<span style="--c:${STORE_COLORS[c.name]}">${c.name} · ${size(c.bytes)} (${c.count})</span>`).join('') + `<span style="--c:var(--seg)">Free on disk · ${size(st.free)}</span>`;
   $('#storage-free').textContent = `${size(used)} used` + (st.limit_gb ? ` of your ${st.limit_gb} GB limit` : '');
+  GAME_EST = st.game_size ? { ...st.game_size, free: st.free } : null; gbEstimate();
+}
+/* how many full games each storage limit holds, from the size of your own recent full games */
+let GAME_EST = null;
+function gbEstimate() {
+  const e = GAME_EST, note = $('#gb-est'); if (!note) return;
+  if (!e || !e.bytes) { note.textContent = ''; return; }
+  const n = gb => Math.max(0, Math.floor(gb * 1024 ** 3 / e.bytes)), games = k => `${k} full game${k === 1 ? '' : 's'}`;
+  for (const o of $$('select[data-k="storage_limit_gb"] option')) {
+    const gb = +o.value;
+    if (!o.dataset.label) o.dataset.label = o.textContent;
+    o.textContent = gb > 0 ? `${o.dataset.label} · about ${games(n(gb))}` : o.dataset.label;
+  }
+  const each = `${size(e.bytes)} each`, mins = Math.round(e.seconds / 60);
+  const basis = e.measured ? `your last ${e.measured === 1 ? 'game was' : e.measured + ' games were'} about ${mins} min and ${each}`
+    : `guessing ${size(e.bytes)} for a ${mins}-minute game at your video quality`;
+  note.textContent = (S.storage_limit_gb > 0 ? `Holds about ${games(n(S.storage_limit_gb))}`
+    : `Your disk has room for about ${games(Math.floor(e.free / e.bytes))} more`) + ` · ${basis}`;
 }
 $$('[data-clean]').forEach(b => b.onclick = async () => {
   const what = b.dataset.clean;
@@ -121,6 +139,7 @@ function renderSettings() {
     if (!preset) sel.value = 'custom';
     $('#custom-gb').style.display = preset ? 'none' : 'inline-flex';
     if (!preset && document.activeElement !== $('#custom-gb-in')) $('#custom-gb-in').value = S.storage_limit_gb;
+    gbEstimate();
   }
   $('#out-dir').textContent = S.output_dir; $('#out-dir').title = S.output_dir;
   $('#hotkey').textContent = S.hotkey || 'None';
