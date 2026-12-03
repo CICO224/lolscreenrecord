@@ -1,6 +1,6 @@
 [package]
 name = "clipco"
-version = "1.21.1"
+version = "1.21.2"
 description = "Records your League of Legends games and finds the best moments for you"
 edition = "2021"
 publish = false
