@@ -108,6 +108,32 @@ impl Library {
         self.save(&data);
     }
 
+    /// A new video in the library, with what's known about it.
+    pub fn add(&self, file: &Path, meta: Map<String, Value>) {
+        let Some(n) = file.file_name().map(|f| f.to_string_lossy().into_owned()) else { return };
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let mut m = Map::new();
+        m.insert("created".into(), json!(crate::capture::now()));
+        m.extend(meta);
+        data.insert(n, Value::Object(m));
+        self.save(&data);
+    }
+
+    /// A KDA/CS sample on a match's timeline (Matches' trend chart).
+    pub fn add_game_point(&self, key: &str, point: Value) {
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let games = data.entry("_games").or_insert_with(|| json!({}));
+        let g = games.as_object_mut().unwrap().entry(key.to_string()).or_insert_with(|| json!({}));
+        let Some(g) = g.as_object_mut() else { return };
+        let tl = g.entry("timeline").or_insert_with(|| json!([]));
+        if let Some(a) = tl.as_array_mut() {
+            if a.last().map_or(true, |l| l["t"] != point["t"]) { a.push(point); }
+        }
+        self.save(&data);
+    }
+
     pub fn rename(&self, name: &str, title: &str) {
         let t: String = title.trim().chars().take(120).collect();
         let mut m = Map::new(); m.insert("title".into(), json!(t));

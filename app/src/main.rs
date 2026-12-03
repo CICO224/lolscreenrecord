@@ -2,9 +2,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![recursion_limit = "512"]
 
+mod audio;
+mod capture;
 mod core;
 mod ddragon;
+mod highlights;
+mod hotkey;
 mod library;
+mod live;
+mod recorder;
 mod server;
 mod settings;
 mod usage;
@@ -34,6 +40,7 @@ fn main() {
                 .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lolrec/music"));
             let core = core::App::new(music);
             app.manage(core.clone());
+            core.start(); // watch for games and record them
             app.manage(window::Port(port));
 
             // the server is listening before the window asks it for the page

@@ -1,7 +1,10 @@
 //! The app's shared state and what the page asks it for: status, options, storage, music, stills.
 //! Recording, game detection and exports come in later stages of the rewrite.
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{OnceLock, Weak};
 use serde_json::{json, Map, Value};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -26,6 +29,17 @@ pub struct App {
     pub ddragon: DataDragon,
     pub music_dir: PathBuf,
     pub ffmpeg: Option<PathBuf>,
+    // recording (recorder.rs)
+    pub rec: Mutex<crate::recorder::Rec>,
+    pub feed: Mutex<VecDeque<Value>>,
+    pub error: Mutex<Option<String>>,
+    pub notice: Mutex<Option<Value>>,
+    pub encoders: RwLock<Vec<String>>,
+    pub microphones: RwLock<Vec<String>>,
+    pub ready: AtomicBool,
+    pub hotkey: Mutex<crate::hotkey::Hotkey>,
+    pub tasks: Mutex<Vec<(u64, String)>>,
+    pub this: OnceLock<Weak<App>>,
 }
 
 pub fn find_ffmpeg() -> Option<PathBuf> {
@@ -43,20 +57,38 @@ impl App {
     pub fn new(music_dir: PathBuf) -> Arc<Self> {
         let settings = Settings::load();
         let library = Arc::new(Library::new(settings.output_dir()));
-        Arc::new(App { settings, library: RwLock::new(library), ddragon: DataDragon::new(data_dir().join("ddragon")),
-                       music_dir, ffmpeg: find_ffmpeg() })
+        let app = Arc::new(App { settings, library: RwLock::new(library), ddragon: DataDragon::new(data_dir().join("ddragon")),
+            music_dir, ffmpeg: find_ffmpeg(), rec: Mutex::new(Default::default()), feed: Mutex::new(VecDeque::new()),
+            error: Mutex::new(None), notice: Mutex::new(None), encoders: RwLock::new(vec![]), microphones: RwLock::new(vec![]),
+            ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new() });
+        let _ = app.this.set(Arc::downgrade(&app));
+        app
     }
 
     pub fn library(&self) -> Arc<Library> { self.library.read().clone() }
 
     pub fn state(&self) -> Value {
+        let ready = self.ready.load(Ordering::SeqCst);
+        let mut r = self.rec.lock();
+        let recording = r.session.as_mut().map_or(false, |s| s.running());
+        let s = r.session.as_ref();
+        let (source, scope, mode, buffered) = (s.map(|s| if s.cfg.window.is_some() { "League window" } else { "Whole screen" }),
+            s.and_then(|s| s.audio_scope), s.map_or_else(|| self.settings.str("mode"), |s| s.mode.to_string()), s.map_or(0.0, |s| s.buffered_seconds()));
+        let recorder_pid = s.and_then(|s| s.pid());
+        let (in_game, player, champion, started) = (r.in_game, r.player.clone(), r.champion(), r.game_started);
+        drop(r);
+        let app_mb = crate::usage::memory_mb();
+        let ffmpeg_mb = recorder_pid.map_or(0, crate::usage::process_memory_mb);
         json!({
-            "ready": true, "enabled": self.settings.bool("enabled"), "in_game": false, "recording": false,
-            "source": null, "audio_scope": null, "mode": self.settings.str("mode"), "buffered": 0,
-            "player": null, "champion": null, "game_started": null, "encoder": null,
-            "cpu": 0.0, "memory": crate::usage::memory_mb(), "memory_parts": {"app": crate::usage::memory_mb(), "recorder": 0, "window": 0},
-            "vision": null, "feed": [], "error": null, "notice": null, "busy": null,
-            "hotkey": self.settings.str("hotkey"), "hotkey_ok": true,
+            "ready": ready, "enabled": self.settings.bool("enabled"), "in_game": in_game, "recording": recording,
+            "source": source, "audio_scope": scope, "mode": mode, "buffered": buffered,
+            "player": player.as_deref().map(|p| p.split('#').next().unwrap_or(p)), "champion": champion,
+            "game_started": if in_game { json!(started) } else { Value::Null },
+            "encoder": if ready { json!(crate::capture::encoder_name(&self.encoder())) } else { Value::Null },
+            "cpu": 0.0, "memory": app_mb + ffmpeg_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": 0},
+            "vision": null, "feed": self.feed.lock().iter().take(25).cloned().collect::<Vec<_>>(),
+            "error": *self.error.lock(), "notice": *self.notice.lock(), "busy": self.tasks.lock().last().map(|t| t.1.clone()),
+            "hotkey": self.settings.str("hotkey"), "hotkey_ok": self.hotkey.lock().ok,
             "voice": {"status": "off", "listening": false, "error": "", "mic": ""},
             "storage_over": self.storage_over(), "storage_full": self.settings.str("storage_full"),
             "library_version": self.library().version.load(std::sync::atomic::Ordering::Relaxed),
@@ -67,8 +99,10 @@ impl App {
     pub fn options(&self) -> Value {
         let regions: Map<String, Value> = REGIONS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         json!({
-            "regions": regions, "detected_region": null, "encoders": [], "microphones": [],
-            "taste": {}, "keep_model": null, "monitors": 1, "hotkey_ok": true,
+            "regions": regions, "detected_region": null,
+            "encoders": self.encoders.read().iter().map(|e| json!({"id": e, "name": crate::capture::encoder_name(e)})).collect::<Vec<_>>(),
+            "microphones": *self.microphones.read(),
+            "taste": {}, "keep_model": null, "monitors": crate::capture::monitor_count(), "hotkey_ok": self.hotkey.lock().ok,
             "ffmpeg": self.ffmpeg.as_ref().map(|p| p.display().to_string()),
             "defaults": defaults(), "beta": VERSION.contains("-beta"),
         })
@@ -77,6 +111,7 @@ impl App {
     /// Apply settings from the page; a new output folder switches the library over.
     pub fn apply_settings(&self, changes: &Map<String, Value>) -> Map<String, Value> {
         let applied = self.settings.update(changes);
+        if applied.contains_key("hotkey") { self.set_hotkey(); }
         if applied.contains_key("output_dir") {
             *self.library.write() = Arc::new(Library::new(self.settings.output_dir()));
         }

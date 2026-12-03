@@ -16,6 +16,21 @@ pub fn memory_mb() -> u64 {
     }
 }
 
+/// Private memory of another process (ffmpeg), in MB.
+pub fn process_memory_mb(pid: u32) -> u64 {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
+        if h.is_null() { return 0; }
+        let mut c: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+        c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+        let ok = GetProcessMemoryInfo(h, &mut c as *mut _ as *mut _, c.cb) != 0;
+        CloseHandle(h);
+        if ok { (c.PrivateUsage / (1024 * 1024)) as u64 } else { 0 }
+    }
+}
+
 /// Free bytes on the disk that holds `path` (its nearest existing folder).
 pub fn free_bytes(path: &Path) -> u64 {
     let mut p = path.to_path_buf();

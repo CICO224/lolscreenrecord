@@ -1,0 +1,364 @@
+//! FFmpeg capture: the same pipeline as the Python app (Windows Graphics Capture of the League
+//! window, or Desktop Duplication of a screen, into the graphics card's encoder), written as
+//! 2-second MPEG-TS segments. Clip-only recording keeps a ring of them; Full game keeps them all
+//! and joins them when the game ends. Clips are cut by stream copy: instant, no re-encode.
+
+use std::io::Write;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use parking_lot::Mutex;
+use regex::Regex;
+
+use crate::audio::Loopback;
+use crate::winutil::NO_WINDOW;
+
+const BELOW_NORMAL: u32 = 0x0000_4000;
+pub const ENCODER_NAMES: [(&str, &str); 4] = [("h264_amf", "AMD (AMF)"), ("h264_nvenc", "NVIDIA (NVENC)"),
+    ("h264_qsv", "Intel (Quick Sync)"), ("libx264", "CPU (x264)")];
+pub fn encoder_name(id: &str) -> String {
+    ENCODER_NAMES.iter().find(|(k, _)| *k == id).map_or(id, |(_, v)| v).to_string()
+}
+fn qp(quality: &str) -> u32 { match quality { "low" => 28, "high" => 19, _ => 23 } }
+
+pub fn now() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
+
+/// Run ffmpeg (or anything) without a console window; (success, stderr).
+pub fn run_quiet(exe: &Path, args: &[&str], low_priority: bool) -> (bool, String) {
+    let out = Command::new(exe).args(args).creation_flags(NO_WINDOW | if low_priority { BELOW_NORMAL } else { 0 })
+        .stdin(Stdio::null()).output();
+    match out {
+        Ok(o) => (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned()),
+        Err(e) => (false, e.to_string()),
+    }
+}
+
+/// Encoders that actually work on this PC, best first (x264 always works).
+pub fn detect_encoders(ffmpeg: &Path) -> Vec<String> {
+    let mut ok: Vec<String> = ["h264_amf", "h264_nvenc", "h264_qsv"].iter().filter(|enc| run_quiet(ffmpeg, &[
+        "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30,format=bgra",
+        "-frames:v", "5", "-c:v", enc, "-f", "null", "-"], false).0).map(|s| s.to_string()).collect();
+    ok.push("libx264".into());
+    ok
+}
+
+pub fn list_microphones(ffmpeg: &Path) -> Vec<String> {
+    let (_, err) = run_quiet(ffmpeg, &["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"], false);
+    err.lines().filter(|l| l.trim_end().ends_with("(audio)") && l.contains('"'))
+        .filter_map(|l| l.split('"').nth(1).map(String::from)).collect()
+}
+
+/// Duration from ffmpeg's own banner (no ffprobe needed).
+pub fn probe_duration(ffmpeg: &Path, video: &Path) -> f64 {
+    let (_, err) = run_quiet(ffmpeg, &["-hide_banner", "-i", &video.to_string_lossy()], false);
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)").unwrap()).captures(&err)
+        .map_or(0.0, |c| c[1].parse::<f64>().unwrap_or(0.0) * 3600.0 + c[2].parse::<f64>().unwrap_or(0.0) * 60.0 + c[3].parse::<f64>().unwrap_or(0.0))
+}
+
+pub fn make_thumbnail(ffmpeg: &Path, video: &Path, thumb: &Path, at: f64) {
+    if let Some(d) = thumb.parent() { let _ = std::fs::create_dir_all(d); }
+    run_quiet(ffmpeg, &["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{:.2}", at.max(0.0)), "-i",
+        &video.to_string_lossy(), "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", &thumb.to_string_lossy()], false);
+}
+
+/// Join files that share one encoding into `out`, without re-encoding.
+pub fn concat(ffmpeg: &Path, files: &[PathBuf], out: &Path, tmp_dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(tmp_dir);
+    let list = tmp_dir.join(format!("concat_{:?}.txt", std::thread::current().id()).replace(['(', ')'], ""));
+    let body: String = files.iter().map(|p| {
+        let abs = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+        let s = abs.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/").replace('\'', "'\\''");
+        format!("file '{s}'\n")
+    }).collect();
+    if std::fs::write(&list, body).is_err() { return false; }
+    let tmp = out.with_extension("part.mp4");
+    let (ok, err) = run_quiet(ffmpeg, &["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i",
+        &list.to_string_lossy(), "-c", "copy", "-movflags", "+faststart", &tmp.to_string_lossy()], false);
+    let _ = std::fs::remove_file(&list);
+    if !ok || !tmp.exists() {
+        eprintln!("concat failed: {}", err.chars().rev().take(400).collect::<String>().chars().rev().collect::<String>());
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    std::fs::rename(&tmp, out).is_ok()
+}
+
+// -- the League window -------------------------------------------------------------------------
+pub const GAME_WINDOW_TITLE: &str = "League of Legends (TM) Client";
+const GAME_EXE: &str = "league of legends.exe";
+
+/// (window handle, process id) of the running League game, if any.
+pub fn find_game() -> (Option<isize>, Option<u32>) {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
+    unsafe {
+        if let Ok(h) = FindWindowW(None, &HSTRING::from(GAME_WINDOW_TITLE)) {
+            if !h.0.is_null() {
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(h, Some(&mut pid));
+                return (Some(h.0 as isize), (pid != 0).then_some(pid));
+            }
+        }
+    }
+    (None, process_id(GAME_EXE))
+}
+
+/// The id of a running process by exe name (case-insensitive).
+pub fn process_id(exe: &str) -> Option<u32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = None;
+        let mut ok = Process32FirstW(snap, &mut e).is_ok();
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            if String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase() == exe { found = Some(e.th32ProcessID); break; }
+            ok = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+        found
+    }
+}
+
+pub fn monitor_count() -> i32 {
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CMONITORS).max(1) }
+}
+
+// -- configuration and the ffmpeg process --------------------------------------------------------
+#[derive(Clone)]
+pub struct CaptureConfig {
+    pub ffmpeg: PathBuf,
+    pub encoder: String,
+    pub fps: u32,
+    pub quality: String,
+    pub monitor: u32,
+    pub keyframe_seconds: u32,
+    pub cursor: bool,
+    pub window: Option<isize>, // record only this window (Windows Graphics Capture)
+}
+
+impl CaptureConfig {
+    fn video_input(&self) -> Vec<String> {
+        let src = if let Some(w) = self.window {
+            // only the game window: other windows on top, the taskbar and the desktop never show
+            format!("gfxcapture=hwnd={w}:max_framerate={}:capture_cursor={}:display_border=0:width=-2:height=-2,hwdownload,format=bgra",
+                    self.fps, self.cursor as u8)
+        } else if self.encoder == "h264_amf" && !self.cursor {
+            // AMD's own capture keeps frames on the GPU end to end (it can't draw the cursor)
+            format!("vsrc_amf=monitor_index={}:framerate={}", self.monitor, self.fps)
+        } else {
+            format!("ddagrab=output_idx={}:framerate={}:draw_mouse=1,hwdownload,format=bgra", self.monitor, self.fps)
+        };
+        vec!["-f".into(), "lavfi".into(), "-i".into(), src]
+    }
+
+    fn video_encode(&self) -> Vec<String> {
+        let q = qp(&self.quality);
+        let mut v: Vec<String> = match self.encoder.as_str() {
+            // "transcoding" usage + forced IDR: "lowlatency" ignores forced keyframes (breaks segmenting)
+            "h264_amf" => vec!["-c:v", "h264_amf", "-usage", "transcoding", "-quality", "speed", "-rc", "cqp",
+                               "-qp_i", &q.to_string(), "-qp_p", &(q + 2).to_string(), "-forced_idr", "1"].into_iter().map(String::from).collect(),
+            "h264_nvenc" => vec!["-c:v", "h264_nvenc", "-preset", "p3", "-rc", "constqp", "-qp", &q.to_string()].into_iter().map(String::from).collect(),
+            "h264_qsv" => vec!["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", &q.to_string()].into_iter().map(String::from).collect(),
+            _ => vec!["-c:v", "libx264", "-preset", "superfast", "-crf", &q.to_string(), "-pix_fmt", "yuv420p"].into_iter().map(String::from).collect(),
+        };
+        v.extend(["-g".into(), (self.fps * self.keyframe_seconds).to_string(), "-force_key_frames".into(),
+                  format!("expr:gte(t,n_forced*{})", self.keyframe_seconds)]);
+        v
+    }
+}
+
+/// Windows kills everything in this job when CLIPCO exits for any reason, so ffmpeg is never
+/// left behind recording the screen.
+fn kill_with_app(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::JobObjects::*;
+    static JOB: OnceLock<Option<isize>> = OnceLock::new();
+    let job = JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(None, None).ok()?;
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _,
+                                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32).ok()?;
+        Some(job.0 as isize)
+    });
+    if let Some(j) = job {
+        unsafe { let _ = AssignProcessToJobObject(HANDLE(*j as _), HANDLE(child.as_raw_handle() as _)); }
+    }
+}
+
+struct FFmpeg { child: Child }
+
+impl FFmpeg {
+    fn start(args: &[String], log: &Path) -> std::io::Result<Self> {
+        let log = std::fs::File::create(log)?;
+        let child = Command::new(&args[0]).args(&args[1..]).creation_flags(NO_WINDOW | BELOW_NORMAL)
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(log).spawn()?;
+        kill_with_app(&child);
+        Ok(FFmpeg { child })
+    }
+    fn running(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
+    fn pid(&self) -> u32 { self.child.id() }
+    /// Ask it to finish ("q": it closes its files properly), or kill it after `timeout`.
+    fn stop(mut self, timeout: Duration) {
+        if self.running() {
+            if let Some(stdin) = self.child.stdin.as_mut() { let _ = stdin.write_all(b"q"); let _ = stdin.flush(); }
+            let until = std::time::Instant::now() + timeout;
+            while std::time::Instant::now() < until {
+                if !self.running() { return; }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+// -- a recording session ------------------------------------------------------------------------
+pub struct CaptureSession {
+    pub cfg: CaptureConfig,
+    pub work_dir: PathBuf,
+    pub ring_seconds: Option<u32>, // None = keep everything (full game)
+    pub game_audio: bool,
+    pub audio_pid: Option<u32>,
+    pub microphone: Option<String>,
+    pub game_volume: u32,
+    pub audio_scope: Option<&'static str>,
+    pub audio_note: Option<String>,
+    pub mode: &'static str, // "editor" (full game) or "clips"
+    pub started_at: Option<f64>,
+    process: Option<FFmpeg>,
+    loopback: Option<Loopback>,
+}
+
+impl CaptureSession {
+    pub fn new(cfg: CaptureConfig, work_dir: PathBuf, ring_seconds: Option<u32>) -> Self {
+        CaptureSession { cfg, work_dir, ring_seconds, game_audio: true, audio_pid: None, microphone: None, game_volume: 100,
+                         audio_scope: None, audio_note: None, mode: "clips", started_at: None, process: None, loopback: None }
+    }
+    pub fn seg_seconds(&self) -> f64 { self.cfg.keyframe_seconds as f64 }
+
+    pub fn start(&mut self) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.work_dir)?;
+        for (_, p) in self.segments() { let _ = std::fs::remove_file(p); }
+        let mut inputs = self.cfg.video_input();
+        let mut audio_inputs = 0;
+        self.audio_note = None;
+        self.audio_scope = None;
+        if self.game_audio {
+            // the game's own sound if possible, else everything you hear
+            let tries: Vec<Option<u32>> = match self.audio_pid { Some(p) => vec![Some(p), None], None => vec![None] };
+            for pid in tries {
+                match Loopback::open(pid) {
+                    Ok(lb) => {
+                        inputs.extend(lb.ffmpeg_input_args());
+                        audio_inputs += 1;
+                        self.audio_scope = Some(if pid.is_some() { "game" } else { "system" });
+                        self.loopback = Some(lb);
+                        break;
+                    }
+                    Err(e) => { eprintln!("audio (pid={pid:?}): {e}"); self.audio_note = Some(e); }
+                }
+            }
+            if self.audio_scope == Some("system") && self.audio_pid.is_some() {
+                self.audio_note = Some("Couldn't isolate League audio — recording all sounds".into());
+            }
+        }
+        if let Some(mic) = &self.microphone {
+            inputs.extend(["-f", "dshow", "-audio_buffer_size", "50", "-i"].iter().map(|s| s.to_string()));
+            inputs.push(format!("audio={mic}"));
+            audio_inputs += 1;
+        }
+        // the game's volume (boosted with a limiter, so it never distorts)
+        let gain = self.game_volume.clamp(10, 400) as f64 / 100.0;
+        let game_chain = format!("volume={gain:.2}{}", if gain > 1.0 { ",alimiter=limit=0.97:level=false" } else { "" });
+        let maps: Vec<String> = if audio_inputs == 1 && self.audio_scope.is_some() && (gain - 1.0).abs() > 1e-9 {
+            vec!["-filter_complex".into(), format!("[1:a]{game_chain}[a]"), "-map".into(), "0:v".into(), "-map".into(), "[a]".into()]
+        } else if audio_inputs == 1 {
+            vec!["-map".into(), "0:v".into(), "-map".into(), "1:a".into()]
+        } else if audio_inputs == 2 {
+            vec!["-filter_complex".into(),
+                 format!("[1:a]{game_chain}[g];[g][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"),
+                 "-map".into(), "0:v".into(), "-map".into(), "[a]".into()]
+        } else { vec!["-map".into(), "0:v".into()] };
+        let mut seg: Vec<String> = vec!["-f", "segment", "-segment_time", &self.cfg.keyframe_seconds.to_string(),
+                                         "-segment_format", "mpegts", "-reset_timestamps", "1"].into_iter().map(String::from).collect();
+        if let Some(ring) = self.ring_seconds {
+            seg.extend(["-segment_wrap".into(), ((ring as f64 / self.seg_seconds()).ceil() as u32 + 2).to_string()]);
+        }
+        let mut args: Vec<String> = vec![self.cfg.ffmpeg.to_string_lossy().into_owned(), "-hide_banner".into(),
+                                         "-loglevel".into(), "warning".into(), "-y".into()];
+        args.extend(inputs); args.extend(maps); args.extend(self.cfg.video_encode());
+        if audio_inputs > 0 { args.extend(["-c:a", "aac", "-b:a", "160k"].iter().map(|s| s.to_string())); }
+        args.extend(seg);
+        args.push(self.work_dir.join("seg%05d.ts").to_string_lossy().into_owned());
+        eprintln!("ffmpeg: {}", args.join(" "));
+        self.process = Some(FFmpeg::start(&args, &self.work_dir.join("ffmpeg.log"))?);
+        self.started_at = Some(now());
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(p) = self.process.take() { p.stop(Duration::from_secs(10)); }
+        if let Some(lb) = self.loopback.take() { lb.close(); }
+        self.started_at = None;
+    }
+
+    pub fn running(&mut self) -> bool { self.process.as_mut().map_or(false, |p| p.running()) }
+    pub fn pid(&self) -> Option<u32> { self.process.as_ref().map(|p| p.pid()) }
+
+    pub fn last_error(&self) -> String {
+        std::fs::read_to_string(self.work_dir.join("ffmpeg.log")).ok()
+            .and_then(|s| s.trim().lines().last().map(String::from)).unwrap_or_default()
+    }
+
+    pub fn buffered_seconds(&self) -> f64 {
+        let Some(t) = self.started_at else { return 0.0 };
+        let e = now() - t;
+        self.ring_seconds.map_or(e, |r| e.min(r as f64))
+    }
+
+    /// (end time, path) of every written segment, oldest first.
+    pub fn segments(&self) -> Vec<(f64, PathBuf)> { segments_in(&self.work_dir) }
+
+}
+
+/// Save the wall-clock range [start, end] from a session's segments (one save at a time); returns the
+/// clip's actual, segment-aligned start.
+pub fn save_range(ffmpeg: &Path, work_dir: &Path, seg: f64, out: &Path, start: f64, end: f64) -> Option<f64> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _g = LOCK.lock();
+    let segs: Vec<(f64, PathBuf)> = segments_in(work_dir).into_iter().filter(|(t, _)| *t >= start && t - seg <= end + 0.5).collect();
+    if segs.is_empty() || !concat(ffmpeg, &segs.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(), out, work_dir) {
+        return None;
+    }
+    Some(segs[0].0 - seg)
+}
+
+pub fn segments_in(dir: &Path) -> Vec<(f64, PathBuf)> {
+    let mut v: Vec<(f64, PathBuf)> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
+        let p = e.path();
+        let name = p.file_name()?.to_string_lossy().into_owned();
+        if !(name.starts_with("seg") && name.ends_with(".ts")) { return None; }
+        let m = e.metadata().ok()?;
+        if m.len() == 0 { return None; }
+        let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
+        Some((t, p))
+    }).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v
+}
+
+/// Join every segment of a finished full game (and delete them).
+pub fn save_full(ffmpeg: &Path, work_dir: &Path, out: &Path) -> bool {
+    let segs: Vec<PathBuf> = segments_in(work_dir).into_iter().map(|(_, p)| p).collect();
+    let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, work_dir);
+    if ok { for p in segs { let _ = std::fs::remove_file(p); } }
+    ok
+}

@@ -40,6 +40,17 @@ pub fn reveal(folder: &Path, file: Option<&Path>) {
     let _ = c.spawn();
 }
 
+/// The little chime when you save a clip in game (instant feedback while you play).
+pub fn play_saved_sound() {
+    use windows::core::PCWSTR;
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+    static WAV: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    let wav = WAV.get_or_init(|| crate::server::ui_bytes("saved.wav"));
+    if let Some(w) = wav {
+        unsafe { let _ = PlaySoundW(PCWSTR(w.as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }
+    }
+}
+
 /// Open an https link in the default browser (callers build the URL; pages can't pass one in).
 pub fn open_url(url: &str) {
     if url.starts_with("https://") {

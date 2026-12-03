@@ -148,6 +148,9 @@ fn page(app: &App) -> Response {
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], html).into_response()
 }
 
+/// A file of the page (e.g. the save sound), as bytes.
+pub fn ui_bytes(name: &str) -> Option<Vec<u8>> { Ui::get(name).map(|f| f.data.into_owned()) }
+
 fn ui_file(name: &str) -> Response {
     let Some(n) = plain_name(name) else { return not_found() };
     let Some(f) = Ui::get(&n) else { return not_found() };
@@ -250,7 +253,12 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let _ = std::fs::create_dir_all(&lib.folder);
             winutil::reveal(&lib.folder, p.as_deref()); ok(true)
         }
-        "/api/navigate" | "/api/hotkey/pause" => ok(true),
+        "/api/clip/save" => { let a = app.clone(); ok(blocking(move || a.save_manual()).await) }
+        "/api/hotkey/pause" => { // while Settings records a new shortcut, the old one mustn't fire
+            if body.get("paused").and_then(Value::as_bool).unwrap_or(false) { app.hotkey.lock().stop(); } else { app.set_hotkey(); }
+            ok(true)
+        }
+        "/api/navigate" => ok(true),
         "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
         // not in the Rust version yet (later stages): the page shows these as unavailable
         _ => json_resp(json!({"ok": false, "error": "not yet in the Rust version"})),
