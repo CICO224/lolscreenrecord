@@ -85,3 +85,13 @@
 /* day headers in the grid, like Photos */
 .grid .gday { grid-column: 1 / -1; margin: 10px 0 -8px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
 .grid .gday:first-child { margin-top: 0; }
+
+/* hover preview: the clip plays, muted, on its card */
+.clip .thumb .hover-vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; z-index: 0; pointer-events: none; }
+.clip .thumb .hover-vid.on { opacity: 1; }
+.clip:hover .thumb .play:has(~ .hover-vid.on), .clip .thumb:has(.hover-vid.on) .play { opacity: 0; }
+/* one toolbar row: folders on the left, filter and count on the right */
+.libbar { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; }
+.libbar .folders { margin: 0; flex: 1 1 auto; }
+.libbar .fbar { margin: 0; flex: 0 1 auto; justify-content: flex-end; }
+.libbar .fbar.open { flex-basis: 100%; justify-content: flex-start; order: 2; }

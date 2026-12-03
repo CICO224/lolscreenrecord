@@ -238,3 +238,22 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .ed-qnote .linkish { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; padding: 0; }
 #editor.quick .ed-fs, #editor.quick .pv-tog, #editor.quick #pv-here, #editor.quick #pv-tl, #editor.quick #pv-ov,
 #editor.quick #pv-fields, #editor.quick #ed-split-wrap, #editor.quick #ed-same-wrap, #editor.quick #ed-keys { display: none !important; }
+
+/* Quick: a big preview on the left, "your video" on the right, Export at the bottom */
+#editor.quick #ed-main { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+#editor.quick .ed-qnote { grid-column: 1 / -1; margin-bottom: 0; }
+#editor.quick #ed-pv { grid-column: 1; grid-row: 2; }
+#editor.quick .pv-body { grid-template-columns: 1fr; }
+#editor.quick .ed-foot { grid-column: 2; grid-row: 2; flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
+#editor.quick .ed-foot::before { content: "Your video"; font-weight: 600; font-size: 13px; }
+#editor.quick .ed-foot .sum { order: -1; flex: none; }
+#editor.quick .ed-foot > label { display: flex !important; flex-wrap: wrap; align-items: center; gap: 2px 8px !important; color: var(--text) !important; min-width: 0; }
+#editor.quick .ed-foot > label .switch { order: 3; margin-left: auto; }
+#editor.quick .ed-foot > label small { order: 4; flex-basis: 100%; margin: 0; color: var(--text-3); }
+#editor.quick .ed-foot .skin-pick { display: flex; gap: 8px; align-items: center; min-width: 0; }
+#editor.quick .ed-foot .skin-pick select { flex: 1; min-width: 0; }
+#editor.quick #ed-format { width: 100%; }
+#editor.quick .ed-out { order: 5; flex-basis: auto; border-top: 0; padding-top: 0; }
+#editor.quick .ed-out .fld { width: 100%; } #editor.quick .ed-out .fld input { flex: 1; min-width: 0; }
+#editor.quick #ed-export { order: 10; justify-content: center; padding: 10px; font-size: 14px; }
+@media (max-width: 980px) { #editor.quick #ed-main { grid-template-columns: 1fr; } #editor.quick .ed-foot { grid-column: 1; grid-row: 3; } }

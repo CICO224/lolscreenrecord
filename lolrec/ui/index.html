@@ -81,7 +81,7 @@
     <div class="title-row"><h1>Now</h1></div>
     <div class="card hero">
       <div class="orb" id="orb"><i></i></div>
-      <div class="hero-text"><b id="hero-title">Starting…</b><span id="hero-sub">&nbsp;</span></div>
+      <div class="hero-text"><b id="hero-title">Starting…</b><span id="hero-sub">&nbsp;</span><div class="hero-modes" id="hero-modes"></div></div>
       <button class="btn primary big" id="save-btn" disabled>
         <svg class="i"><use href="#i-save"/></svg>Save Clip <kbd id="save-kbd">Alt+F10</kbd>
       </button>
@@ -98,13 +98,14 @@
     </div>
     <div class="card keep" id="keep-card" style="display:none"></div>
     <div class="card last" id="last-match" style="display:none"></div>
+    <div class="card hl-card" id="hl-card" style="display:none"></div>
     <div class="cols">
       <div>
         <h2>Live feed</h2>
         <div class="list feed" id="feed"><div class="empty">Kills and objectives appear here during a game.</div></div>
       </div>
       <div>
-        <h2>Recent clips</h2>
+        <h2 id="recent-h">Recent clips</h2>
         <div class="recent" id="recent"></div>
       </div>
     </div>
@@ -126,6 +127,7 @@
       </div>
       <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
     </div>
+    <div class="libbar">
     <div class="folders" id="folders"></div>
     <div class="fbar" id="fbar">
       <button class="btn" id="f-tog" title="Filter by time, champion and play, or change the order"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="f-tog-txt">Filter</span></button>
@@ -145,7 +147,8 @@
       <span class="spacer"></span>
       <span class="fcount" id="f-count"></span>
       <button class="btn" id="f-reset" style="display:none">Clear filters</button>
-      <button class="btn" id="open-folder"><svg class="i"><use href="#i-folder"/></svg>Show in Explorer</button>
+      <button class="icon-btn" id="open-folder" title="Show in Explorer"><svg class="i"><use href="#i-folder"/></svg></button>
+    </div>
     </div>
     <div class="grid" id="grid"></div>
   </section>

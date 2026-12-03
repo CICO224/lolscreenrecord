@@ -92,6 +92,11 @@ function render(s) {
   } else if (s.in_game) { title = 'In game'; sub = s.enabled ? 'Starting capture…' : 'Auto-record is off — turn it on in Settings'; }
   else { title = 'Waiting for a match'; sub = s.enabled ? 'Recording starts automatically when your game loads' : 'Auto-record is off'; }
   setText($('#hero-title'), title); setText($('#hero-sub'), sub);
+  // not in a game: no empty live feed, and a line saying what CLIPCO will do in your next game
+  $('#home').classList.toggle('idle', !s.in_game && !s.recording && !(s.feed && s.feed.length));
+  if (typeof S !== 'undefined' && S.rec_full !== undefined)
+    setHTML($('#hero-modes'), s.in_game ? '' : [['rec_full', 'Full game'], ['rec_clips', 'Clips'], ['rec_auto', 'Smart clipper']]
+      .map(([k, n]) => `<button class="mchip${S[k] ? ' on' : ''}" data-modes title="${S[k] ? 'On' : 'Off'}: change in Settings">${S[k] ? '✓ ' : ''}${n}</button>`).join(''));
   $('#save-btn').disabled = !s.recording; $('#save-btn').style.display = s.recording ? '' : 'none'; // only during a game
   $('#save-kbd').textContent = s.hotkey || '—';
   $('#save-kbd').style.display = s.hotkey && s.hotkey_ok ? '' : 'none';
@@ -213,3 +218,10 @@ const blurAfterDrag = e => { if (!e.target.dataset.kb) e.target.blur(); };
   let on = false; try { on = localStorage.getItem('cicora.nowDetails') === '1'; } catch (_) { }
   show(on);
   $('#details-tog').onclick = () => { on = !on; show(on); try { localStorage.setItem('cicora.nowDetails', on ? '1' : '0'); } catch (_) { } }; }
+
+// the mode chips on Now open Settings at the modes
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-modes]')) return;
+  go('settings');
+  setTimeout(() => { const h = [...$$('#settings h2')].find(x => x.textContent.trim().startsWith('Modes')); if (h) h.scrollIntoView({ block: 'start' }); }, 150);
+});

@@ -96,7 +96,7 @@ function edSetView(v, remember) {
   if (remember) try { localStorage.setItem('cicora.edView', v); } catch (_) { }
   if (quick) { edV().pause(); $('#ed-pv').classList.remove('collapsed'); }  // the preview is the quick view
   edQuickNote();
-  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));  // redraw what was hidden
+  requestAnimationFrame(() => { if (!quick && ED) drawEditor(); window.dispatchEvent(new Event('resize')); });  // redraw what was hidden (the timeline needs its width)
 }
 function edQuickNote() {
   if (!ED) return;

@@ -13,6 +13,8 @@ async function loadClips() {
 
 // a full game is called "Full game · ARAM · Lucian" unless you renamed it
 function clipName(c) {
+  const auto = /^Highlights \((\d+) moments?\)$/.exec(c.title || '');  // what the editor and the Smart clipper call them
+  if (auto && c.champion) return `${c.champion} highlights`;
   if (c.kind !== 'game' || c.title !== 'Full game') return c.title;
   const g = c.game && gamesCache.find(x => x.key === c.game);
   return ['Full game', g ? queueLabel(g) : '', c.champion].filter(Boolean).join(' · ');
@@ -42,8 +44,19 @@ function card(c, i) {
       ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
       ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
-    <div><b>${esc(clipName(c))}</b><small>${[c.champion, g ? queueLabel(g) : '', c.game_time != null ? 'at ' + mmss(c.game_time) : '', size(c.size)].filter(Boolean).map(esc).join(' · ')}</small>
-      <small class="when">${esc(dates(c))}</small></div></div>`;
+    <div title="${esc(dates(c))} · ${esc(size(c.size))}"><b>${esc(clipName(c))}</b><small>${[clipName(c).startsWith(c.champion || '\u0000') ? '' : c.champion,
+      plays(c), g ? queueLabel(g) : '', c.game_time != null ? 'at ' + mmss(c.game_time) : '', shortWhen(c.created)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
+}
+// "3 plays" for highlight videos, from their title
+const plays = c => { const m = /\((\d+) moments?\)/.exec(c.title || ''); return m ? `${m[1]} play${m[1] === '1' ? '' : 's'}` : ''; };
+// "Today 3:35 pm", "Yesterday", "Mon", "30 Nov"
+function shortWhen(t) {
+  if (!t) return '';
+  const d = new Date(t * 1000), days = Math.round((dayStart() - dayStart(d)) / 86400);
+  if (days <= 0) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: 'short' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 let folders = [], folderSel = '';
 async function loadFolders() { folders = await api.get('/api/folders'); if (folderSel && !folders.includes(folderSel)) folderSel = ''; renderFolders(); }
@@ -195,9 +208,24 @@ function dayLabel(ts) {
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 function renderRecent() {
-  $('#recent').innerHTML = clips.length ? clips.slice(0, 4).map(card).join('')
-    : '<div class="list"><div class="empty">No clips yet.</div></div>';
+  // your latest highlight video (from the last week) gets the spotlight; the rest go underneath
+  const hi = clips.findIndex(c => clipCat(c) === 'video' && Date.now() / 1000 - (c.created || 0) < 7 * 86400), hv = clips[hi];
+  const box = $('#hl-card');
+  box.style.display = hv ? '' : 'none';
+  if (hv) box.innerHTML = `<div class="clip hl" data-i="${hi}"><div class="thumb" ${thumbStyle(hv)}>${hv.duration ? `<span class="dur">${mmss(hv.duration)}</span>` : ''}
+      <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div></div>
+    <div class="hl-txt"><small class="eyebrow">✨ Your latest highlight video</small><b>${esc(clipName(hv))}</b>
+      <span>${[plays(hv), hv.duration ? mmss(hv.duration) + ' long' : '', shortWhen(hv.created)].filter(Boolean).map(esc).join(' · ')}</span>
+      <div class="hl-btns"><button class="btn primary" data-hl-watch><svg class="i"><use href="#i-play"/></svg>Watch</button>
+        <button class="btn" data-hl-all>All highlight videos</button></div></div>`;
+  const rest = clips.map((c, i) => [c, i]).filter(([, i]) => i !== hi).slice(0, 4);
+  $('#recent').innerHTML = rest.length ? rest.map(([c, i]) => card(c, i)).join('')
+    : '<div class="list"><div class="empty">No clips yet. Play a game and your best moments show up here.</div></div>';
 }
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-hl-watch]')) { $('#hl-card .clip').click(); return; }
+  if (e.target.closest('[data-hl-all]')) { go('library'); const b = $('#filter [data-f="video"]'); if (b) b.click(); }
+});
 $$('#filter button').forEach(b => b.onclick = () => {
   filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
 });
@@ -513,3 +541,22 @@ window.addEventListener('blur', hideCtx);
 $('main').addEventListener('scroll', hideCtx, { passive: true });
 
 $('#f-tog').onclick = () => $('#fbar').classList.toggle('open');
+
+/* ---------- hover a clip for a moment: it plays, muted, right on its card (one at a time) ---------- */
+{ let timer = null, live = null;
+  const stop = () => { clearTimeout(timer); timer = null; if (live) { live.pause(); live.removeAttribute('src'); live.load(); live.remove(); live = null; } };
+  document.addEventListener('mouseover', e => {
+    const th = e.target.closest && e.target.closest('.clip .thumb'); if (!th || th.contains(live)) return;
+    stop();
+    const c = clips[+th.parentElement.dataset.i]; if (!c || c.kind === 'game') return;  // not whole games
+    timer = setTimeout(() => {
+      live = document.createElement('video'); live.className = 'hover-vid'; live.muted = true; live.loop = true; live.playsInline = true;
+      live.preload = 'auto'; live.src = '/media/' + encodeURIComponent(c.id);
+      live.addEventListener('loadedmetadata', () => { if (live && live.duration > 8 && c.kind !== 'reel') live.currentTime = Math.max(0, live.duration * .35); }, { once: true });
+      live.addEventListener('playing', () => live && live.classList.add('on'), { once: true });
+      th.appendChild(live); live.play().catch(() => {});
+    }, 450);
+  });
+  document.addEventListener('mouseout', e => { const th = e.target.closest && e.target.closest('.clip .thumb'); if (th && !th.contains(e.relatedTarget)) stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  window.clipHoverStop = stop; }

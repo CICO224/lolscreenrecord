@@ -81,6 +81,15 @@ class FirstRun(unittest.TestCase):
         with mock.patch.object(lolrec, "__version__", "1.20.0"):
             self.assertEqual(settings({"rec_full": True})["update_channel"], "stable")
 
+    def test_a_beta_install_remembers_the_beta_channel(self):
+        import lolrec
+        p = Path(tempfile.mkdtemp()) / "settings.json"
+        p.write_text(json.dumps({"rec_full": True}))
+        with mock.patch.object(lolrec, "__version__", "1.20.0-beta.3"):
+            Settings(p)
+        with mock.patch.object(lolrec, "__version__", "1.20.0"):  # later, on the stable release
+            self.assertEqual(Settings(p)["update_channel"], "beta")
+
     def test_channel_must_be_stable_or_beta(self):
         s = settings()
         before = s["update_channel"]

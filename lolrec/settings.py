@@ -163,8 +163,14 @@ class Settings:
             self.data["onboarded"] = True  # been using it already: no first-run question
         if not isinstance(stored, dict) or "update_channel" not in stored:
             from . import __version__
-            if "-beta" in __version__:  # installed a beta: keep getting betas
+            if "-beta" in __version__:  # installed a beta: keep getting betas, even once a release comes out
                 self.data["update_channel"] = "beta"
+                if isinstance(stored, dict) and stored:
+                    try:  # remember it, so it stays Beta after updating to a stable version
+                        stored["update_channel"] = "beta"
+                        path.write_text(json.dumps({**stored}, indent=2), encoding="utf-8")
+                    except OSError:
+                        pass
         if isinstance(stored, dict) and stored:
             # the Smart clipper starts from the choices you had made for both
             for k in ("sensitivity", "kills", "fights", "objectives", "escapes", "assists", "deaths"):

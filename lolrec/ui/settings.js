@@ -394,7 +394,7 @@ function buildMore() {
 
 function renderLevels() {
   if (!O.defaults) return;
-  buildMore();
+  buildMore(); buildJump();
   const st = moreState(), all = lsGet('cicora.moreAll') === '1';
   for (const [name, P] of Object.entries(PRESETS)) {
     const cur = customOpen[name] ? 'custom' : presetOf(name);
@@ -441,3 +441,26 @@ $$('#welcome [data-wel]').forEach(b => b.onclick = async () => {
   $('#welcome').classList.remove('show');
   toast(simple ? 'All set. Play a game and your highlight video is made for you' : 'All set. Everything is in Settings');
 });
+
+/* ---------- a row of section shortcuts under the title; the one you're in is highlighted ---------- */
+function buildJump() {
+  if ($('#set-jump')) return;
+  const hs = $$('#settings > h2'), bar = document.createElement('div');
+  bar.className = 'set-jump'; bar.id = 'set-jump';
+  bar.innerHTML = hs.map((h, i) => `<button data-j="${i}">${esc(h.firstChild.textContent.trim())}</button>`).join('');
+  $('#settings .title-row').appendChild(bar);
+  bar.onclick = e => {
+    const b = e.target.closest('[data-j]'); if (!b) return;
+    const h = hs[+b.dataset.j];
+    if (h.classList.contains('adv-sec') && !h.classList.contains('open')) h.click();
+    h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const mark = () => {
+    if (!$('#settings').classList.contains('on')) return;
+    const line = $('#settings .title-row').getBoundingClientRect().bottom + 40;
+    let cur = 0; hs.forEach((h, i) => { if (h.getBoundingClientRect().top <= line) cur = i; });
+    const main = $('main'); if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = hs.length - 1;
+    $$('#set-jump button').forEach((b, i) => b.classList.toggle('on', i === cur));
+  };
+  $('main').addEventListener('scroll', mark, { passive: true }); mark();
+}
