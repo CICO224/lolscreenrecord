@@ -38,3 +38,24 @@ jobs:
           New-Item -ItemType Directory -Force "build/dist/CLIPCO" | Out-Null
           Set-Content "build/dist/CLIPCO/CLIPCO.exe" "placeholder"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /O"build/iss-check" "installer/CLIPCO.iss"
+
+  rust:
+    # Builds the Rust app (tests, then release mode) and, on the default branch, saves the compiled
+    # libraries to GitHub's cache so the release workflow starts from them instead of from scratch.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "app -> target"
+          shared-key: clipco
+          save-if: ${{ github.ref == 'refs/heads/feature/lol-recorder-app' }}
+
+      - name: Rust tests
+        working-directory: app
+        run: cargo test
+
+      - name: Release build
+        working-directory: app
+        run: cargo build --release
