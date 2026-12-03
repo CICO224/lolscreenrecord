@@ -48,6 +48,15 @@ pub struct App {
     pub review_tried: Mutex<std::collections::HashMap<String, f64>>,
     pub storage_warned: Mutex<bool>,
     pub smart_after: Mutex<std::collections::HashSet<String>>,
+    // voice, vision, updates (extras.rs)
+    pub voice_setup: Arc<crate::addons::Setup>,
+    pub voice: Mutex<Option<crate::voice::Listener>>,
+    pub vision_setup: Arc<crate::addons::Setup>,
+    pub vision_lock: Mutex<()>,
+    pub update: Mutex<Option<Value>>,
+    pub update_progress: Mutex<Option<Value>>,
+    pub quit_hook: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    pub window_open_hook: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
 }
 
 pub fn find_ffmpeg() -> Option<PathBuf> {
@@ -71,7 +80,10 @@ impl App {
             ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new(),
             taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), notify_hook: OnceLock::new(),
             region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false),
-            smart_after: Mutex::new(Default::default()) });
+            smart_after: Mutex::new(Default::default()),
+            voice_setup: Arc::new(crate::addons::Setup::new(crate::voice::ready())), voice: Mutex::new(None),
+            vision_setup: Arc::new(crate::addons::Setup::new(crate::vision::ready())), vision_lock: Mutex::new(()),
+            update: Mutex::new(None), update_progress: Mutex::new(None), quit_hook: OnceLock::new(), window_open_hook: OnceLock::new() });
         let _ = app.this.set(Arc::downgrade(&app));
         app
     }
@@ -97,13 +109,13 @@ impl App {
             "game_started": if in_game { json!(started) } else { Value::Null },
             "encoder": if ready { json!(crate::capture::encoder_name(&self.encoder())) } else { Value::Null },
             "cpu": 0.0, "memory": app_mb + ffmpeg_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": 0},
-            "vision": null, "feed": self.feed.lock().iter().take(25).cloned().collect::<Vec<_>>(),
+            "vision": if self.settings.bool("vision") { self.vision_setup.info() } else { Value::Null }, "feed": self.feed.lock().iter().take(25).cloned().collect::<Vec<_>>(),
             "error": *self.error.lock(), "notice": *self.notice.lock(), "busy": self.tasks.lock().last().map(|t| t.1.clone()),
             "hotkey": self.settings.str("hotkey"), "hotkey_ok": self.hotkey.lock().ok,
-            "voice": {"status": "off", "listening": false, "error": "", "mic": ""},
+            "voice": self.voice_info(),
             "storage_over": self.storage_over(), "storage_full": self.settings.str("storage_full"),
             "library_version": self.library().version.load(std::sync::atomic::Ordering::Relaxed),
-            "nav": null, "update": null, "update_progress": null, "version": VERSION,
+            "nav": null, "update": *self.update.lock(), "update_progress": *self.update_progress.lock(), "version": VERSION,
         })
     }
 
@@ -124,6 +136,8 @@ impl App {
         let applied = self.settings.update(changes);
         if applied.contains_key("hotkey") { self.set_hotkey(); }
         if applied.contains_key("enabled") { self.enabled_changed(); }
+        if applied.get("vision") == Some(&json!(true)) { self.vision_changed(); }
+        if ["voice_clip", "voice_mic", "microphone"].iter().any(|k| applied.contains_key(*k)) { self.voice_changed(); }
         if applied.contains_key("output_dir") {
             *self.library.write() = Arc::new(Library::new(self.settings.output_dir()));
         }

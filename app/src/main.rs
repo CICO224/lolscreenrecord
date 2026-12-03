@@ -6,8 +6,13 @@ mod audio;
 mod capture;
 mod core;
 mod ddragon;
+mod addons;
 mod edit;
 mod exports;
+mod extras;
+mod updater;
+mod vision;
+mod voice;
 mod lcu;
 mod smart;
 mod highlights;
@@ -28,7 +33,31 @@ use tauri::{Manager, RunEvent};
 
 pub const UPDATE_REPO: &str = "CICO224/lolscreenrecord";
 
+/// The installer waits for this to go away before updating (AppMutex=ClipcoSingleInstance), as with the
+/// Python app.
+fn hold_instance_mutex() {
+    use windows::core::w;
+    unsafe { let _ = windows::Win32::System::Threading::CreateMutexW(None, false, w!("ClipcoSingleInstance")); }
+}
+
+/// Messages go to %LOCALAPPDATA%\CLIPCO\app.log (a release build has no console); kept under 1 MB.
+fn log_to_file() {
+    if cfg!(debug_assertions) { return; }
+    let dir = settings::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("app.log");
+    if path.metadata().map_or(false, |m| m.len() > 1_000_000) { let _ = std::fs::rename(&path, dir.join("app.log.1")); }
+    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::os::windows::io::IntoRawHandle;
+        let h = f.into_raw_handle();
+        unsafe { let _ = windows::Win32::System::Console::SetStdHandle(windows::Win32::System::Console::STD_ERROR_HANDLE, windows::Win32::Foundation::HANDLE(h)); }
+        eprintln!("--- CLIPCO {} (Rust) starting", settings::VERSION);
+    }
+}
+
 fn main() {
+    log_to_file();
+    hold_instance_mutex();
     let port: u16 = std::env::var("LOLREC_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(47321);
     let background = std::env::args().any(|a| a == "--background");
 
@@ -50,6 +79,10 @@ fn main() {
                 let h = app.handle().clone();
                 let _ = core.notify_hook.set(Box::new(move |title: &str, body: &str| { let _ = h.notification().builder().title(title).body(body).show(); }));
             }
+            let h = app.handle().clone();
+            let _ = core.quit_hook.set(Box::new(move || h.exit(0))); // (an update: the installer restarts CLIPCO)
+            let h = app.handle().clone();
+            let _ = core.window_open_hook.set(Box::new(move || h.get_webview_window("main").is_some()));
             core.start(); // watch for games and record them
             app.manage(window::Port(port));
 
@@ -58,14 +91,15 @@ fn main() {
                 .map_err(|e| format!("port {port} is in use (is CLIPCO already running?): {e}"))?;
             listener.set_nonblocking(true)?;
             let handle = app.handle().clone();
-            let quit: server::QuitFn = Arc::new(move || handle.exit(0));
+            let quit: server::QuitFn = { let c = core.clone(); Arc::new(move || { c.shutdown(); handle.exit(0) }) }; // finish saving first
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = server::serve(core, listener, quit).await { eprintln!("server stopped: {e}"); }
             });
 
             let open = MenuItem::with_id(app, "open", "Open CLIPCO", true, None::<&str>)?;
+            let folder = MenuItem::with_id(app, "folder", "Open clips folder", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit CLIPCO", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &folder, &quit])?;
             TrayIconBuilder::with_id("tray")
                 .icon(app.default_window_icon().cloned().expect("icon"))
                 .tooltip("CLIPCO")
@@ -73,7 +107,15 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "open" => window::open(app),
-                    "quit" => app.exit(0),
+                    "folder" => {
+                        let lib = app.state::<Arc<core::App>>().library();
+                        let _ = std::fs::create_dir_all(&lib.folder);
+                        winutil::reveal(&lib.folder, None);
+                    }
+                    "quit" => { // finish saving first, off the UI thread
+                        let (c, h) = (app.state::<Arc<core::App>>().inner().clone(), app.clone());
+                        std::thread::spawn(move || { c.shutdown(); h.exit(0) });
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, e| {

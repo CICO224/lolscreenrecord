@@ -387,6 +387,7 @@ impl App {
         let s = &self.settings;
         let (music, mode, show_rank) = self.smart_settings(g);
         let mut music = music.and_then(|m| self.music_opts(&m));
+        self.look(&mut parts);
         let dead = self.dead_for(g, &parts);
         smart::avoid_dead(&mut parts, &ffmpeg, &dead);
         if s.bool("smart_tight") { smart::tighten_parts(&ffmpeg, &mut parts); }
@@ -614,6 +615,7 @@ impl App {
         if KINDS.contains(&meta["kind"].as_str().unwrap_or("")) {
             self.taste.note(&meta["kind"], w);
             self.taste.add_example(&meta, w, name);
+            if let (Some(p), Some(d)) = (self.library().path(name), meta["duration"].as_f64()) { self.see_later(vec![(name.to_string(), p, 0.0, d * 0.65)]); }
         }
     }
 

@@ -322,6 +322,8 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             ok(true)
         }
         "/api/navigate" => ok(true),
+        "/api/update/check" => { let a = app.clone(); json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true})) }
+        "/api/update/install" => ok(app.install_update()),
         "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
         // not in the Rust version yet (later stages): the page shows these as unavailable
         _ => json_resp(json!({"ok": false, "error": "not yet in the Rust version"})),

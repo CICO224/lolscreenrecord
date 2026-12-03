@@ -319,6 +319,32 @@ impl Library {
         }
     }
 
+    /// Bring back matches whose JSON files (next to their full games) exist but aren't in the index.
+    pub fn import_sidecars(&self) -> usize {
+        let _g = self.lock.lock();
+        let mut data = self.load();
+        let mut added = 0;
+        for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            if !e.file_name().to_string_lossy().ends_with(SIDECAR) { continue; }
+            let Some(side) = std::fs::read_to_string(e.path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { continue };
+            let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else { continue };
+            let games = data.entry("_games").or_insert_with(|| json!({}));
+            if games.get(key).is_some() { continue; }
+            let video = game.get("video").and_then(Value::as_str).map(String::from);
+            if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) { continue; }
+            games.as_object_mut().unwrap().insert(key.into(), Value::Object(game.clone()));
+            if let Some(v) = video {
+                if !data.contains_key(&v) {
+                    data.insert(v, json!({"created": game.get("started").cloned().unwrap_or(json!(crate::capture::now())), "title": "Full game",
+                                          "kind": "game", "champion": game.get("champion"), "game": key}));
+                }
+            }
+            added += 1;
+        }
+        if added > 0 { self.save(&data); }
+        added
+    }
+
     pub fn games_all(&self) -> Vec<Value> {
         let _g = self.lock.lock();
         self.load().get("_games").and_then(Value::as_object).map(|g| g.iter()

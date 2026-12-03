@@ -327,6 +327,18 @@ impl Taste {
         let mut m = KeepModel::default(); m.train(&exs);
         *self.model.lock() = Some(m);
     }
+    /// What a rated play looks like (from the vision model), for the keep model.
+    pub fn add_visual(&self, key: &str, vis: Value) {
+        {
+            let mut d = self.data.lock();
+            if let Some(exs) = d.get_mut("_examples").and_then(Value::as_array_mut) {
+                for e in exs.iter_mut().filter(|e| e["key"] == key) { e["s"]["vis"] = vis.clone(); }
+            }
+            let snapshot = d.clone(); self.save(&snapshot);
+        }
+        self.retrain();
+    }
+
     /// 0..1: how likely you are to keep a play like this (None until there are enough examples).
     pub fn keep_chance(&self, item: &Value) -> Option<f64> {
         if self.model.lock().is_none() { self.retrain(); }

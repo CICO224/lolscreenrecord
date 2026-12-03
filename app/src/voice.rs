@@ -1,0 +1,185 @@
+//! Voice clipping: say "clip that" (or "ClipCo, clip that") during a game to save a clip.
+//! Recognised on this PC by Vosk (its official Windows engine and small English model, downloaded and
+//! checked once), listening to your microphone only while you're in a game, for a few phrases only.
+
+use std::io::Read;
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+
+use crate::addons::{download, extract, Setup};
+use crate::settings::data_dir;
+use crate::winutil::NO_WINDOW;
+
+pub fn voice_dir() -> PathBuf { data_dir().join("voice") }
+fn bin_dir() -> PathBuf { voice_dir().join("bin") }
+fn model_dir() -> PathBuf { voice_dir().join("model") }
+const ENGINE: (&[&str], &str) = (&["https://files.pythonhosted.org/packages/c0/4c/deb0861f7da9696f8a255f1731bb73e9412cca29c4b3888a3fcb2a930a59/vosk-0.3.45-py3-none-win_amd64.whl"],
+                                 "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac");
+const MODEL: (&[&str], &str) = (&["https://github.com/CICO224/lolscreenrecord/releases/download/model-vosk-small-en-us-0.15/vosk-model-small-en-us-0.15.zip",
+                                   "https://huggingface.co/ambind/vosk-model-small-en-us-0.15/resolve/main/vosk-model-small-en-us-0.15_c_.zip",
+                                   "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"],
+                                "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498");
+const RATE: i32 = 16000;
+// "ClipCo" isn't an English word, so it's heard as "clip co". The other words are decoys, so that
+// anything that sounds a bit like "clip that" lands on them instead; anything else is "[unk]".
+const PHRASES: &str = r#"["clip that", "clip it", "clip co clip that", "clip co clip it", "flip", "skip", "kill", "click", "ship", "keep", "slip", "lip", "chip", "dip", "tip", "trip", "grip", "clap", "clean", "kick", "that", "it", "this", "the", "[unk]"]"#;
+const COOLDOWN: Duration = Duration::from_secs(4);
+
+/// "clip" then "that"/"it" (at most one word between), anywhere in what was said.
+pub fn is_trigger(text: &str) -> bool {
+    let w: Vec<String> = text.to_lowercase().split_whitespace().map(String::from).collect();
+    w.iter().enumerate().any(|(i, x)| x == "clip" && w[i + 1..w.len().min(i + 3)].iter().any(|y| y == "that" || y == "it"))
+}
+
+pub fn ready() -> bool { bin_dir().join("libvosk.dll").exists() && model_dir().join("am").is_dir() }
+
+/// Download the engine and model (the progress shows in Settings).
+pub fn install(s: &Setup) -> Result<(), String> {
+    let vd = voice_dir();
+    std::fs::create_dir_all(&vd).map_err(|e| e.to_string())?;
+    if !bin_dir().join("libvosk.dll").exists() {
+        let whl = vd.join("engine.zip");
+        download(ENGINE.0, ENGINE.1, &whl, &|p| s.progress(p * 0.25))?;
+        let tmp = vd.join("bin.tmp");
+        let _ = std::fs::remove_dir_all(&tmp);
+        extract(&whl, &tmp, &|n| n.starts_with("vosk/") && n.ends_with(".dll"), "vosk/")?;
+        let _ = std::fs::remove_dir_all(bin_dir());
+        std::fs::rename(&tmp, bin_dir()).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&whl);
+    }
+    if !model_dir().join("am").is_dir() {
+        let z = vd.join("model.zip");
+        download(MODEL.0, MODEL.1, &z, &|p| s.progress(0.25 + p * 0.75))?;
+        let tmp = vd.join("model.tmp");
+        let _ = std::fs::remove_dir_all(&tmp);
+        extract(&z, &tmp, &|_| true, "vosk-model-small-en-us-0.15/")?;
+        let _ = std::fs::remove_dir_all(model_dir());
+        std::fs::rename(&tmp, model_dir()).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&z);
+    }
+    Ok(())
+}
+
+type ModelNew = unsafe extern "C" fn(*const i8) -> *mut std::ffi::c_void;
+type RecNew = unsafe extern "C" fn(*mut std::ffi::c_void, f32, *const i8) -> *mut std::ffi::c_void;
+type Accept = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32) -> i32;
+type Result_ = unsafe extern "C" fn(*mut std::ffi::c_void) -> *const i8;
+type Free = unsafe extern "C" fn(*mut std::ffi::c_void);
+type LogLevel = unsafe extern "C" fn(i32);
+
+/// libvosk, loaded once with its model (kept for the next game).
+struct Vosk { lib: libloading::Library, model: usize }
+unsafe impl Send for Vosk {}
+unsafe impl Sync for Vosk {}
+
+fn vosk() -> Result<&'static Vosk, String> {
+    static V: OnceLock<Result<Vosk, String>> = OnceLock::new();
+    V.get_or_init(|| unsafe {
+        // its other DLLs sit next to it
+        let dir: Vec<u16> = bin_dir().as_os_str().encode_wide_null();
+        windows::Win32::System::LibraryLoader::SetDllDirectoryW(windows::core::PCWSTR(dir.as_ptr())).ok();
+        let lib = libloading::Library::new(bin_dir().join("libvosk.dll")).map_err(|e| e.to_string())?;
+        if let Ok(f) = lib.get::<LogLevel>(b"vosk_set_log_level") { f(-1); }
+        let new: libloading::Symbol<ModelNew> = lib.get(b"vosk_model_new").map_err(|e| e.to_string())?;
+        // Kaldi opens files with narrow paths: try UTF-8, then the ANSI code page's spelling
+        let path = model_dir().to_string_lossy().into_owned();
+        let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+        let model = new(c.as_ptr());
+        if model.is_null() { return Err("couldn't load the speech model".into()); }
+        Ok(Vosk { model: model as usize, lib })
+    }).as_ref().map_err(|e| e.clone())
+}
+
+trait Wide { fn encode_wide_null(&self) -> Vec<u16>; }
+impl Wide for std::ffi::OsStr {
+    fn encode_wide_null(&self) -> Vec<u16> { use std::os::windows::ffi::OsStrExt; self.encode_wide().chain([0]).collect() }
+}
+
+/// Listens to one microphone until stopped; `on_trigger` runs when you say "clip that".
+pub struct Listener { stop: Arc<AtomicBool>, child: Arc<Mutex<Option<Child>>>, pub error: Arc<Mutex<String>> }
+
+impl Listener {
+    pub fn start(ffmpeg: PathBuf, mic: String, on_trigger: Arc<dyn Fn() + Send + Sync>) -> Listener {
+        let (stop, child, error) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(None)), Arc::new(Mutex::new(String::new())));
+        let (st, ch, er) = (stop.clone(), child.clone(), error.clone());
+        std::thread::Builder::new().name("voice".into()).spawn(move || {
+            if let Err(e) = listen(&ffmpeg, &mic, &st, &ch, on_trigger) { eprintln!("voice: {e}"); *er.lock() = e.chars().take(200).collect(); }
+        }).ok();
+        Listener { stop, child, error }
+    }
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(c) = self.child.lock().as_mut() { let _ = c.kill(); }
+    }
+}
+
+fn listen(ffmpeg: &std::path::Path, mic: &str, stop: &AtomicBool, child: &Mutex<Option<Child>>, on_trigger: Arc<dyn Fn() + Send + Sync>) -> Result<(), String> {
+    let v = vosk()?;
+    let (rec_new, accept, result, free) = unsafe {
+        (*v.lib.get::<RecNew>(b"vosk_recognizer_new_grm").map_err(|e| e.to_string())?,
+         *v.lib.get::<Accept>(b"vosk_recognizer_accept_waveform").map_err(|e| e.to_string())?,
+         *v.lib.get::<Result_>(b"vosk_recognizer_result").map_err(|e| e.to_string())?,
+         *v.lib.get::<Free>(b"vosk_recognizer_free").map_err(|e| e.to_string())?)
+    };
+    let grammar = std::ffi::CString::new(PHRASES).unwrap();
+    let rec = unsafe { rec_new(v.model as *mut _, RATE as f32, grammar.as_ptr()) };
+    if rec.is_null() { return Err("couldn't start the speech recognizer".into()); }
+    let mut c = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-f", "dshow", "-audio_buffer_size", "50", "-i", &format!("audio={mic}"),
+        "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"]).creation_flags(NO_WINDOW)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut out = c.stdout.take().unwrap();
+    *child.lock() = Some(c);
+    let (mut buf, mut last) = ([0u8; 3200], Instant::now() - COOLDOWN); // 0.1 s of audio at a time
+    let mut res = Ok(());
+    while !stop.load(Ordering::SeqCst) {
+        let n = match out.read(&mut buf) { Ok(0) | Err(_) => { if !stop.load(Ordering::SeqCst) { res = Err("The microphone stopped".into()); } break; } Ok(n) => n };
+        if unsafe { accept(rec, buf.as_ptr() as *const i8, n as i32) } != 0 { // the end of something said
+            let text = unsafe { std::ffi::CStr::from_ptr(result(rec)) }.to_string_lossy().into_owned();
+            let said = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["text"].as_str().map(String::from)).unwrap_or_default();
+            if is_trigger(&said) && last.elapsed() > COOLDOWN { last = Instant::now(); on_trigger(); }
+        }
+    }
+    unsafe { free(rec) };
+    if let Some(c) = child.lock().as_mut() { let _ = c.kill(); }
+    res
+}
+
+#[cfg(test)]
+mod tests {
+    /// The real engine and model (as installed for this user) on a spoken "clip that" in a 16 kHz mono
+    /// s16le file named by CLIPCO_VOICE_TEST. Run with: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn hears_clip_that() {
+        let Ok(path) = std::env::var("CLIPCO_VOICE_TEST") else { return };
+        let pcm = std::fs::read(path).unwrap();
+        let v = super::vosk().expect("vosk");
+        let heard = unsafe {
+            let new: super::RecNew = *v.lib.get(b"vosk_recognizer_new_grm").unwrap();
+            let accept: super::Accept = *v.lib.get(b"vosk_recognizer_accept_waveform").unwrap();
+            let fin: super::Result_ = *v.lib.get(b"vosk_recognizer_final_result").unwrap();
+            let g = std::ffi::CString::new(super::PHRASES).unwrap();
+            let rec = new(v.model as *mut _, 16000.0, g.as_ptr());
+            for c in pcm.chunks(3200) { accept(rec, c.as_ptr() as *const i8, c.len() as i32); }
+            std::ffi::CStr::from_ptr(fin(rec)).to_string_lossy().into_owned()
+        };
+        println!("heard: {heard}");
+        let text = serde_json::from_str::<serde_json::Value>(&heard).unwrap()["text"].as_str().unwrap_or("").to_string();
+        assert!(super::is_trigger(&text), "{text}");
+    }
+
+    #[test]
+    fn triggers_like_the_python_app() {
+        assert!(super::is_trigger("clip that"));
+        assert!(super::is_trigger("clip co clip it"));
+        assert!(super::is_trigger("clip click that"));
+        assert!(!super::is_trigger("flip that"));
+        assert!(!super::is_trigger("clip the the that"));
+    }
+}

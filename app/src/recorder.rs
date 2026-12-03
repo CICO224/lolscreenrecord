@@ -129,6 +129,7 @@ impl App {
         let app = self.clone();
         std::thread::Builder::new().name("engine".into()).spawn(move || {
             app.recover_buffers();
+            app.library().import_sidecars(); // matches whose index entry is gone come back from their JSON files
             match &app.ffmpeg {
                 Some(f) => {
                     *app.encoders.write() = capture::detect_encoders(f);
@@ -142,6 +143,10 @@ impl App {
             std::thread::spawn(move || { a.cleanup(); a.backfill_queues(None); std::thread::sleep(Duration::from_secs(60)); a.weekly_check(); });
             let w = app.clone();
             std::thread::spawn(move || w.watchdog());
+            if app.settings.bool("vision") && !crate::vision::ready() { app.vision_changed(); } // turned on, but the files are gone
+            if app.settings.bool("voice_clip") && !crate::voice::ready() { app.voice_changed(); }
+            let u = app.clone();
+            std::thread::spawn(move || u.update_loop());
             let client = live::LiveClient::new();
             live::watch(&client, |f| app.handle(&client, f));
         }).expect("engine thread");
@@ -470,9 +475,12 @@ impl App {
         *self.error.lock() = err;
         r.session = Some(session);
         r.restarts = 0;
+        let app = self.me();
+        std::thread::spawn(move || app.voice_start()); // "clip that", while you play
     }
 
     fn stop_capture(&self, r: &mut Rec, assemble: bool) {
+        self.voice_stop();
         r.collector = None;
         let Some(mut session) = r.session.take() else { return };
         session.stop();
@@ -533,6 +541,25 @@ impl App {
                 let _ = std::fs::remove_dir_all(&d);
             }
         }
+    }
+
+    /// Quitting: save what's open (highlights, the full game) and let running exports finish first.
+    pub fn shutdown(&self) {
+        self.hotkey.lock().stop();
+        self.voice_stop();
+        let collector = self.rec.lock().collector.clone();
+        if let Some(c) = collector { c.flush(); }
+        let (work, champ, key) = {
+            let mut r = self.rec.lock();
+            r.collector = None;
+            match r.session.take() {
+                Some(mut s) => { s.stop(); (if s.mode == "editor" { Some(s.work_dir.clone()) } else { let _ = std::fs::remove_dir_all(&s.work_dir); None }, r.champion(), r.game_key.clone()) }
+                None => (None, None, None),
+            }
+        };
+        if let Some(w) = work { self.assemble(&w, champ, key, "Full game", None); }
+        let until = std::time::Instant::now() + Duration::from_secs(600); // never cut off a full game or video that's still saving
+        while !self.tasks.lock().is_empty() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(250)); }
     }
 
     /// ffmpeg stopped mid-game: restart it (up to 3 times; window capture falls back to the screen).
