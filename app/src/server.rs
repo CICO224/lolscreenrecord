@@ -337,37 +337,49 @@ struct HotkeyPauseReq { #[serde(default, deserialize_with = "de_bool")] paused: 
 #[derive(Default, Deserialize)]
 struct NavigateReq { #[serde(default, deserialize_with = "de_string")] page: String }
 
+fn ok_resp(b: bool) -> Response { json_resp(json!({"ok": b})) }
+fn not_yet() -> Response { json_resp(json!({"ok": false, "error": "not yet in the Rust version"})) }
+
 async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
     let app = cx.app.clone();
-    let ok = |b: bool| json_resp(json!({"ok": b}));
     match path {
-        "/api/settings" => {
-            let applied = blocking({ let app = app.clone(); move || app.apply_settings(&body) }).await;
-            json_resp(json!({"applied": applied, "settings": app.settings.all(), "options": app.options()}))
+        "/api/settings" => post_settings(app, body).await,
+        "/api/clip/folder" | "/api/clip/favorite" | "/api/clip/rename" | "/api/clip/delete"
+        | "/api/clip/edit" | "/api/clip/trim" | "/api/clip/export" | "/api/clip/upload"
+        | "/api/clip/save" => post_clip(app, path, body).await,
+        "/api/reel" | "/api/highlights" | "/api/smart/make" | "/api/weekly" => {
+            post_video(app, path, body).await
         }
-        "/api/open-link" => {
-            let r: OpenLinkReq = req(body);
-            let base = format!("https://github.com/{}", crate::UPDATE_REPO);
-            let url = match r.which.as_str() {
-                "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
-                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), "donate" => Some(crate::supporters::DONATE_URL.to_string()), _ => None,
-            };
-            if let Some(u) = &url { winutil::open_url(u); }
-            ok(url.is_some())
+        "/api/rank" | "/api/loudness" | "/api/game/keep" | "/api/game/skin" | "/api/moments" => {
+            post_game(app, path, body).await
         }
-        "/api/folders" => {
-            let r: FoldersReq = req(body);
-            let done = app.library().edit_folder(&r.action, &r.name, &r.new);
-            json_resp(json!({"ok": done, "folders": app.library().folders()}))
+        "/api/music/add" | "/api/music/remove" => post_music(app, path, body).await,
+        "/api/folders" | "/api/storage/clean" | "/api/pick-folder" | "/api/output-folder"
+        | "/api/taste/reset" => post_storage(app, path, body).await,
+        "/api/open-link" | "/api/open-profile" | "/api/reveal" | "/api/hotkey/pause"
+        | "/api/navigate" | "/api/update/check" | "/api/update/install" | "/api/quit" => {
+            post_app(cx, path, body).await
         }
+        // not in the Rust version yet (later stages): the page shows these as unavailable
+        _ => not_yet(),
+    }
+}
+
+async fn post_settings(app: Arc<App>, body: Map<String, Value>) -> Response {
+    let applied = blocking({ let app = app.clone(); move || app.apply_settings(&body) }).await;
+    json_resp(json!({"applied": applied, "settings": app.settings.all(), "options": app.options()}))
+}
+
+async fn post_clip(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
+    match path {
         "/api/clip/folder" => {
             let mut r: ClipFolderReq = req(body);
             r.ids.truncate(500);
-            ok(app.library().set_folder(&r.ids, &r.folder))
+            ok_resp(app.library().set_folder(&r.ids, &r.folder))
         }
-        "/api/clip/favorite" => { let r: ClipFavoriteReq = req(body); app.set_favorite(&r.id, r.fav); ok(true) }
-        "/api/clip/rename" => { let r: ClipRenameReq = req(body); app.library().rename(&r.id, &r.title); ok(true) }
-        "/api/clip/delete" => { let r: IdReq = req(body); app.delete_clip(&r.id); ok(true) }
+        "/api/clip/favorite" => { let r: ClipFavoriteReq = req(body); app.set_favorite(&r.id, r.fav); ok_resp(true) }
+        "/api/clip/rename" => { let r: ClipRenameReq = req(body); app.library().rename(&r.id, &r.title); ok_resp(true) }
+        "/api/clip/delete" => { let r: IdReq = req(body); app.delete_clip(&r.id); ok_resp(true) }
         "/api/clip/edit" => {
             let r: IdReq = req(body);
             let key = blocking(move || app.clip_project(&r.id)).await;
@@ -375,30 +387,67 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
         }
         "/api/clip/trim" => {
             let r: ClipTrimReq = req(body);
-            ok(match (r.start, r.end) { (Some(a), Some(b)) => app.trim_clip(&r.id, a, b), _ => false })
+            ok_resp(match (r.start, r.end) { (Some(a), Some(b)) => app.trim_clip(&r.id, a, b), _ => false })
         }
         "/api/clip/export" => {
             let r: ClipExportReq = req(body);
             let focus = r.focus.filter(|f| f.is_finite()).unwrap_or(0.5);
-            ok(blocking(move || app.export_clip(&r.id, &r.preset, focus)).await)
+            ok_resp(blocking(move || app.export_clip(&r.id, &r.preset, focus)).await)
         }
-        "/api/clip/upload" => { let r: IdReq = req(body); ok(app.upload_clip(&r.id)) }
+        "/api/clip/upload" => { let r: IdReq = req(body); ok_resp(app.upload_clip(&r.id)) }
+        "/api/clip/save" => { let a = app.clone(); ok_resp(blocking(move || a.save_manual()).await) }
+        _ => not_yet(),
+    }
+}
+
+async fn post_video(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
+    match path {
         "/api/reel" => {
             let r: ReelReq = req(body);
-            ok(app.custom_reel(&r.game, &r.ids, r.intro))
+            ok_resp(app.custom_reel(&r.game, &r.ids, r.intro))
         }
         "/api/highlights" => {
             let r: HighlightsReq = req(body);
             let vertical = r.vertical.filter(|v| v.is_finite());
             let ok_ = blocking(move || app.export_highlights(&r.game, &r.ranges, r.intro,
                 &r.title, &r.music, vertical, &r.mode, r.rank, r.batch)).await;
-            ok(ok_)
+            ok_resp(ok_)
         }
+        "/api/smart/make" => { let r: GameReq = req(body); ok_resp(app.smart_video_now(&r.game)) }
+        "/api/weekly" => ok_resp(blocking(move || app.make_weekly(None, None)).await),
+        _ => not_yet(),
+    }
+}
+
+async fn post_game(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
+    match path {
         "/api/rank" => { let r: GameReq = req(body); json_resp(json!({"rank": blocking(move || app.rank(&r.game)).await})) }
         "/api/loudness" => {
             let r: LoudnessReq = req(body);
             json_resp(json!({"db": blocking(move || app.loudness(&r.game, &r.ranges)).await}))
         }
+        "/api/game/keep" => { let r: KeepGameReq = req(body); ok_resp(app.keep_game(&r.game, r.keep)) }
+        "/api/game/skin" => {
+            let r: GameSkinReq = req(body);
+            let Some(skin) = r.skin else { return ok_resp(false) };
+            let lib = app.library();
+            let known = lib.game(&r.game).is_some();
+            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&r.game, m); }
+            ok_resp(known)
+        }
+        "/api/moments" => {
+            let r: MomentsReq = req(body);
+            let clean: Vec<SavedMoment> = r.moments.iter().take(500)
+                .filter_map(|m| clean_moment(m.as_object()?)).collect();
+            let mut m = Map::new(); m.insert("moments".into(), json!(clean));
+            app.library().set_game(&r.game, m); ok_resp(true)
+        }
+        _ => not_yet(),
+    }
+}
+
+async fn post_music(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
+    match path {
         "/api/music/add" => {
             let picked = blocking(|| rfd::FileDialog::new().set_title("Choose a song for your highlight videos")
                 .add_filter("Music", &["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"]).pick_file()).await;
@@ -406,18 +455,19 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             json_resp(json!({"ok": added.is_some(), "id": added, "cancelled": picked.is_none(), "music": app.music()}))
         }
         "/api/music/remove" => { let r: IdReq = req(body); json_resp(json!({"ok": app.remove_music(&r.id), "music": app.music()})) }
-        "/api/open-profile" => {
-            let r: OpenProfileReq = req(body);
-            let region = Some(r.region).filter(|s| !s.is_empty()).unwrap_or_else(|| app.region());
-            let url = crate::lcu::opgg_url(&region, &r.name, &r.tag);
-            if let Some(u) = &url { winutil::open_url(u); }
-            ok(url.is_some())
+        _ => not_yet(),
+    }
+}
+
+async fn post_storage(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
+    match path {
+        "/api/folders" => {
+            let r: FoldersReq = req(body);
+            let done = app.library().edit_folder(&r.action, &r.name, &r.new);
+            json_resp(json!({"ok": done, "folders": app.library().folders()}))
         }
-        "/api/game/keep" => { let r: KeepGameReq = req(body); ok(app.keep_game(&r.game, r.keep)) }
         "/api/storage/clean" => { let r: CleanStorageReq = req(body); json_resp(json!({"removed": blocking(move || app.clean(&r.what)).await})) }
-        "/api/smart/make" => { let r: GameReq = req(body); ok(app.smart_video_now(&r.game)) }
-        "/api/weekly" => ok(blocking(move || app.make_weekly(None, None)).await),
-        "/api/taste/reset" => { app.taste.reset(); ok(true) }
+        "/api/taste/reset" => { app.taste.reset(); ok_resp(true) }
         "/api/pick-folder" => {
             let cur = app.settings.str("output_dir");
             let c2 = cur.clone();
@@ -430,36 +480,43 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let done = blocking(move || a.change_output(&r.path, r.mv)).await;
             json_resp(json!({"ok": done, "settings": app.settings.all()}))
         }
-        "/api/game/skin" => {
-            let r: GameSkinReq = req(body);
-            let Some(skin) = r.skin else { return ok(false) };
-            let lib = app.library();
-            let known = lib.game(&r.game).is_some();
-            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&r.game, m); }
-            ok(known)
+        _ => not_yet(),
+    }
+}
+
+async fn post_app(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
+    let app = cx.app;
+    match path {
+        "/api/open-link" => {
+            let r: OpenLinkReq = req(body);
+            let base = format!("https://github.com/{}", crate::UPDATE_REPO);
+            let url = match r.which.as_str() {
+                "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
+                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), "donate" => Some(crate::supporters::DONATE_URL.to_string()), _ => None,
+            };
+            if let Some(u) = &url { winutil::open_url(u); }
+            ok_resp(url.is_some())
         }
-        "/api/moments" => {
-            let r: MomentsReq = req(body);
-            let clean: Vec<SavedMoment> = r.moments.iter().take(500)
-                .filter_map(|m| clean_moment(m.as_object()?)).collect();
-            let mut m = Map::new(); m.insert("moments".into(), json!(clean));
-            app.library().set_game(&r.game, m); ok(true)
+        "/api/open-profile" => {
+            let r: OpenProfileReq = req(body);
+            let region = Some(r.region).filter(|s| !s.is_empty()).unwrap_or_else(|| app.region());
+            let url = crate::lcu::opgg_url(&region, &r.name, &r.tag);
+            if let Some(u) = &url { winutil::open_url(u); }
+            ok_resp(url.is_some())
         }
         "/api/reveal" => {
             let lib = app.library();
             let r: IdReq = req(body);
             let p = if r.id.is_empty() { None } else { lib.path(&r.id) };
             let _ = std::fs::create_dir_all(&lib.folder);
-            winutil::reveal(&lib.folder, p.as_deref()); ok(true)
+            winutil::reveal(&lib.folder, p.as_deref()); ok_resp(true)
         }
-        "/api/clip/save" => { let a = app.clone(); ok(blocking(move || a.save_manual()).await) }
-        "/api/hotkey/pause" => { let r: HotkeyPauseReq = req(body); app.pause_hotkey(r.paused); ok(true) }
-        "/api/navigate" => { let r: NavigateReq = req(body); app.navigate(&r.page); ok(true) }
+        "/api/hotkey/pause" => { let r: HotkeyPauseReq = req(body); app.pause_hotkey(r.paused); ok_resp(true) }
+        "/api/navigate" => { let r: NavigateReq = req(body); app.navigate(&r.page); ok_resp(true) }
         "/api/update/check" => { let a = app.clone(); json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true})) }
-        "/api/update/install" => ok(app.install_update()),
-        "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
-        // not in the Rust version yet (later stages): the page shows these as unavailable
-        _ => json_resp(json!({"ok": false, "error": "not yet in the Rust version"})),
+        "/api/update/install" => ok_resp(app.install_update()),
+        "/api/quit" => { let q = cx.quit; tokio::spawn(async move { q() }); ok_resp(true) }
+        _ => not_yet(),
     }
 }
 

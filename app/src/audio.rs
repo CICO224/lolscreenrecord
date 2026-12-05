@@ -108,16 +108,15 @@ fn run(pid: Option<u32>, listener: TcpListener, stop: Arc<AtomicBool>, probed: m
     }
 }
 
-unsafe fn capture(pid: Option<u32>, listener: &TcpListener, stop: &AtomicBool,
-                  probed: &mpsc::Sender<Result<Format, String>>) -> Result<(), String> {
+unsafe fn open_client(pid: Option<u32>) -> Result<(IAudioClient, *mut WAVEFORMATEX, bool, Format, usize, u32), String> {
     let e = |x: windows::core::Error| x.to_string();
-    let (client, fmt_ptr, owned, format, block, flags) = if let Some(pid) = pid {
+    if let Some(pid) = pid {
         let client = process_client(pid)?;
         // ask for 48 kHz stereo float; Windows converts whatever the game plays
         let fmt = Box::leak(Box::new(WAVEFORMATEX { wFormatTag: 3, nChannels: 2, nSamplesPerSec: 48000,
             nAvgBytesPerSec: 48000 * 8, nBlockAlign: 8, wBitsPerSample: 32, cbSize: 0 }));
-        (client, fmt as *mut WAVEFORMATEX, false, Format { name: "f32le", rate: 48000, channels: 2 }, 8usize,
-         LOOPBACK | EVENTCALLBACK | AUTOCONVERTPCM | SRC_DEFAULT_QUALITY)
+        Ok((client, fmt as *mut WAVEFORMATEX, false, Format { name: "f32le", rate: 48000, channels: 2 }, 8usize,
+            LOOPBACK | EVENTCALLBACK | AUTOCONVERTPCM | SRC_DEFAULT_QUALITY))
     } else {
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e)?;
         let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(e)?;
@@ -127,30 +126,27 @@ unsafe fn capture(pid: Option<u32>, listener: &TcpListener, stop: &AtomicBool,
         let mut tag = f.wFormatTag as u32;
         if tag == 0xFFFE { tag = (*(fmt as *const WAVEFORMATEXTENSIBLE)).SubFormat.data1; }
         let name = if tag == 3 { "f32le" } else { match f.wBitsPerSample { 16 => "s16le", 24 => "s24le", _ => "s32le" } };
-        (client, fmt, true, Format { name, rate: f.nSamplesPerSec, channels: f.nChannels }, f.nBlockAlign as usize, LOOPBACK)
-    };
-    let cleanup = |ev: Option<HANDLE>| {
-        if owned { CoTaskMemFree(Some(fmt_ptr as *const _)); }
-        if let Some(h) = ev { let _ = CloseHandle(h); }
-    };
-    if let Err(x) = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, fmt_ptr, None) { cleanup(None); return Err(e(x)); }
-    let event = if flags & EVENTCALLBACK != 0 {
-        let h = CreateEventW(None, false, false, None).map_err(e)?;
-        client.SetEventHandle(h).map_err(e)?;
-        Some(h)
-    } else { None };
-    let cap: IAudioCaptureClient = match client.GetService() { Ok(c) => c, Err(x) => { cleanup(event); return Err(e(x)); } };
-    let rate = format.rate as f64;
-    let _ = probed.send(Ok(format));
-
-    // wait for ffmpeg to connect
-    let mut conn: Option<TcpStream> = None;
-    while !stop.load(Ordering::SeqCst) {
-        match listener.accept() { Ok((c, _)) => { conn = Some(c); break; } Err(_) => std::thread::sleep(Duration::from_millis(50)) }
+        Ok((client, fmt, true, Format { name, rate: f.nSamplesPerSec, channels: f.nChannels }, f.nBlockAlign as usize, LOOPBACK))
     }
-    let Some(mut conn) = conn else { cleanup(event); return Ok(()) };
-    let _ = conn.set_nonblocking(false);
-    let _ = client.Start();
+}
+
+unsafe fn cleanup_capture(fmt_ptr: *mut WAVEFORMATEX, owned: bool, ev: Option<HANDLE>) {
+    if owned { CoTaskMemFree(Some(fmt_ptr as *const _)); }
+    if let Some(h) = ev { let _ = CloseHandle(h); }
+}
+
+fn accept_connection(listener: &TcpListener, stop: &AtomicBool) -> Option<TcpStream> {
+    while !stop.load(Ordering::SeqCst) {
+        match listener.accept() {
+            Ok((c, _)) => return Some(c),
+            Err(_) => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    None
+}
+
+unsafe fn stream_audio(cap: &IAudioCaptureClient, event: Option<HANDLE>, block: usize, rate: f64,
+                       stop: &AtomicBool, conn: &mut TcpStream) {
     let start = Instant::now();
     let (mut written, mut last_data) = (0u64, Instant::now());
     let idle = Duration::from_millis(250); // pad with silence only once nothing has come for this long
@@ -179,8 +175,38 @@ unsafe fn capture(pid: Option<u32>, listener: &TcpListener, stop: &AtomicBool,
         }
         if !buf.is_empty() && conn.write_all(&buf).is_err() { break; } // ffmpeg went away
     }
+}
+
+unsafe fn capture(pid: Option<u32>, listener: &TcpListener, stop: &AtomicBool,
+                  probed: &mpsc::Sender<Result<Format, String>>) -> Result<(), String> {
+    let e = |x: windows::core::Error| x.to_string();
+    let (client, fmt_ptr, owned, format, block, flags) = open_client(pid)?;
+    if let Err(x) = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, fmt_ptr, None) {
+        cleanup_capture(fmt_ptr, owned, None);
+        return Err(e(x));
+    }
+    let event = if flags & EVENTCALLBACK != 0 {
+        let h = CreateEventW(None, false, false, None).map_err(e)?;
+        client.SetEventHandle(h).map_err(e)?;
+        Some(h)
+    } else { None };
+    let cap: IAudioCaptureClient = match client.GetService() {
+        Ok(c) => c,
+        Err(x) => { cleanup_capture(fmt_ptr, owned, event); return Err(e(x)); }
+    };
+    let rate = format.rate as f64;
+    let _ = probed.send(Ok(format));
+
+    // wait for ffmpeg to connect
+    let Some(mut conn) = accept_connection(listener, stop) else {
+        cleanup_capture(fmt_ptr, owned, event);
+        return Ok(());
+    };
+    let _ = conn.set_nonblocking(false);
+    let _ = client.Start();
+    stream_audio(&cap, event, block, rate, stop, &mut conn);
     let _ = client.Stop();
-    cleanup(event);
+    cleanup_capture(fmt_ptr, owned, event);
     Ok(())
 }
 

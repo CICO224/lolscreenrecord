@@ -227,6 +227,46 @@ impl Rec {
         }
         if let Some(evs) = self.events.as_mut() { evs.push(e); }
     }
+
+    fn reset_for_game(
+        &mut self,
+        player: Option<String>,
+        players: &[Value],
+        opts: HashMap<String, bool>,
+        backlog: &[Value],
+        key: String,
+        client: &live::LiveClient,
+    ) -> Option<String> {
+        self.in_game = true;
+        self.player = player.clone();
+        self.champions.clear();
+        self.teams.clear();
+        for p in players {
+            for k in ["riotId", "riotIdGameName", "summonerName"] {
+                if let Some(n) = p[k].as_str().filter(|n| !n.is_empty()) {
+                    if let Some(c) = p["championName"].as_str() { self.champions.insert(name_key(n), c.into()); }
+                    if let Some(t) = p["team"].as_str() { self.teams.insert(name_key(n), t.into()); }
+                }
+            }
+        }
+        let mut det = Detector::new(player, players, opts);
+        det.prime(backlog);
+        self.detector = Some(det);
+        self.objectives = ["ORDER", "CHAOS"].iter().map(|t| (t.to_string(), OBJ_KEYS.iter().map(|k| (k.to_string(), 0)).collect())).collect();
+        self.events = Some(vec![]);
+        for ev in backlog { self.count_objective(ev); self.log_event(ev); }
+        self.game_started = Some(now());
+        self.moments.clear();
+        self.smart_parts.clear();
+        self.game_clips.clear();
+        self.dead_times.clear();
+        self.dead_since = None;
+        self.force_screen = false;
+        self.game_key = Some(key);
+        self.clock = client.game_time().map(|g| (now(), g));
+        self.game_id += 1;
+        self.champion()
+    }
 }
 
 fn safe(name: &str) -> String { name.chars().filter(|c| !r#"<>:"/\|?*"#.contains(*c)).collect::<String>().trim().to_string() }
@@ -313,61 +353,61 @@ impl App {
         }
     }
 
-    fn game_started(&self, client: &live::LiveClient, player: Option<String>, backlog: &[Value]) {
-        if self.quitting.load(Ordering::SeqCst) { return; } // closing (an update): the next CLIPCO records it from the start
+    fn skip_disabled_mode(&self, client: &live::LiveClient, player: &Option<String>) -> bool {
         // Settings › Recording › Game modes: is this one recorded?
         let queue = crate::lcu::current_queue();
         let mode = client.game_mode();
-        if let Some(g) = crate::lcu::record_group(queue.as_ref().and_then(|q| q["queue"].as_i64()), mode.as_deref()) {
-            if !self.settings.bool(&format!("rec_q_{g}")) {
-                let name = queue.as_ref().and_then(|q| q["queue_name"].as_str().map(String::from))
-                    .or_else(|| crate::lcu::RECORD_GROUPS.iter().find(|(k, _)| *k == g).map(|(_, n)| n.to_string())).unwrap_or_default();
-                {
-                    let mut r = self.rec.lock();
-                    r.in_game = true; r.player = player; r.game_started = Some(now()); r.game_key = None;
-                    r.detector = None; r.events = None; r.skipped = Some(name.clone());
-                }
-                self.feed.lock().clear();
-                self.feed(&format!("Not recording this game: {name} is off in Settings › Recording"), "info", None);
-                eprintln!("game mode {g} ({name}) is off: not recording");
-                return;
-            }
-        }
-        let players = client.players();
-        let s = &self.settings;
-        // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
-        let opts = CLIP_KINDS.iter().map(|(k, c)| {
-            let on = s.bool("rec_full") || s.bool(c) || s.bool(&format!("smart_{}", c.trim_start_matches("clip_")));
-            let _ = k; (c.to_string(), on)
-        }).collect();
-        let key = Local::now().format("%Y%m%d-%H%M%S").to_string();
-        let champion;
+        let Some(g) = crate::lcu::record_group(queue.as_ref().and_then(|q| q["queue"].as_i64()), mode.as_deref()) else {
+            return false;
+        };
+        if self.settings.bool(&format!("rec_q_{g}")) { return false; }
+        let name = queue.as_ref().and_then(|q| q["queue_name"].as_str().map(String::from))
+            .or_else(|| crate::lcu::RECORD_GROUPS.iter().find(|(k, _)| *k == g).map(|(_, n)| n.to_string())).unwrap_or_default();
         {
             let mut r = self.rec.lock();
-            r.in_game = true;
-            r.player = player.clone();
-            r.champions.clear(); r.teams.clear();
-            for p in &players {
-                for k in ["riotId", "riotIdGameName", "summonerName"] {
-                    if let Some(n) = p[k].as_str().filter(|n| !n.is_empty()) {
-                        if let Some(c) = p["championName"].as_str() { r.champions.insert(name_key(n), c.into()); }
-                        if let Some(t) = p["team"].as_str() { r.teams.insert(name_key(n), t.into()); }
-                    }
-                }
-            }
-            let mut det = Detector::new(player.clone(), &players, opts);
-            det.prime(backlog);
-            r.detector = Some(det);
-            r.objectives = ["ORDER", "CHAOS"].iter().map(|t| (t.to_string(), OBJ_KEYS.iter().map(|k| (k.to_string(), 0)).collect())).collect();
-            r.events = Some(vec![]);
-            for ev in backlog { r.count_objective(ev); r.log_event(ev); }
-            r.game_started = Some(now());
-            r.moments.clear(); r.smart_parts.clear(); r.game_clips.clear(); r.dead_times.clear(); r.dead_since = None; r.force_screen = false;
-            r.game_key = Some(key.clone());
-            r.clock = client.game_time().map(|g| (now(), g));
-            r.game_id += 1;
-            champion = r.champion();
+            r.in_game = true; r.player = player.clone(); r.game_started = Some(now()); r.game_key = None;
+            r.detector = None; r.events = None; r.skipped = Some(name.clone());
         }
+        self.feed.lock().clear();
+        self.feed(&format!("Not recording this game: {name} is off in Settings › Recording"), "info", None);
+        eprintln!("game mode {g} ({name}) is off: not recording");
+        true
+    }
+
+    fn detector_options(&self) -> HashMap<String, bool> {
+        let s = &self.settings;
+        // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
+        CLIP_KINDS.iter().map(|(k, c)| {
+            let on = s.bool("rec_full") || s.bool(c) || s.bool(&format!("smart_{}", c.trim_start_matches("clip_")));
+            let _ = k; (c.to_string(), on)
+        }).collect()
+    }
+
+    fn spawn_game_watchers(&self, gid: u64, key: String) {
+        let app = self.me();
+        std::thread::spawn(move || app.poll_health(gid));
+        let (app, k) = (self.me(), key.clone());
+        std::thread::spawn(move || app.label_game(&k)); // queue and rank, from the League client
+        let app = self.me();
+        std::thread::spawn(move || { // the mode can take a moment to show up
+            let c = live::LiveClient::new();
+            for _ in 0..30 {
+                if let Some(m) = c.game_mode() { let mut i = Map::new(); i.insert("mode".into(), json!(m)); app.library().set_game(&key, i); return; }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+    }
+
+    fn game_started(&self, client: &live::LiveClient, player: Option<String>, backlog: &[Value]) {
+        if self.quitting.load(Ordering::SeqCst) { return; } // closing (an update): the next CLIPCO records it from the start
+        if self.skip_disabled_mode(client, &player) { return; }
+        let players = client.players();
+        let opts = self.detector_options();
+        let key = Local::now().format("%Y%m%d-%H%M%S").to_string();
+        let champion = {
+            let mut r = self.rec.lock();
+            r.reset_for_game(player.clone(), &players, opts, backlog, key.clone(), client)
+        };
         let mut info = Map::new();
         info.insert("started".into(), json!(now()));
         info.insert("champion".into(), json!(champion));
@@ -384,18 +424,8 @@ impl App {
             let mut r = self.rec.lock();
             self.start_capture(&mut r);
         }
-        let (app, gid) = (self.me(), self.rec.lock().game_id);
-        std::thread::spawn(move || app.poll_health(gid));
-        let (app, k) = (self.me(), key.clone());
-        std::thread::spawn(move || app.label_game(&k)); // queue and rank, from the League client
-        let app = self.me();
-        std::thread::spawn(move || { // the mode can take a moment to show up
-            let c = live::LiveClient::new();
-            for _ in 0..30 {
-                if let Some(m) = c.game_mode() { let mut i = Map::new(); i.insert("mode".into(), json!(m)); app.library().set_game(&key, i); return; }
-                std::thread::sleep(Duration::from_secs(2));
-            }
-        });
+        let gid = self.rec.lock().game_id;
+        self.spawn_game_watchers(gid, key);
     }
 
     fn game_event(&self, ev: &Value) {
