@@ -150,11 +150,7 @@ impl DataDragon {
         let names: Vec<&String> = skins.iter().map(|(_, n)| n).collect();
         skins
             .iter()
-            .filter(|(_, n)| {
-                !chroma()
-                    .captures(n)
-                    .map_or(false, |c| names.contains(&&c[1].to_string()))
-            })
+            .filter(|(_, n)| !chroma().captures(n).is_some_and(|c| names.contains(&&c[1].to_string())))
             .map(|(num, n)| serde_json::json!({"num": num, "name": if *num == 0 { "Default" } else { n }}))
             .collect()
     }
@@ -233,14 +229,15 @@ impl DataDragon {
             let _ = std::fs::write(&path, &b);
             Some(b)
         })?;
+        let id_num: u64 = id.parse().ok()?;
         let v: Value = serde_json::from_slice(&raw).ok()?;
         for tree in v.as_array()? {
-            if tree["id"].to_string() == id {
+            if tree["id"].as_u64() == Some(id_num) {
                 return tree["icon"].as_str().map(String::from);
             }
             for slot in tree["slots"].as_array().into_iter().flatten() {
                 for r in slot["runes"].as_array().into_iter().flatten() {
-                    if r["id"].to_string() == id {
+                    if r["id"].as_u64() == Some(id_num) {
                         return r["icon"].as_str().map(String::from);
                     }
                 }

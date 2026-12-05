@@ -53,7 +53,7 @@ pub fn list() -> Value {
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
-        .map_or(false, |age| age < Duration::from_secs(6 * 3600));
+        .is_some_and(|age| age < Duration::from_secs(6 * 3600));
     if !fresh {
         let got = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(8))

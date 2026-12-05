@@ -90,7 +90,7 @@ pub fn install(s: &Setup) -> Result<(), String> {
                 .flatten()
                 .map(|e| e.path())
                 .find(|p| {
-                    p.file_name().map_or(false, |n| {
+                    p.file_name().is_some_and(|n| {
                         let n = n.to_string_lossy();
                         n.starts_with("python3") && n.ends_with("._pth")
                     })
@@ -125,22 +125,6 @@ pub fn install(s: &Setup) -> Result<(), String> {
 
 /// Run the helper on items {id, path, start, key}: {id: {emb, motion, flash, color}}. Low priority, so a
 /// running game (or anything else) always comes first.
-#[cfg(test)]
-mod tests {
-    /// The real helper (as installed for this user) on a clip named by CLIPCO_VISION_TEST.
-    #[test]
-    #[ignore]
-    fn sees_a_clip() {
-        let Ok(path) = std::env::var("CLIPCO_VISION_TEST") else {
-            return;
-        };
-        let ff = crate::core::find_ffmpeg().unwrap();
-        let r = super::analyze(&ff, &[("a".into(), path.into(), 0.0, 3.0)]);
-        println!("{}", serde_json::to_string(&r["a"]["motion"]).unwrap());
-        assert_eq!(r["a"]["emb"].as_array().unwrap().len(), 64);
-    }
-}
-
 pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<String, Value> {
     if !ready() || items.is_empty() {
         return HashMap::new();
@@ -184,4 +168,20 @@ pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<
     let _ = std::fs::remove_file(&job);
     let _ = std::fs::remove_file(&out);
     res.unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    /// The real helper (as installed for this user) on a clip named by CLIPCO_VISION_TEST.
+    #[test]
+    #[ignore]
+    fn sees_a_clip() {
+        let Ok(path) = std::env::var("CLIPCO_VISION_TEST") else {
+            return;
+        };
+        let ff = crate::core::find_ffmpeg().unwrap();
+        let r = super::analyze(&ff, &[("a".into(), path.into(), 0.0, 3.0)]);
+        println!("{}", serde_json::to_string(&r["a"]["motion"]).unwrap());
+        assert_eq!(r["a"]["emb"].as_array().unwrap().len(), 64);
+    }
 }

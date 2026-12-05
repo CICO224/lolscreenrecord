@@ -317,7 +317,7 @@ impl Rec {
                 None
             });
         } else {
-            if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) {
+            if ev["Stolen"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("true")) {
                 e.stolen = Some(true);
             }
             if let Some(d) = ev["DragonType"].as_str() {
@@ -667,7 +667,7 @@ impl App {
         let note = moment
             .and_then(|m| {
                 let mut tags = m.tags.clone();
-                tags.sort_by(|a, b| b.0.cmp(&a.0));
+                tags.sort_by_key(|b| std::cmp::Reverse(b.0));
                 tags.into_iter()
                     .find(|t| t.0 >= 40)
                     .map(|t| format!(" — {}", t.1.split(" on ").next().unwrap_or("")))
@@ -715,7 +715,7 @@ impl App {
                     "HeraldKill" => "Rift Herald",
                     n => n.trim_end_matches("Kill"),
                 };
-                let verb = if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) {
+                let verb = if ev["Stolen"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("true")) {
                     "STOLE"
                 } else {
                     "took"
@@ -750,7 +750,7 @@ impl App {
         self.save_events();
         let (key, full, clips, kept) = {
             let mut r = self.rec.lock();
-            let full = r.session.as_ref().map_or(false, |s| s.mode == "editor");
+            let full = r.session.as_ref().is_some_and(|s| s.mode == "editor");
             let key = r.game_key.clone();
             if self.settings.bool("rec_auto") && full {
                 if let Some(k) = &key {
@@ -956,7 +956,7 @@ impl App {
             let (moment, collector) = {
                 let mut r = self.rec.lock();
                 let t = now();
-                let dead = ratio.map_or(false, |x| x <= 0.0);
+                let dead = ratio.is_some_and(|x| x <= 0.0);
                 if dead && r.dead_since.is_none() {
                     r.dead_since = Some(t);
                 } else if !dead && r.dead_since.is_some() {
@@ -1113,7 +1113,7 @@ impl App {
             let video_t0 = segs.first().map(|(t, p)| t - probe_duration(&ffmpeg, p));
             if capture::save_full(&ffmpeg, work, &out) {
                 if let Some(k) = &game_key {
-                    if lib.game(k).map_or(false, |g| g["discarded"] == true) {
+                    if lib.game(k).is_some_and(|g| g["discarded"] == true) {
                         let _ = std::fs::remove_file(&out);
                         let _ = std::fs::remove_dir_all(work);
                         return;
@@ -1165,7 +1165,7 @@ impl App {
         dirs.sort();
         for d in dirs {
             let segs = capture::segments_in(&d);
-            if segs.last().map_or(false, |(t, _)| now() - t < 15.0) {
+            if segs.last().is_some_and(|(t, _)| now() - t < 15.0) {
                 continue;
             } // something is still writing here
             let marker = d.join("full.json");
@@ -1225,7 +1225,7 @@ impl App {
         loop {
             std::thread::sleep(Duration::from_secs(5));
             let mut r = self.rec.lock();
-            let stopped = r.in_game && r.session.as_mut().map_or(false, |s| !s.running());
+            let stopped = r.in_game && r.session.as_mut().is_some_and(|s| !s.running());
             if !stopped {
                 continue;
             }
@@ -1565,8 +1565,10 @@ mod tests {
     }
 
     fn sample_rec() -> Rec {
-        let mut r = Rec::default();
-        r.player = Some("Me#NA1".into());
+        let mut r = Rec {
+            player: Some("Me#NA1".into()),
+            ..Default::default()
+        };
         r.champions.insert(name_key("Me#NA1"), "Ahri".into());
         r.champions.insert(name_key("Ally#NA1"), "Lee Sin".into());
         r.champions.insert(name_key("Foe#NA1"), "Zed".into());

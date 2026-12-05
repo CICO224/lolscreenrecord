@@ -224,7 +224,7 @@ fn windows_dark() -> bool {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
         .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
-        .map_or(false, |v| v == 0)
+        .is_ok_and(|v| v == 0)
 }
 
 /// Close the window (keep running in the tray), remembering where it was.

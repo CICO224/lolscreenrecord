@@ -105,7 +105,7 @@ impl Tray {
             return (2, "CLIPCO — auto-record paused".into());
         }
         let mut r = a.rec.lock();
-        let recording = r.session.as_mut().map_or(false, |s| s.running());
+        let recording = r.session.as_mut().is_some_and(|s| s.running());
         if recording {
             return (
                 1,
@@ -162,7 +162,7 @@ impl Tray {
     fn menu(&self) {
         let a = &self.app;
         let hotkey = a.settings.str("hotkey");
-        let recording = a.rec.lock().session.as_mut().map_or(false, |s| s.running());
+        let recording = a.rec.lock().session.as_mut().is_some_and(|s| s.running());
         unsafe {
             let Ok(m) = CreatePopupMenu() else { return };
             let add = |flags: MENU_ITEM_FLAGS, id: u32, text: &str| {

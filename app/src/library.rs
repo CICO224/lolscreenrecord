@@ -307,7 +307,7 @@ impl Library {
             .map(|e| e.path())
             .filter(|p| {
                 p.is_file()
-                    && p.extension().map_or(false, |x| x.eq_ignore_ascii_case("mp4"))
+                    && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mp4"))
                     && !p.to_string_lossy().ends_with(".part.mp4")
             })
             .collect()
@@ -427,7 +427,7 @@ impl Library {
         let Some(g) = g.as_object_mut() else { return };
         let tl = g.entry("timeline").or_insert_with(|| json!([]));
         if let Some(a) = tl.as_array_mut() {
-            if a.last().map_or(true, |l| l["t"] != Value::Number(point.t.clone())) {
+            if a.last().is_none_or(|l| l["t"] != Value::Number(point.t.clone())) {
                 if let Ok(v) = serde_json::to_value(point) {
                     a.push(v);
                 }
@@ -519,7 +519,7 @@ impl Library {
             })
             .collect();
         if order == "biggest" {
-            victims.sort_by(|a, b| b.1.cmp(&a.1));
+            victims.sort_by_key(|b| std::cmp::Reverse(b.1));
         }
         for (p, size, _) in victims {
             if total <= max {
@@ -689,7 +689,7 @@ impl Library {
         let known = data
             .get("_folders")
             .and_then(Value::as_array)
-            .map_or(false, |a| a.iter().any(|v| v.as_str() == Some(folder)));
+            .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(folder)));
         if !folder.is_empty() && !known {
             return false;
         }
@@ -765,7 +765,7 @@ impl Library {
                 continue;
             }
             let video = game.get("video").and_then(Value::as_str).map(String::from);
-            if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) {
+            if video.as_ref().is_some_and(|v| !self.folder.join(v).exists()) {
                 continue;
             }
             games
@@ -834,12 +834,12 @@ impl Library {
                 .collect();
             if info
                 .get("edit_of")
-                .map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!(""))
+                .is_some_and(|v| !v.is_null() && v != &json!(false) && v != &json!(""))
             {
                 if info
                     .get("video")
                     .and_then(Value::as_str)
-                    .map_or(false, |v| self.folder.join(v).exists())
+                    .is_some_and(|v| self.folder.join(v).exists())
                 {
                     info.insert("key".into(), json!(key));
                     info.insert("clips".into(), json!([]));
@@ -848,7 +848,7 @@ impl Library {
                 continue;
             }
             let has_stats =
-                info.get("board").map_or(false, |b| !b.is_null()) || info.get("kills").map_or(false, |k| !k.is_null());
+                info.get("board").is_some_and(|b| !b.is_null()) || info.get("kills").is_some_and(|k| !k.is_null());
             if ids.is_empty() && !has_stats {
                 continue;
             }
@@ -996,7 +996,7 @@ mod tests {
         let l = seeded_storage_lib();
         let over = l.enforce_limit(10 * MB, "oldest", true, &[]);
         assert_eq!(stems(&l), vec!["fav clip", "old game", "reel"]);
-        assert_eq!(over, 1 * MB);
+        assert_eq!(over, MB);
     }
 
     #[test]

@@ -24,7 +24,7 @@ pub fn parse(combo: &str) -> Option<(u32, u32)> {
             "pageup" => vk = Some(0x21),
             "pagedown" => vk = Some(0x22),
             "pause" => vk = Some(0x13),
-            _ if p.starts_with('f') && p[1..].parse::<u32>().map_or(false, |n| (1..=24).contains(&n)) => {
+            _ if p.starts_with('f') && p[1..].parse::<u32>().is_ok_and(|n| (1..=24).contains(&n)) => {
                 vk = Some(0x6F + p[1..].parse::<u32>().unwrap())
             }
             _ if p.len() == 1 && p.chars().all(|c| c.is_ascii_alphanumeric()) => {

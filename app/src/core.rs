@@ -200,7 +200,7 @@ impl App {
     pub fn state(&self) -> Value {
         let ready = self.ready.load(Ordering::SeqCst);
         let mut r = self.rec.lock();
-        let recording = r.session.as_mut().map_or(false, |s| s.running());
+        let recording = r.session.as_mut().is_some_and(|s| s.running());
         let s = r.session.as_ref();
         let (source, scope, mode, buffered) = (
             s.map(|s| {
@@ -341,7 +341,7 @@ impl App {
         if let Ok(rd) = std::fs::read_dir(lib.folder.join("Exports")) {
             for e in rd
                 .flatten()
-                .filter(|e| e.path().extension().map_or(false, |x| x == "mp4"))
+                .filter(|e| e.path().extension().is_some_and(|x| x == "mp4"))
             {
                 bytes[3] += e.metadata().map(|m| m.len()).unwrap_or(0);
                 counts[3] += 1;
@@ -463,7 +463,7 @@ impl App {
                 .args(["-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "4"])
                 .arg(&out)
                 .status()
-                .map_or(false, |s| s.success());
+                .is_ok_and(|s| s.success());
             if !ok || !out.exists() {
                 return None;
             }
@@ -474,9 +474,8 @@ impl App {
 
 fn is_music(p: &Path) -> bool {
     p.is_file()
-        && p.extension().map_or(false, |x| {
-            MUSIC_TYPES.contains(&x.to_string_lossy().to_lowercase().as_str())
-        })
+        && p.extension()
+            .is_some_and(|x| MUSIC_TYPES.contains(&x.to_string_lossy().to_lowercase().as_str()))
 }
 
 #[cfg(test)]

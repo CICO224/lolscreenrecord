@@ -190,11 +190,11 @@ impl App {
             let lib = self.library();
             let games = lib.games_all();
             let found = lcu::match_history(&games, &history);
-            let hit = wait_for.map_or(true, |w| found.iter().any(|(k, _)| k == w));
+            let hit = wait_for.is_none_or(|w| found.iter().any(|(k, _)| k == w));
             for (k, info) in found {
                 lib.set_game(&k, info);
             }
-            if hit || wait_for.map_or(false, |w| games.iter().any(|g| g["key"] == w && !g["queue"].is_null())) {
+            if hit || wait_for.is_some_and(|w| games.iter().any(|g| g["key"] == w && !g["queue"].is_null())) {
                 return;
             }
         }
@@ -213,7 +213,7 @@ impl App {
                 let r = self.rec.lock();
                 r.in_game && r.game_key.as_deref() == Some(key)
             };
-            if tried.get(key).map_or(false, |t| now() - t < 60.0) || live {
+            if tried.get(key).is_some_and(|t| now() - t < 60.0) || live {
                 return out;
             }
             tried.insert(key.to_string(), now());
@@ -243,7 +243,7 @@ impl App {
                         json!("kill")
                     } else if e["victim"] == champ {
                         json!("death")
-                    } else if e["assists"].as_array().map_or(false, |a| a.iter().any(|x| x == champ)) {
+                    } else if e["assists"].as_array().is_some_and(|a| a.iter().any(|x| x == champ)) {
                         json!("assist")
                     } else {
                         Value::Null
@@ -666,7 +666,7 @@ impl App {
     }
 
     pub fn smart_video_now(&self, key: &str) -> bool {
-        let ok = self.ffmpeg.is_some() && self.library().game(key).map_or(false, |g| g["video"].is_string());
+        let ok = self.ffmpeg.is_some() && self.library().game(key).is_some_and(|g| g["video"].is_string());
         if ok {
             let (app, k) = (self.me_arc(), key.to_string());
             std::thread::spawn(move || app.smart_video(&k));
@@ -745,7 +745,7 @@ impl App {
         if parts.is_empty()
             || parts
                 .iter()
-                .any(|p| p.path.file_name().map_or(true, |n| n.to_string_lossy() != video))
+                .any(|p| p.path.file_name().is_none_or(|n| n.to_string_lossy() != video))
         {
             return vec![];
         }
@@ -1302,7 +1302,7 @@ impl App {
                 .flatten()
                 .flatten()
             {
-                if e.path().extension().map_or(false, |x| x == "mp4") && std::fs::remove_file(e.path()).is_ok() {
+                if e.path().extension().is_some_and(|x| x == "mp4") && std::fs::remove_file(e.path()).is_ok() {
                     n += 1;
                 }
             }

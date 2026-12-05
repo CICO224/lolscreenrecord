@@ -196,7 +196,7 @@ fn parse_rank(stats: &Value, group: &str) -> Option<Value> {
 
 /// "GOLD II  ·  45 LP" (apex tiers have no division).
 pub fn rank_text(rank: Option<&Value>) -> String {
-    let Some(r) = rank.filter(|r| r["tier"].as_str().map_or(false, |t| !t.is_empty())) else {
+    let Some(r) = rank.filter(|r| r["tier"].as_str().is_some_and(|t| !t.is_empty())) else {
         return String::new();
     };
     let tier = [
@@ -286,7 +286,7 @@ fn parse_timeline(
     champion_name: impl Fn(&str) -> Option<String>,
     me: Option<&str>,
 ) -> Option<Value> {
-    if tl["frames"].as_array().map_or(true, |f| f.is_empty()) {
+    if tl["frames"].as_array().is_none_or(|f| f.is_empty()) {
         return None;
     }
     let team_of = |t: i64| match t {
@@ -316,9 +316,10 @@ fn parse_timeline(
         );
         teams.insert(pid, team_of(p["teamId"].as_i64().unwrap_or(0)));
         if let Some(me) = me {
-            if names.get(&pid).map_or(false, |n| {
-                n.to_lowercase() == me.split('#').next().unwrap_or(me).to_lowercase()
-            }) {
+            if names
+                .get(&pid)
+                .is_some_and(|n| n.to_lowercase() == me.split('#').next().unwrap_or(me).to_lowercase())
+            {
                 mine = Some(pid);
             }
         }

@@ -2,6 +2,7 @@
 //!  * process loopback (a pid): only the League game's sound, so Discord, music and the browser
 //!    stay out (Windows 10 2004+).
 //!  * system loopback (no pid): everything playing on the default output.
+//!
 //! When nothing plays, WASAPI sends nothing, so silence is padded in to keep audio in sync.
 
 use std::io::Write;

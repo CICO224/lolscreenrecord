@@ -50,7 +50,7 @@ fn log_to_file() {
     let dir = settings::data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("app.log");
-    if path.metadata().map_or(false, |m| m.len() > 1_000_000) {
+    if path.metadata().is_ok_and(|m| m.len() > 1_000_000) {
         let _ = std::fs::rename(&path, dir.join("app.log.1"));
     }
     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {

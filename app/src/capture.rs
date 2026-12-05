@@ -602,7 +602,7 @@ impl CaptureSession {
     }
 
     pub fn running(&mut self) -> bool {
-        self.process.as_mut().map_or(false, |p| p.running())
+        self.process.as_mut().is_some_and(|p| p.running())
     }
     pub fn pid(&self) -> Option<u32> {
         self.process.as_ref().map(|p| p.pid())

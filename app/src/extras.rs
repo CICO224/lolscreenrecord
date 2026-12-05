@@ -60,7 +60,7 @@ impl App {
     pub fn voice_info(&self) -> Value {
         let mut v = self.voice_setup.info();
         let l = self.voice.lock();
-        v["listening"] = json!(l.as_ref().map_or(false, |l| l.error.lock().is_empty()));
+        v["listening"] = json!(l.as_ref().is_some_and(|l| l.error.lock().is_empty()));
         let err = l
             .as_ref()
             .map(|l| l.error.lock().clone())
@@ -161,7 +161,7 @@ impl App {
 
     /// Is CLIPCO's window open (any process)?
     fn window_open(&self) -> bool {
-        self.window_open_hook.get().map_or(false, |f| f())
+        self.window_open_hook.get().is_some_and(|f| f())
     }
 
     /// Check every 6 hours; with automatic updates on, install one as soon as CLIPCO is idle (no game,

@@ -296,7 +296,7 @@ impl Detector {
                 .flatten()
                 .any(|a| self.is_me(a.as_str()));
         let ours = self.my_team.is_some() && self.team(killer) == self.my_team;
-        let stolen = ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) || ev["Stolen"] == true;
+        let stolen = ev["Stolen"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("true")) || ev["Stolen"] == true;
         let big = label == "Baron" || label == "Atakhan";
         if mine {
             let mut m = Moment::new(
@@ -432,7 +432,7 @@ impl Collector {
 
     pub fn add(&self, mut m: Moment) {
         let mut st = self.st.lock();
-        while st.recent.front().map_or(false, |f| m.at - f.at > 15.0) {
+        while st.recent.front().is_some_and(|f| m.at - f.at > 15.0) {
             st.recent.pop_front();
         }
         let is_death = !m.tags.is_empty() && m.tags.iter().all(|t| t.2 == "death");
@@ -449,7 +449,7 @@ impl Collector {
             st.pending.push((Instant::now() + self.gap(), w));
             return;
         }
-        if st.win.as_ref().map_or(false, |w| self.separate(w, &m)) {
+        if st.win.as_ref().is_some_and(|w| self.separate(w, &m)) {
             self.close_open(&mut st);
         }
         if st.win.is_none() {
@@ -507,7 +507,7 @@ impl Collector {
         let mut due = vec![];
         {
             let mut st = self.st.lock();
-            if st.win_due.map_or(false, |d| d <= now) {
+            if st.win_due.is_some_and(|d| d <= now) {
                 st.win_due = None;
                 if let Some(w) = st.win.take() {
                     due.push(w);
@@ -547,7 +547,7 @@ impl Collector {
             };
             tags.push((65, format!("Teamfight {result} {ours}–{theirs}"), "fight"));
         }
-        tags.sort_by(|a, b| b.0.cmp(&a.0));
+        tags.sort_by_key(|b| std::cmp::Reverse(b.0));
         let (mut title, kind) = tags
             .first()
             .map_or(("Highlight".to_string(), "kill"), |t| (t.1.clone(), t.2));

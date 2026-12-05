@@ -123,7 +123,7 @@ fn valid_keys(value: &str) -> bool {
             value.len() <= 2000
                 && m.len() <= 40
                 && m.iter()
-                    .all(|(k, v)| k.len() <= 20 && v.as_str().map_or(false, |s| s.len() <= 20))
+                    .all(|(k, v)| k.len() <= 20 && v.as_str().is_some_and(|s| s.len() <= 20))
         }
         _ => false,
     }
@@ -162,8 +162,8 @@ impl Settings {
                 }
             }
         }
-        let has = |k: &str| stored.as_ref().map_or(false, |s| s.contains_key(k));
-        let nonempty = stored.as_ref().map_or(false, |s| !s.is_empty());
+        let has = |k: &str| stored.as_ref().is_some_and(|s| s.contains_key(k));
+        let nonempty = stored.as_ref().is_some_and(|s| !s.is_empty());
         if matches!(data["mode"].as_str(), Some("full") | Some("both")) {
             data.insert("mode".into(), json!("editor"));
         }
@@ -203,7 +203,7 @@ impl Settings {
                 }
             }
         }
-        if data["output_dir"].as_str().map_or(true, str::is_empty) {
+        if data["output_dir"].as_str().is_none_or(str::is_empty) {
             data.insert("output_dir".into(), json!(default_output()));
         }
         data.insert("launch_at_login".into(), json!(crate::winutil::get_launch_at_login()));

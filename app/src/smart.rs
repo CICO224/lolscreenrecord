@@ -328,7 +328,7 @@ pub fn song_peaks(ffmpeg: &Path, path: &Path) -> Vec<f64> {
     .map(|s| s.to_string())
     .collect();
     let data = stdout_of(ffmpeg, &a);
-    let samples: Vec<i16> = data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let samples: Vec<i16> = data.as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect();
     if samples.is_empty() {
         return vec![];
     }
@@ -397,7 +397,7 @@ pub fn beat_sync(parts: &mut [Part], drops: &[f64], card: f64) -> (f64, usize) {
                 let v = d + off - t;
                 if *lo - 1e-6 <= v
                     && v <= *hi + 1e-6
-                    && pick.map_or(true, |pk| (v - p.length).abs() < (pk - p.length).abs())
+                    && pick.is_none_or(|pk| (v - p.length).abs() < (pk - p.length).abs())
                 {
                     pick = Some(v);
                 }
@@ -413,7 +413,7 @@ pub fn beat_sync(parts: &mut [Part], drops: &[f64], card: f64) -> (f64, usize) {
             t += *lens.last().unwrap();
         }
         let score = hits as f64 * 10.0 - cost * 0.4;
-        if best.as_ref().map_or(true, |b| score > b.0) {
+        if best.as_ref().is_none_or(|b| score > b.0) {
             best = Some((score, d0, lens, hits));
         }
     }
@@ -615,7 +615,7 @@ impl Taste {
             .unwrap_or_default();
         let m = self.model.lock();
         json!({"examples": exs.len(), "liked": exs.iter().filter(|e| e["y"].as_i64().unwrap_or(0) > 0).count(),
-               "trained": m.as_ref().map_or(false, |m| m.w.is_some()), "accuracy": m.as_ref().map_or(0.0, |m| m.accuracy),
+               "trained": m.as_ref().is_some_and(|m| m.w.is_some()), "accuracy": m.as_ref().map_or(0.0, |m| m.accuracy),
                "with_vision": exs.iter().filter(|e| e["s"].get("vis").is_some()).count()})
     }
 }
@@ -805,7 +805,7 @@ mod tests {
             *v = -20.0;
         }
         let (a, b) = tighten(&curve, 20.0, 30.0);
-        assert!(a <= 14.0 && a >= 9.0, "{a}"); // 4 s lead-in, at most half the build-up
+        assert!((9.0..=14.0).contains(&a), "{a}"); // 4 s lead-in, at most half the build-up
         assert!((b - 24.1).abs() < 0.2, "{b}");
     }
 
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn tighten_short_curve_is_left_alone() {
-        assert_eq!(tighten(&vec![-20.0; 5], 1.0, 20.0), (0.0, 20.0));
+        assert_eq!(tighten(&[-20.0; 5], 1.0, 20.0), (0.0, 20.0));
     }
 
     #[test]
