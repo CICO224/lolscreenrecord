@@ -144,15 +144,22 @@ HTML/CSS/JS in `app/ui/`, built into the exe. You need Windows 10+, Rust (MSVC) 
 ```powershell
 cd app; cargo run          # run from source
 cargo test                 # tests
+cargo fmt --check; cargo clippy --all-targets -- -D warnings   # what CI checks too
 python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # installer (needs Inno Setup)
 ```
 
-**Releasing:** bump `version` in `app/Cargo.toml`, then
-push a tag like `v1.22.0`. GitHub Actions builds the installer and publishes it. A tag like `v1.22.0-beta.1`
+**Releasing:** `app/Cargo.toml` is the only place the version lives (the installer, the Tauri bundle and the
+release workflow all read it). Bump it, then push a tag like `v1.22.0`; the workflow refuses tags that don't match. GitHub Actions builds the installer and publishes it. A tag like `v1.22.0-beta.1`
 goes to the Beta channel only. Installed copies update themselves and check the installer's SHA-256 before running it.
 
 **Security:** the UI talks to a local API on `127.0.0.1` only, which refuses other websites and look-alike hosts
 (see `app/src/server.rs`). Found a problem? Please open an issue.
+
+**Known limitations:**
+- The installer isn't code-signed yet, so Windows SmartScreen warns about an unknown publisher.
+- The updater checks the installer's SHA-256 against the digest GitHub lists for the same release. That catches
+  corrupted or incomplete downloads, but not a compromised release (whoever can replace the installer can replace
+  its digest too). Code signing would close that gap.
 
 The original Python version (up to 1.20) is preserved at the `python-legacy` git tag.
 
