@@ -48,6 +48,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
+          components: rustfmt, clippy
 
       # and only that one: the cache is labelled with every installed Rust version, so the machine's own
       # (which varies) would make every run miss it
@@ -62,6 +63,14 @@ jobs:
           workspaces: "app -> target"
           shared-key: clipco
           save-if: ${{ github.ref == 'refs/heads/feature/lol-recorder-app' }}
+
+      - name: Rust formatting
+        working-directory: app
+        run: cargo fmt --check
+
+      - name: Rust clippy
+        working-directory: app
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Rust tests
         working-directory: app
