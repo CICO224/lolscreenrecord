@@ -409,6 +409,7 @@ impl App {
         }
     }
 
+    // Public export entry point matching the HTTP API payload fields directly.
     #[allow(clippy::too_many_arguments)]
     pub fn export_highlights(
         &self,
@@ -491,6 +492,7 @@ impl App {
     }
 
     /// Join pieces into one highlight video, in the export queue.
+    // Shared internal export pipeline; keeping parameters explicit avoids a single-use options struct.
     #[allow(clippy::too_many_arguments)]
     fn export_parts(
         &self,
@@ -756,6 +758,7 @@ impl App {
     }
 
     /// No dead screens -> tighter cuts -> length target -> cut to the beat -> export (title card, music).
+    // Shared internal smart-export helper; keeping parameters explicit avoids a single-use options struct.
     #[allow(clippy::too_many_arguments)]
     fn smart_compose(
         &self,

@@ -13,8 +13,6 @@ use std::time::Duration;
 
 use crate::capture::{self, find_game, make_thumbnail, now, probe_duration, CaptureConfig, CaptureSession};
 use crate::core::App;
-#[allow(unused_imports)]
-use crate::exports;
 use crate::highlights::{threshold, Collector, Detector, HighlightMeta, Moment};
 use crate::library::{de_opt_opt_string, de_opt_string, num_f64, PlayerItem, SavedMoment, TimelinePoint};
 use crate::live::{self, name_key, same_player, Feed};
@@ -131,14 +129,13 @@ pub struct Scoreboard {
 }
 
 pub const RING_SECONDS: u32 = 180; // the replay buffer; bounds the longest automatic clip
-#[allow(dead_code)]
-const CLIP_KINDS: [(&str, &str); 6] = [
-    ("kill", "clip_kills"),
-    ("fight", "clip_fights"),
-    ("objective", "clip_objectives"),
-    ("escape", "clip_escapes"),
-    ("assist", "clip_assists"),
-    ("death", "clip_deaths"),
+const CLIP_KINDS: [&str; 6] = [
+    "clip_kills",
+    "clip_fights",
+    "clip_objectives",
+    "clip_escapes",
+    "clip_assists",
+    "clip_deaths",
 ];
 const OBJ_KEYS: [&str; 8] = [
     "kills",
@@ -563,9 +560,8 @@ impl App {
         // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
         CLIP_KINDS
             .iter()
-            .map(|(k, c)| {
+            .map(|c| {
                 let on = s.bool("rec_full") || s.bool(c) || s.bool(&format!("smart_{}", c.trim_start_matches("clip_")));
-                let _ = k;
                 (c.to_string(), on)
             })
             .collect()
@@ -1451,6 +1447,7 @@ impl App {
         true
     }
 
+    // Existing internal helper; bundling parameters into a struct would add churn without clarity.
     #[allow(clippy::too_many_arguments)]
     fn save_clip(
         &self,
