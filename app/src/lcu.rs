@@ -187,8 +187,10 @@ fn parse_rank(stats: &Value, group: &str) -> Option<Value> {
         return None;
     }
     let div = r["division"].as_str().unwrap_or("").trim().to_uppercase();
-    let mut t = tier.to_lowercase();
-    t[..1].make_ascii_uppercase();
+    let lower = tier.to_lowercase();
+    let mut chars = lower.chars();
+    let first = chars.next()?;
+    let t = format!("{}{}", first.to_uppercase(), chars.as_str());
     Some(
         json!({"tier": t, "division": if div == "NA" || div == "NONE" { "".into() } else { div }, "lp": r["leaguePoints"].as_i64().unwrap_or(0)}),
     )
@@ -548,5 +550,16 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "k");
         assert_eq!(found[0].1.get("game_id"), Some(&json!(77)));
+    }
+
+    #[test]
+    fn parse_rank_handles_non_ascii_tier() {
+        use serde_json::json;
+        let stats =
+            json!({"queueMap": {"RANKED_SOLO_5x5": {"tier": "émeraude", "division": "II", "leaguePoints": 50}}});
+        let r = super::parse_rank(&stats, "solo").unwrap();
+        assert_eq!(r["tier"], json!("Émeraude"));
+        assert_eq!(r["division"], json!("II"));
+        assert_eq!(r["lp"], json!(50));
     }
 }

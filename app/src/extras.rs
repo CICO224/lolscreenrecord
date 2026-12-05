@@ -12,6 +12,7 @@ use crate::{updater, vision, voice};
 
 impl App {
     fn arc(&self) -> Arc<App> {
+        // infallible: App::this is set in App::new before returning Arc<App>, and &self keeps the Arc alive
         self.this.get().and_then(|w| w.upgrade()).expect("app")
     }
 

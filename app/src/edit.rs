@@ -42,6 +42,7 @@ pub fn probe(ffmpeg: &Path, src: &Path) -> Info {
         duration: 0.0,
     };
     if let Some(c) = V
+        // infallible: valid constant regex literal
         .get_or_init(|| Regex::new(r"Video:.*?, (\d{3,5})x(\d{3,5})").unwrap())
         .captures(&err)
     {
@@ -49,6 +50,7 @@ pub fn probe(ffmpeg: &Path, src: &Path) -> Info {
         i.h = c[2].parse().unwrap_or(1080);
     }
     if let Some(c) = D
+        // infallible: valid constant regex literal
         .get_or_init(|| Regex::new(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)").unwrap())
         .captures(&err)
     {
@@ -441,6 +443,7 @@ pub fn game_loudness(ffmpeg: &Path, clips: &[Clip]) -> Option<f64> {
         let (_, err) = run_quiet(ffmpeg, &a.iter().map(String::as_str).collect::<Vec<_>>(), false);
         let len = c.length.unwrap_or(0.0);
         if let Some(m) = R
+            // infallible: valid constant regex literal
             .get_or_init(|| Regex::new(r"mean_volume: (-?[\d.]+) dB").unwrap())
             .captures(&err)
         {
@@ -467,7 +470,7 @@ pub struct Music {
 /// Cut each piece into a near-lossless temporary part of the same size, frame rate and sound, then join
 /// them without re-encoding (ffmpeg's memory then doesn't grow with the number of plays).
 fn prejoin(cfg: &EditCfg, clips: &[Clip], work: &Path, info: &mut dyn FnMut(&Path) -> Info) -> Option<PathBuf> {
-    let first = info(&clips[0].path);
+    let first = info(&clips.first()?.path);
     let (w, h) = (first.w - first.w % 2, first.h - first.h % 2);
     let fit = format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1");
     let mut parts = vec![];

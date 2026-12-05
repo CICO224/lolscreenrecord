@@ -24,13 +24,19 @@ pub fn parse(combo: &str) -> Option<(u32, u32)> {
             "pageup" => vk = Some(0x21),
             "pagedown" => vk = Some(0x22),
             "pause" => vk = Some(0x13),
-            _ if p.starts_with('f') && p[1..].parse::<u32>().is_ok_and(|n| (1..=24).contains(&n)) => {
-                vk = Some(0x6F + p[1..].parse::<u32>().unwrap())
+            s => {
+                if let Some(n) = s
+                    .strip_prefix('f')
+                    .and_then(|d| d.parse::<u32>().ok())
+                    .filter(|n| (1..=24).contains(n))
+                {
+                    vk = Some(0x6F + n);
+                } else if s.len() == 1 && s.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                    vk = Some(s.as_bytes()[0].to_ascii_uppercase() as u32);
+                } else {
+                    return None;
+                }
             }
-            _ if p.len() == 1 && p.chars().all(|c| c.is_ascii_alphanumeric()) => {
-                vk = Some(p.to_uppercase().chars().next().unwrap() as u32)
-            }
-            _ => return None,
         }
     }
     vk.map(|v| (mods, v))

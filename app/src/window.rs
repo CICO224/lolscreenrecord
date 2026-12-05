@@ -129,16 +129,21 @@ pub fn open(app: &AppHandle, page: &str) {
         return;
     }
     let port = app.state::<Port>().0;
-    let url: tauri::Url = format!(
+    let url_str = format!(
         "http://127.0.0.1:{port}/{}",
         if page.is_empty() {
             String::new()
         } else {
             format!("#{page}")
         }
-    )
-    .parse()
-    .expect("url");
+    );
+    let url: tauri::Url = match url_str.parse() {
+        Ok(u) => u,
+        Err(e) => {
+            eprintln!("invalid window url {url_str:?}: {e}");
+            return;
+        }
+    };
     let look = core.settings.str("appearance");
     let dark = look == "dark" || (look == "auto" && windows_dark());
     let theme = match look.as_str() {

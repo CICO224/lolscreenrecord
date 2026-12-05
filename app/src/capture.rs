@@ -114,6 +114,7 @@ pub fn probe_duration(ffmpeg: &Path, video: &Path) -> f64 {
 
 fn parse_duration(err: &str) -> f64 {
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     R.get_or_init(|| Regex::new(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)").unwrap())
         .captures(err)
         .map_or(0.0, |c| {
@@ -429,9 +430,15 @@ struct FFmpeg {
 
 impl FFmpeg {
     fn start(args: &[String], log: &Path) -> std::io::Result<Self> {
+        let Some((prog, rest)) = args.split_first() else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "empty ffmpeg command",
+            ));
+        };
         let log = std::fs::File::create(log)?;
-        let child = Command::new(&args[0])
-            .args(&args[1..])
+        let child = Command::new(prog)
+            .args(rest)
             .creation_flags(NO_WINDOW | BELOW_NORMAL)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

@@ -24,6 +24,7 @@ pub fn feed_url(channel: &str) -> String {
 
 /// Comparable version: 1.20.0-beta.2 < 1.20.0-beta.3 < 1.20.0 < 1.20.1.
 pub fn ver(v: &str) -> (u64, u64, u64, u8, u64) {
+    // infallible: valid constant regex literal
     let re = regex::Regex::new(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?").unwrap();
     match re.captures(v.trim()) {
         Some(c) => (
@@ -65,6 +66,7 @@ fn select_update(data: Value, channel: &str, current_version: &str) -> Option<Va
     .filter(|x| x.is_object() && x["draft"] != true && (channel == "beta" || x["prerelease"] != true))
     .collect();
     rels.sort_by(|a, b| ver(b["tag_name"].as_str().unwrap_or("")).cmp(&ver(a["tag_name"].as_str().unwrap_or(""))));
+    // infallible: valid constant regex literal
     let names = regex::Regex::new(r"^(CLIPCO|Cicora)-Setup-[\d.]+(-beta\.\d+)?\.exe$").unwrap();
     for rel in rels {
         let latest = rel["tag_name"]

@@ -91,6 +91,9 @@ fn load_icon(name: &str, size: i32) -> HICON {
 }
 
 fn copy_wide(dst: &mut [u16], s: &str) {
+    if dst.is_empty() {
+        return;
+    }
     let w: Vec<u16> = s.encode_utf16().take(dst.len() - 1).collect();
     dst[..w.len()].copy_from_slice(&w);
     dst[w.len()] = 0;
@@ -241,7 +244,7 @@ impl Tray {
         }
     }
     fn command(&self, cmd: u32) {
-        let t = TRAY.get().unwrap();
+        let Some(t) = TRAY.get() else { return };
         std::thread::spawn(move || match cmd {
             CMD_OPEN => (t.actions.open)(""),
             CMD_LIBRARY => (t.actions.open)("library"),
@@ -280,7 +283,11 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
                 WM_RBUTTONUP => t.menu(),
                 NIN_BALLOONUSERCLICK => {
                     let page = t.click_page.lock().clone();
-                    std::thread::spawn(move || (TRAY.get().unwrap().actions.open)(&page));
+                    std::thread::spawn(move || {
+                        if let Some(t) = TRAY.get() {
+                            (t.actions.open)(&page);
+                        }
+                    });
                 }
                 _ => {}
             }
@@ -377,12 +384,14 @@ pub fn start(app: Arc<App>, actions: Actions) {
                 }
             };
             HWND_.store(h.0 as isize, Ordering::SeqCst);
-            TRAY.get().unwrap().add_icon();
+            if let Some(t) = TRAY.get() {
+                t.add_icon();
+            }
             // SAFETY: `h` is the valid tray window owned by this thread.
             unsafe {
                 SetTimer(h, 1, 1000, None);
             }
-            if !TRAY.get().unwrap().pending.lock().is_empty() {
+            if TRAY.get().is_some_and(|t| !t.pending.lock().is_empty()) {
                 // SAFETY: `h` is the valid tray window owned by this thread.
                 unsafe {
                     let _ = PostMessageW(h, WM_NOTIFY_PENDING, WPARAM(0), LPARAM(0));

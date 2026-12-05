@@ -416,10 +416,15 @@ impl App {
             .collect();
         if let Ok(rd) = std::fs::read_dir(data_dir().join("music")) {
             let mut user: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| is_music(p)).collect();
-            user.sort_by_key(|p| p.file_name().unwrap().to_string_lossy().to_lowercase());
-            out.extend(user.iter().map(|p| {
-                json!({"id": format!("user:{}", p.file_name().unwrap().to_string_lossy()),
-                                                  "name": p.file_stem().unwrap().to_string_lossy(), "builtin": false})
+            user.sort_by_key(|p| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default()
+            });
+            out.extend(user.iter().filter_map(|p| {
+                let file = p.file_name()?.to_string_lossy();
+                let stem = p.file_stem()?.to_string_lossy();
+                Some(json!({"id": format!("user:{file}"), "name": stem, "builtin": false}))
             }));
         }
         out

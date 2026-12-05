@@ -102,8 +102,16 @@ async fn handle(State(cx): State<Ctx>, method: Method, uri: Uri, headers: Header
 }
 
 /// Run blocking work (file IO, downloads, ffmpeg) off the async threads.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
-    tokio::task::spawn_blocking(f).await.expect("blocking task")
+/// Falls back to `T::default()` if the task is cancelled (e.g. during runtime shutdown)
+/// rather than panicking and aborting the process.
+async fn blocking<T: Default + Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("blocking task failed: {e}");
+            T::default()
+        }
+    }
 }
 
 async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response {
@@ -208,6 +216,7 @@ fn page(app: &App) -> Response {
     }
     html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"en\"{attrs}>"), 1);
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     let re = R.get_or_init(|| Regex::new(r#"(["'(])/ui/([\w.-]+)"#).unwrap());
     html = re
         .replace_all(&html, |c: &regex::Captures| {

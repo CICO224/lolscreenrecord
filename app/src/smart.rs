@@ -72,6 +72,7 @@ pub fn loudness_curve(ffmpeg: &Path, path: &Path, start: f64, length: f64) -> Ve
               "-f".into(), "null".into(), "-".into()]);
     let out = String::from_utf8_lossy(&stdout_of(ffmpeg, &a)).into_owned();
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     R.get_or_init(|| Regex::new(r"RMS_level=(-?[\d.]+|-inf)").unwrap())
         .captures_iter(&out)
         .map(|c| {
@@ -172,6 +173,7 @@ fn screen_stats(ffmpeg: &Path, path: &Path, start: f64, length: f64, rate: u32) 
     ]);
     let out = String::from_utf8_lossy(&stdout_of(ffmpeg, &a)).into_owned();
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     let re = R.get_or_init(|| Regex::new(r"signalstats\.(YAVG|SATAVG|YDIF)=([\d.]+)").unwrap());
     let (mut rows, mut cur): (Vec<[f64; 3]>, Option<[f64; 3]>) = (vec![], None);
     for line in out.lines() {
@@ -262,10 +264,12 @@ pub fn avoid_dead(parts: &mut [Part], ffmpeg: &Path, dead: &[(f64, f64)]) {
             continue;
         }
         let keyi = (p.key * rate as f64) as usize;
-        let best = *runs
+        let Some(&best) = runs
             .iter()
             .max_by_key(|r| ((r.0 <= keyi && keyi < r.1) as usize) * 1000 + (r.1 - r.0))
-            .unwrap();
+        else {
+            continue;
+        };
         let (a, b) = (best.0 as f64 / rate as f64, p.length.min(best.1 as f64 / rate as f64));
         if b - a < 4.0 {
             p.score *= 0.3;
@@ -346,9 +350,12 @@ pub fn song_drops(peaks: &[f64]) -> Vec<f64> {
     if n < 3 * r {
         return vec![];
     }
-    let mut acc = vec![0.0];
+    let mut acc = Vec::with_capacity(n + 1);
+    acc.push(0.0);
+    let mut sum = 0.0;
     for p in peaks {
-        acc.push(acc.last().unwrap() + p * p);
+        sum += p * p;
+        acc.push(sum);
     }
     let avg = |a: usize, b: usize| (acc[b] - acc[a]) / (b - a) as f64;
     let mut cand = vec![];
@@ -402,22 +409,25 @@ pub fn beat_sync(parts: &mut [Part], drops: &[f64], card: f64) -> (f64, usize) {
                     pick = Some(v);
                 }
             }
-            match pick {
-                None => lens.push(p.length),
+            let chosen_len = match pick {
+                None => p.length,
                 Some(v) => {
                     hits += 1;
                     cost += (v - p.length).abs();
-                    lens.push(v);
+                    v
                 }
-            }
-            t += *lens.last().unwrap();
+            };
+            lens.push(chosen_len);
+            t += chosen_len;
         }
         let score = hits as f64 * 10.0 - cost * 0.4;
         if best.as_ref().is_none_or(|b| score > b.0) {
             best = Some((score, d0, lens, hits));
         }
     }
-    let (_, d0, lens, hits) = best.unwrap();
+    let Some((_, d0, lens, hits)) = best else {
+        return (0.0, 0);
+    };
     if hits == 0 {
         return (0.0, 0);
     }
@@ -495,7 +505,12 @@ impl Taste {
             let cur = d
                 .get(&k)
                 .and_then(Value::as_array)
-                .map(|a| (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0)))
+                .map(|a| {
+                    (
+                        a.first().and_then(Value::as_f64).unwrap_or(0.0),
+                        a.get(1).and_then(Value::as_f64).unwrap_or(0.0),
+                    )
+                })
                 .unwrap_or((0.0, 0.0));
             let (mut pos, mut neg) = cur;
             if weight > 0.0 {
@@ -519,7 +534,12 @@ impl Taste {
             .map(|k| {
                 let a = d.get(k).and_then(Value::as_array);
                 let (p, n) = a
-                    .map(|a| (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0)))
+                    .map(|a| {
+                        (
+                            a.first().and_then(Value::as_f64).unwrap_or(0.0),
+                            a.get(1).and_then(Value::as_f64).unwrap_or(0.0),
+                        )
+                    })
                     .unwrap_or((0.0, 0.0));
                 (p + 3.0) / (n + 3.0)
             })
@@ -554,11 +574,13 @@ impl Taste {
         let ex = json!({"y": if weight > 0.0 { 1 } else { 0 }, "w": weight.abs(), "s": summarize(item), "key": key, "t": crate::capture::now().round()});
         {
             let mut d = self.data.lock();
-            let exs = d
-                .entry("_examples")
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .unwrap();
+            let entry = d.entry("_examples").or_insert_with(|| json!([]));
+            if !entry.is_array() {
+                *entry = json!([]);
+            }
+            let Some(exs) = entry.as_array_mut() else {
+                return;
+            };
             if !key.is_empty() {
                 exs.retain(|e| e["key"] != key);
             } // the latest opinion on a clip wins
@@ -1034,5 +1056,20 @@ mod tests {
         let info = Taste::new(p).model_info();
         assert_eq!(info["examples"], json!(1));
         assert_eq!(info["liked"], json!(0));
+    }
+
+    #[test]
+    fn corrupted_taste_file_does_not_panic() {
+        let p = tmp_taste();
+        // Short arrays and non-array `_examples` used to panic with out-of-bounds / unwrap
+        std::fs::write(&p, r#"{"kill": [], "fight": [2.0], "_examples": "not_an_array"}"#).unwrap();
+        let t = Taste::new(p.clone());
+        assert!(t.factor(&json!("kill")) >= 0.6);
+        assert!(t.factor(&json!("fight")) >= 0.6);
+        t.note(&json!("kill"), 1.0);
+        t.note(&json!("fight"), -1.0);
+        t.add_example(&json!({"kind": "kill", "score": 5}), 1.0, "c1.mp4");
+        assert_eq!(t.model_info()["examples"], json!(1));
+        let _ = std::fs::remove_file(&p);
     }
 }

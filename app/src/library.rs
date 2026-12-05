@@ -325,8 +325,8 @@ impl Library {
         let mut out: Vec<ClipItem> = self
             .videos()
             .into_iter()
-            .map(|p| {
-                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            .filter_map(|p| {
+                let name = p.file_name()?.to_string_lossy().into_owned();
                 let m: ClipMeta = data
                     .get(&name)
                     .cloned()
@@ -341,7 +341,7 @@ impl Library {
                         Value::Number(n) => Some(n.clone()),
                         _ => None,
                     });
-                ClipItem {
+                Some(ClipItem {
                     title: m
                         .title
                         .filter(|s| !s.is_empty())
@@ -362,7 +362,7 @@ impl Library {
                     match_started,
                     id: name,
                     extra: Map::new(),
-                }
+                })
             })
             .collect();
         out.sort_by(|a, b| {
@@ -419,11 +419,13 @@ impl Library {
         let _g = self.lock.lock();
         let mut data = self.load();
         let games = data.entry("_games").or_insert_with(|| json!({}));
-        let g = games
-            .as_object_mut()
-            .unwrap()
-            .entry(key.to_string())
-            .or_insert_with(|| json!({}));
+        if !games.is_object() {
+            *games = json!({});
+        }
+        let Some(games_obj) = games.as_object_mut() else {
+            return;
+        };
+        let g = games_obj.entry(key.to_string()).or_insert_with(|| json!({}));
         let Some(g) = g.as_object_mut() else { return };
         let tl = g.entry("timeline").or_insert_with(|| json!([]));
         if let Some(a) = tl.as_array_mut() {
@@ -512,7 +514,9 @@ impl Library {
         let mut victims: Vec<&(PathBuf, u64, f64)> = files
             .iter()
             .filter(|(p, _, _)| {
-                let n = p.file_name().unwrap().to_string_lossy().into_owned();
+                let Some(n) = p.file_name().map(|f| f.to_string_lossy().into_owned()) else {
+                    return false;
+                };
                 !favs.contains(&n)
                     && !keep.contains(&n)
                     && !(clips_only && matches!(kind(&n).as_str(), "game" | "reel"))
@@ -525,8 +529,10 @@ impl Library {
             if total <= max {
                 break;
             }
-            total -= size;
-            self.delete(&p.file_name().unwrap().to_string_lossy());
+            if let Some(name) = p.file_name() {
+                total -= size;
+                self.delete(&name.to_string_lossy());
+            }
         }
         total.saturating_sub(max)
     }
@@ -542,7 +548,7 @@ impl Library {
             .sized()
             .into_iter()
             .filter(|(_, _, t)| *t < cutoff)
-            .map(|(p, _, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+            .filter_map(|(p, _, _)| p.file_name().map(|f| f.to_string_lossy().into_owned()))
             .filter(|n| !favs.contains(n))
             .collect();
         for n in &old {
@@ -716,11 +722,13 @@ impl Library {
         let _g = self.lock.lock();
         let mut data = self.load();
         let games = data.entry("_games").or_insert_with(|| json!({}));
-        let game = games
-            .as_object_mut()
-            .unwrap()
-            .entry(key.to_string())
-            .or_insert_with(|| json!({}));
+        if !games.is_object() {
+            *games = json!({});
+        }
+        let Some(games_obj) = games.as_object_mut() else {
+            return;
+        };
+        let game = games_obj.entry(key.to_string()).or_insert_with(|| json!({}));
         if let Some(o) = game.as_object_mut() {
             o.extend(info);
         }
@@ -761,6 +769,9 @@ impl Library {
                 continue;
             };
             let games = data.entry("_games").or_insert_with(|| json!({}));
+            if !games.is_object() {
+                *games = json!({});
+            }
             if games.get(key).is_some() {
                 continue;
             }
@@ -768,10 +779,9 @@ impl Library {
             if video.as_ref().is_some_and(|v| !self.folder.join(v).exists()) {
                 continue;
             }
-            games
-                .as_object_mut()
-                .unwrap()
-                .insert(key.into(), Value::Object(game.clone()));
+            if let Some(games_obj) = games.as_object_mut() {
+                games_obj.insert(key.into(), Value::Object(game.clone()));
+            }
             if let Some(v) = video {
                 if !data.contains_key(&v) {
                     data.insert(v, json!({"created": game.get("started").cloned().unwrap_or(json!(crate::capture::now())), "title": "Full game",
@@ -793,11 +803,10 @@ impl Library {
             .and_then(Value::as_object)
             .map(|g| {
                 g.iter()
-                    .filter(|(_, v)| v.is_object())
-                    .map(|(k, v)| {
-                        let mut o = v.as_object().unwrap().clone();
+                    .filter_map(|(k, v)| {
+                        let mut o = v.as_object()?.clone();
                         o.insert("key".into(), json!(k));
-                        Value::Object(o)
+                        Some(Value::Object(o))
                     })
                     .collect()
             })
@@ -1191,5 +1200,44 @@ mod tests {
             serde_json::to_value(&ci).unwrap(),
             serde_json::from_str::<Value>(item_raw).unwrap()
         );
+    }
+
+    #[test]
+    fn corrupted_games_field_does_not_panic() {
+        let lib = lib();
+        let dir = lib.folder.clone();
+        // Write a .library.json where `_games` is not an object (used to panic on unwrap)
+        std::fs::write(dir.join(".library.json"), r#"{"_games": "corrupt"}"#).unwrap();
+        assert!(lib.games_all().is_empty());
+
+        let mut info = Map::new();
+        info.insert("champion".into(), json!("Ahri"));
+        lib.set_game("g1", info);
+        assert_eq!(lib.game("g1").unwrap()["champion"], json!("Ahri"));
+
+        // Corrupt `_games` again as null and test add_game_point + import_sidecars
+        std::fs::write(dir.join(".library.json"), r#"{"_games": null}"#).unwrap();
+        lib.add_game_point(
+            "g2",
+            TimelinePoint {
+                t: serde_json::Number::from(60),
+                k: Some(Some(1)),
+                d: Some(Some(0)),
+                a: Some(Some(0)),
+                cs: Some(Some(10)),
+                extra: Map::new(),
+            },
+        );
+        assert_eq!(lib.game("g2").unwrap()["timeline"].as_array().unwrap().len(), 1);
+
+        std::fs::write(dir.join(".library.json"), r#"{"_games": 123}"#).unwrap();
+        std::fs::write(
+            dir.join("match.clipco.json"),
+            r#"{"clipco": 1, "key": "g3", "game": {"champion": "Lux"}}"#,
+        )
+        .unwrap();
+        assert_eq!(lib.import_sidecars(), 1);
+        assert_eq!(lib.game("g3").unwrap()["champion"], json!("Lux"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

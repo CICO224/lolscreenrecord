@@ -200,6 +200,7 @@ fn listen(
             *v.lib.get::<Free>(b"vosk_recognizer_free").map_err(|e| e.to_string())?,
         )
     };
+    // infallible: PHRASES is a constant literal containing no NUL bytes
     let grammar = std::ffi::CString::new(PHRASES).unwrap();
     // SAFETY: `v.model` is a valid non-null `VoskModel*` alive for `'static` and `grammar` is
     // a NUL-terminated C string that outlives the call.
@@ -241,7 +242,7 @@ fn listen(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let mut out = c.stdout.take().unwrap();
+    let mut out = c.stdout.take().ok_or("ffmpeg stdout unavailable")?;
     *child.lock() = Some(c);
     let (mut buf, mut last) = ([0u8; 3200], Instant::now() - COOLDOWN); // 0.1 s of audio at a time
     let mut res = Ok(());

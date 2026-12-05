@@ -70,7 +70,7 @@ pub fn defaults() -> &'static Map<String, Value> {
         });
         match v {
             Value::Object(m) => m,
-            _ => unreachable!(),
+            _ => Map::new(),
         }
     })
 }
@@ -131,6 +131,7 @@ fn valid_keys(value: &str) -> bool {
 
 fn hex_color(s: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     R.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}$").unwrap()).is_match(s)
 }
 

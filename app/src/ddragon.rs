@@ -23,6 +23,7 @@ fn alnum(s: &str) -> bool {
 }
 fn chroma() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
+    // infallible: valid constant regex literal
     R.get_or_init(|| Regex::new(r"^(.+) \([^)]*\)$").unwrap())
 }
 

@@ -45,6 +45,7 @@ fn kinds(m: &Value) -> Value {
 
 impl App {
     fn me_arc(&self) -> Arc<App> {
+        // infallible: App::this is set in App::new before returning Arc<App>, and &self keeps the Arc alive
         self.this.get().and_then(|w| w.upgrade()).expect("app")
     }
 
@@ -522,13 +523,20 @@ impl App {
                                                         champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
                 if !edit::build_reel(&cfg, &parts, &out, &data_dir().join("reel"), card.as_ref(), music.as_ref(), vertical) { return Err("export failed".into()); }
                 let dur = probe_duration(&cfg.ffmpeg, &out);
-                let first = parts[0].length.unwrap_or(dur) / 2.0;
-                make_thumbnail(&cfg.ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
-                               (dur / 2.0).min(if card.is_some() { CARD_SECONDS } else { 0.0 } + first));
+                let first = parts.first().and_then(|p| p.length).unwrap_or(dur) / 2.0;
+                if let Some(stem) = out.file_stem() {
+                    make_thumbnail(
+                        &cfg.ffmpeg,
+                        &out,
+                        &lib.thumbs().join(format!("{}.jpg", stem.to_string_lossy())),
+                        (dur / 2.0).min(if card.is_some() { CARD_SECONDS } else { 0.0 } + first),
+                    );
+                }
                 let n = parts.len();
                 let name = if title.is_empty() { format!("Highlights ({n} moment{})", if n == 1 { "" } else { "s" }) } else { title.clone() };
                 lib.add(&out, obj(json!({"title": name, "kind": "reel", "made": made, "champion": champ, "duration": dur, "game": app.owner(&g, key.clone())})));
-                app.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
+                let out_name = out.file_name().map(|n| n.to_string_lossy().into_owned());
+                app.enforce_storage(out_name.as_deref());
                 match batch {
                     None => app.tell(done, false, true),
                     Some((i, n)) if i >= n => app.tell(&format!("All {n} videos are ready"), false, true),
@@ -823,10 +831,10 @@ impl App {
         }
         let today = Local::now().date_naive();
         let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday() as i64);
-        let Some(end) = Local
-            .from_local_datetime(&monday.and_hms_opt(0, 0, 0).unwrap())
-            .single()
-        else {
+        let Some(midnight) = monday.and_hms_opt(0, 0, 0) else {
+            return;
+        };
+        let Some(end) = Local.from_local_datetime(&midnight).single() else {
             return;
         };
         let (start, end) = (end.timestamp() as f64 - 7.0 * 86400.0, end.timestamp() as f64);
@@ -927,10 +935,12 @@ impl App {
             }
         }
         let champ = count.into_iter().max_by_key(|(_, n)| *n).map(|(c, _)| c);
-        let (a, b) = (
-            Local.timestamp_opt(start as i64, 0).single().unwrap(),
-            Local.timestamp_opt(end as i64 - 1, 0).single().unwrap(),
-        );
+        let (Some(a), Some(b)) = (
+            Local.timestamp_opt(start as i64, 0).earliest(),
+            Local.timestamp_opt(end as i64 - 1, 0).earliest(),
+        ) else {
+            return false;
+        };
         let span = if a.month() == b.month() {
             format!("{} – {} {}", a.day(), b.day(), b.format("%b"))
         } else {
@@ -978,7 +988,10 @@ impl App {
         let meta = lib.meta(name);
         self.job("Trimming…", move |app| {
             let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
-            let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
+            let stem = src
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "clip".into());
             let title = format!(
                 "{} (trimmed)",
                 meta.get("title").and_then(Value::as_str).unwrap_or(&stem)
@@ -989,13 +1002,14 @@ impl App {
             }
             let dur = probe_duration(&cfg.ffmpeg, &out);
             let lib = app.library();
-            make_thumbnail(
-                &cfg.ffmpeg,
-                &out,
-                &lib.thumbs()
-                    .join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
-                dur / 2.0,
-            );
+            if let Some(out_stem) = out.file_stem() {
+                make_thumbnail(
+                    &cfg.ffmpeg,
+                    &out,
+                    &lib.thumbs().join(format!("{}.jpg", out_stem.to_string_lossy())),
+                    dur / 2.0,
+                );
+            }
             let mut m: Map<String, Value> = ["kind", "made", "champion", "score", "tags", "game"]
                 .iter()
                 .filter_map(|k| meta.get(*k).map(|v| (k.to_string(), v.clone())))
@@ -1036,7 +1050,9 @@ impl App {
         let _ = std::fs::create_dir_all(&exports);
         let out = exports.join(safe(&format!(
             "{}{}.mp4",
-            src.file_stem().unwrap().to_string_lossy(),
+            src.file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "clip".into()),
             if preset == "discord" {
                 " - Discord"
             } else {
@@ -1114,8 +1130,12 @@ impl App {
             let clips: Vec<Clip> = paths.iter().cloned().map(Clip::whole).collect();
             if !edit::build_reel(&cfg, &clips, &out, &data_dir().join("reel"), card.as_ref(), None, None) { return Err("reel failed".into()); }
             let dur = probe_duration(&cfg.ffmpeg, &out);
-            let first = lib.thumbs().join(format!("{}.jpg", paths[0].file_stem().unwrap().to_string_lossy()));
-            if first.exists() { let _ = std::fs::copy(&first, lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy()))); }
+            if let (Some(src_stem), Some(out_stem)) = (paths.first().and_then(|p| p.file_stem()), out.file_stem()) {
+                let first = lib.thumbs().join(format!("{}.jpg", src_stem.to_string_lossy()));
+                if first.exists() {
+                    let _ = std::fs::copy(&first, lib.thumbs().join(format!("{}.jpg", out_stem.to_string_lossy())));
+                }
+            }
             lib.add(&out, obj(json!({"title": format!("Highlight reel ({} plays)", paths.len()), "kind": "reel", "champion": champ, "duration": dur, "game": key})));
             app.tell("Your highlight reel is ready", false, true);
             Ok(())

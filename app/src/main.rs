@@ -174,11 +174,15 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("CLIPCO couldn't start")
-        .run(|_app, event| {
-            // closing the window keeps CLIPCO running in the tray; only Quit ends it
-            if let RunEvent::ExitRequested { api, code: None, .. } = event {
-                api.prevent_exit();
-            }
-        });
+        .map_or_else(
+            |e| eprintln!("CLIPCO couldn't start: {e}"),
+            |app| {
+                app.run(|_app, event| {
+                    // closing the window keeps CLIPCO running in the tray; only Quit ends it
+                    if let RunEvent::ExitRequested { api, code: None, .. } = event {
+                        api.prevent_exit();
+                    }
+                });
+            },
+        );
 }

@@ -30,7 +30,10 @@ impl LiveClient {
             .danger_accept_invalid_certs(true) // the game's own self-signed certificate, localhost only
             .timeout(Duration::from_secs(1))
             .build()
-            .expect("http client");
+            .unwrap_or_else(|e| {
+                eprintln!("live http client: {e}");
+                reqwest::blocking::Client::new()
+            });
         LiveClient {
             base: base.trim_end_matches('/').into(),
             http,

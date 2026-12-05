@@ -405,49 +405,49 @@ fn obj(v: Value) -> Map<String, Value> {
 
 impl App {
     fn me(&self) -> Arc<App> {
+        // infallible: App::this is set in App::new before returning Arc<App>, and &self keeps the Arc alive
         self.this.get().and_then(|w| w.upgrade()).expect("app")
     }
 
     /// Get ready (encoders, microphones, the shortcut), then watch for games forever.
     pub fn start(self: &Arc<Self>) {
         let app = self.clone();
-        std::thread::Builder::new()
-            .name("engine".into())
-            .spawn(move || {
-                app.recover_buffers();
-                app.library().import_sidecars(); // matches whose index entry is gone come back from their JSON files
-                match &app.ffmpeg {
-                    Some(f) => {
-                        *app.encoders.write() = capture::detect_encoders(f);
-                        *app.microphones.write() = capture::list_microphones(f);
-                    }
-                    None => {
-                        *app.error.lock() = Some("FFmpeg not found. Install it with: winget install Gyan.FFmpeg".into())
-                    }
+        if let Err(e) = std::thread::Builder::new().name("engine".into()).spawn(move || {
+            app.recover_buffers();
+            app.library().import_sidecars(); // matches whose index entry is gone come back from their JSON files
+            match &app.ffmpeg {
+                Some(f) => {
+                    *app.encoders.write() = capture::detect_encoders(f);
+                    *app.microphones.write() = capture::list_microphones(f);
                 }
-                app.set_hotkey();
-                app.ready.store(true, Ordering::SeqCst);
-                let a = app.clone();
-                std::thread::spawn(move || {
-                    a.cleanup();
-                    a.backfill_queues(None);
-                    std::thread::sleep(Duration::from_secs(60));
-                    a.weekly_check();
-                });
-                let w = app.clone();
-                std::thread::spawn(move || w.watchdog());
-                if app.settings.bool("vision") && !crate::vision::ready() {
-                    app.vision_changed();
-                } // turned on, but the files are gone
-                if app.settings.bool("voice_clip") && !crate::voice::ready() {
-                    app.voice_changed();
+                None => {
+                    *app.error.lock() = Some("FFmpeg not found. Install it with: winget install Gyan.FFmpeg".into())
                 }
-                let u = app.clone();
-                std::thread::spawn(move || u.update_loop());
-                let client = live::LiveClient::new();
-                live::watch(&client, |f| app.handle(&client, f));
-            })
-            .expect("engine thread");
+            }
+            app.set_hotkey();
+            app.ready.store(true, Ordering::SeqCst);
+            let a = app.clone();
+            std::thread::spawn(move || {
+                a.cleanup();
+                a.backfill_queues(None);
+                std::thread::sleep(Duration::from_secs(60));
+                a.weekly_check();
+            });
+            let w = app.clone();
+            std::thread::spawn(move || w.watchdog());
+            if app.settings.bool("vision") && !crate::vision::ready() {
+                app.vision_changed();
+            } // turned on, but the files are gone
+            if app.settings.bool("voice_clip") && !crate::voice::ready() {
+                app.voice_changed();
+            }
+            let u = app.clone();
+            std::thread::spawn(move || u.update_loop());
+            let client = live::LiveClient::new();
+            live::watch(&client, |f| app.handle(&client, f));
+        }) {
+            eprintln!("engine thread failed to start: {e}");
+        }
     }
 
     pub fn set_hotkey(&self) {
@@ -959,21 +959,22 @@ impl App {
                 let dead = ratio.is_some_and(|x| x <= 0.0);
                 if dead && r.dead_since.is_none() {
                     r.dead_since = Some(t);
-                } else if !dead && r.dead_since.is_some() {
-                    let since = r.dead_since.take().unwrap();
-                    r.dead_times.push((since, t));
-                    if let Some(k) = r.game_key.clone() {
-                        let mut i = Map::new();
-                        let list: Vec<Value> = r
-                            .dead_times
-                            .iter()
-                            .rev()
-                            .take(200)
-                            .rev()
-                            .map(|(a, b)| json!([a, b]))
-                            .collect();
-                        i.insert("dead".into(), json!(list));
-                        self.library().set_game(&k, i);
+                } else if !dead {
+                    if let Some(since) = r.dead_since.take() {
+                        r.dead_times.push((since, t));
+                        if let Some(k) = r.game_key.clone() {
+                            let mut i = Map::new();
+                            let list: Vec<Value> = r
+                                .dead_times
+                                .iter()
+                                .rev()
+                                .take(200)
+                                .rev()
+                                .map(|(a, b)| json!([a, b]))
+                                .collect();
+                            i.insert("dead".into(), json!(list));
+                            self.library().set_game(&k, i);
+                        }
                     }
                 }
                 let escapes = self.settings.bool("clip_escapes") || self.settings.bool("clip_kills");
@@ -1119,18 +1120,21 @@ impl App {
                         return;
                     }
                     let mut i = Map::new();
-                    i.insert("video".into(), json!(out.file_name().unwrap().to_string_lossy()));
+                    if let Some(name) = out.file_name() {
+                        i.insert("video".into(), json!(name.to_string_lossy()));
+                    }
                     i.insert("video_t0".into(), json!(video_t0));
                     lib.set_game(k, i);
                 }
                 let dur = probe_duration(&ffmpeg, &out);
-                make_thumbnail(
-                    &ffmpeg,
-                    &out,
-                    &lib.thumbs()
-                        .join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
-                    (dur / 2.0).min(60.0),
-                );
+                if let Some(stem) = out.file_stem() {
+                    make_thumbnail(
+                        &ffmpeg,
+                        &out,
+                        &lib.thumbs().join(format!("{}.jpg", stem.to_string_lossy())),
+                        (dur / 2.0).min(60.0),
+                    );
+                }
                 lib.add(
                     &out,
                     obj(json!({"title": title, "kind": "game", "champion": champ, "duration": dur, "game": game_key})),
@@ -1144,7 +1148,8 @@ impl App {
                     ),
                     false,
                 );
-                self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
+                let out_name = out.file_name().map(|n| n.to_string_lossy().into_owned());
+                self.enforce_storage(out_name.as_deref());
                 if let Some(k) = &game_key {
                     if self.smart_after.lock().remove(k) {
                         self.smart_video(k);
@@ -1487,13 +1492,14 @@ impl App {
         let dur = Some(probe_duration(&ffmpeg, &out))
             .filter(|d| *d > 0.0)
             .unwrap_or(end - start);
-        make_thumbnail(
-            &ffmpeg,
-            &out,
-            &lib.thumbs()
-                .join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
-            (key_at - clip_start).max(0.5).min(dur - 0.2),
-        );
+        if let Some(stem) = out.file_stem() {
+            make_thumbnail(
+                &ffmpeg,
+                &out,
+                &lib.thumbs().join(format!("{}.jpg", stem.to_string_lossy())),
+                (key_at - clip_start).max(0.5).min(dur - 0.2),
+            );
+        }
         lib.add(
             &out,
             obj(
@@ -1527,7 +1533,8 @@ impl App {
                     .push((start, out.clone(), Self::part_meta(&hm, clip_start)));
             }
         }
-        self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
+        let out_name = out.file_name().map(|n| n.to_string_lossy().into_owned());
+        self.enforce_storage(out_name.as_deref());
         self.tell(&format!("Saved: {title}"), false, true);
     }
 

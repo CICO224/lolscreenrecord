@@ -473,7 +473,9 @@ impl Collector {
         }
         m.used = true;
         st.recent.push_back(m.clone());
-        absorb(st.win.as_mut().unwrap(), m);
+        if let Some(w) = st.win.as_mut() {
+            absorb(w, m);
+        }
         st.win_due = Some(Instant::now() + self.gap());
     }
 
@@ -499,7 +501,7 @@ impl Collector {
             .filter(|x| x.involved)
             .flat_map(|x| x.tags.iter().map(|t| t.2))
             .collect();
-        !kinds.is_empty() && !kinds.contains(&m.tags[0].2)
+        !kinds.is_empty() && m.tags.first().is_some_and(|t| !kinds.contains(&t.2))
     }
 
     fn tick(&self) {
