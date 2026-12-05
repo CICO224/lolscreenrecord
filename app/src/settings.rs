@@ -537,7 +537,8 @@ mod tests {
             "stable"
         );
 
-        let s = Settings::load_from(tmp());
+        // a stable build starts on "stable" (a beta build would already be on "beta")
+        let s = Settings::load_from_with_version(tmp(), "1.20.0");
         let before = s.str("update_channel");
         assert!(s
             .update(json!({"update_channel": "nightly"}).as_object().unwrap())
