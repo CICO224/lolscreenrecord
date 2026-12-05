@@ -47,31 +47,33 @@ fn load_place() -> Option<([i32; 4], bool)> {
     if w < 400 || h < 300 {
         return None;
     }
-    unsafe {
-        let mon = MonitorFromRect(
-            &RECT {
-                left: x,
-                top: y,
-                right: x + w,
-                bottom: y + h,
-            },
-            MONITOR_DEFAULTTONULL,
-        );
-        if mon.0.is_null() {
-            return None;
-        }
-        let mut mi = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        let _ = GetMonitorInfoW(mon, &mut mi);
-        let wa = mi.rcWork; // keep the title bar on screen and the window no bigger than the screen
-        let (w, h) = (w.min(wa.right - wa.left), h.min(wa.bottom - wa.top));
-        Some((
-            [x.clamp(wa.left, wa.right - w), y.clamp(wa.top, wa.bottom - h), w, h],
-            v["zoomed"] == true,
-        ))
+    let rect = RECT {
+        left: x,
+        top: y,
+        right: x + w,
+        bottom: y + h,
+    };
+    // SAFETY: `&rect` is a valid `RECT` on the stack; `MonitorFromRect` returns a null handle
+    // if no monitor intersects `rect`, which we check immediately below.
+    let mon = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) };
+    if mon.0.is_null() {
+        return None;
     }
+    let mut mi = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `mon` is a non-null `HMONITOR` from `MonitorFromRect` and `mi.cbSize` is set to
+    // `size_of::<MONITORINFO>()`.
+    if !unsafe { GetMonitorInfoW(mon, &mut mi) }.as_bool() {
+        return None;
+    }
+    let wa = mi.rcWork; // keep the title bar on screen and the window no bigger than the screen
+    let (w, h) = (w.min(wa.right - wa.left), h.min(wa.bottom - wa.top));
+    Some((
+        [x.clamp(wa.left, wa.right - w), y.clamp(wa.top, wa.bottom - h), w, h],
+        v["zoomed"] == true,
+    ))
 }
 
 /// Remember where the window is (called as it closes).
@@ -96,6 +98,8 @@ fn place_normal(w: &WebviewWindow) -> Option<((i32, i32), (i32, i32))> {
         length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
         ..Default::default()
     };
+    // SAFETY: `hwnd` is the live window's Win32 handle and `wp.length` is set to
+    // `size_of::<WINDOWPLACEMENT>()`.
     unsafe {
         GetWindowPlacement(hwnd, &mut wp).ok()?;
     }
@@ -166,9 +170,21 @@ pub fn open(app: &AppHandle, page: &str) {
                 };
                 let hwnd = windows::Win32::Foundation::HWND(h.0 as _);
                 let (round, dk) = (2i32, dark as i32);
+                // SAFETY: `hwnd` is the live window's Win32 handle; `&round` and `&dk` are valid
+                // 4-byte `i32` values matching the `4` (`size_of::<i32>()`) byte-size argument.
                 unsafe {
-                    let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round as *const _ as _, 4);
-                    let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4);
+                    let _ = DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &round as *const i32 as *const _,
+                        std::mem::size_of::<i32>() as u32,
+                    );
+                    let _ = DwmSetWindowAttribute(
+                        hwnd,
+                        DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &dk as *const i32 as *const _,
+                        std::mem::size_of::<i32>() as u32,
+                    );
                 }
             }
             let _ = w.show();

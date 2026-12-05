@@ -105,6 +105,9 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
 impl windows::Win32::System::Com::IAgileObject_Impl for Done_Impl {}
 
 /// An IAudioClient that hears only `pid` and its child processes.
+///
+/// # Safety
+/// COM must be initialized on the calling thread (`CoInitializeEx`).
 unsafe fn process_client(pid: u32) -> Result<IAudioClient, String> {
     let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
         ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
@@ -137,18 +140,24 @@ unsafe fn process_client(pid: u32) -> Result<IAudioClient, String> {
     const _: () = assert!(std::mem::size_of::<BlobVariant>() == 24);
     let (tx, rx) = mpsc::channel();
     let handler: IActivateAudioInterfaceCompletionHandler = Done(tx).into();
-    let op = ActivateAudioInterfaceAsync(
-        VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-        &IAudioClient::IID,
-        Some(&pv as *const BlobVariant as *const windows_core::PROPVARIANT),
-        &handler,
-    )
+    // SAFETY: COM is initialized by caller; `pv` has the exact 24-byte layout of a `VT_BLOB`
+    // `PROPVARIANT` pointing to `params`, both of which live on the stack for the full call.
+    let op = unsafe {
+        ActivateAudioInterfaceAsync(
+            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+            &IAudioClient::IID,
+            Some(&pv as *const BlobVariant as *const windows_core::PROPVARIANT),
+            &handler,
+        )
+    }
     .map_err(|e| format!("process audio activation failed: {e}"))?;
     rx.recv_timeout(Duration::from_secs(5))
         .map_err(|_| "process audio activation timed out".to_string())?;
     let mut hr = HRESULT(0);
     let mut unk: Option<IUnknown> = None;
-    op.GetActivateResult(&mut hr, &mut unk).map_err(|e| e.to_string())?;
+    // SAFETY: `op` is a live COM operation whose completion handler has already fired; `&mut hr`
+    // and `&mut unk` are valid writable out-parameters.
+    unsafe { op.GetActivateResult(&mut hr, &mut unk) }.map_err(|e| e.to_string())?;
     if hr.is_err() {
         return Err(format!("process audio activation failed (0x{:08X})", hr.0 as u32));
     }
@@ -158,22 +167,33 @@ unsafe fn process_client(pid: u32) -> Result<IAudioClient, String> {
 }
 
 fn run(pid: Option<u32>, listener: TcpListener, stop: Arc<AtomicBool>, probed: mpsc::Sender<Result<Format, String>>) {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let result = capture(pid, &listener, &stop, &probed);
-        if let Err(e) = result {
-            let _ = probed.send(Err(format!("Game audio unavailable: {e}")));
+    // SAFETY: Initializes COM in the multithreaded apartment on this dedicated loopback thread;
+    // `CoUninitialize` is called below only if initialization succeeded.
+    let com_ok = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+    // SAFETY: COM is initialized on this thread (or already initialized in a compatible apartment).
+    let result = unsafe { capture(pid, &listener, &stop, &probed) };
+    if let Err(e) = result {
+        let _ = probed.send(Err(format!("Game audio unavailable: {e}")));
+    }
+    if com_ok {
+        // SAFETY: Balances the successful `CoInitializeEx` call above on this same thread, after
+        // all COM interfaces created by `capture` have been dropped.
+        unsafe {
+            CoUninitialize();
         }
-        CoUninitialize();
     }
 }
 
+/// # Safety
+/// COM must be initialized on the calling thread. The returned `*mut WAVEFORMATEX` must be
+/// freed exactly once by passing it with the returned `co_task_mem` flag to `cleanup_capture`.
 unsafe fn open_client(pid: Option<u32>) -> Result<(IAudioClient, *mut WAVEFORMATEX, bool, Format, usize, u32), String> {
     let e = |x: windows::core::Error| x.to_string();
     if let Some(pid) = pid {
-        let client = process_client(pid)?;
+        // SAFETY: Caller guarantees COM is initialized on this thread.
+        let client = unsafe { process_client(pid) }?;
         // ask for 48 kHz stereo float; Windows converts whatever the game plays
-        let fmt = Box::leak(Box::new(WAVEFORMATEX {
+        let fmt = Box::into_raw(Box::new(WAVEFORMATEX {
             wFormatTag: 3,
             nChannels: 2,
             nSamplesPerSec: 48000,
@@ -184,7 +204,7 @@ unsafe fn open_client(pid: Option<u32>) -> Result<(IAudioClient, *mut WAVEFORMAT
         }));
         Ok((
             client,
-            fmt as *mut WAVEFORMATEX,
+            fmt,
             false,
             Format {
                 name: "f32le",
@@ -195,14 +215,27 @@ unsafe fn open_client(pid: Option<u32>) -> Result<(IAudioClient, *mut WAVEFORMAT
             LOOPBACK | EVENTCALLBACK | AUTOCONVERTPCM | SRC_DEFAULT_QUALITY,
         ))
     } else {
-        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e)?;
-        let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(e)?;
-        let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(e)?;
-        let fmt = client.GetMixFormat().map_err(e)?;
-        let f = &*fmt;
+        // SAFETY: Caller guarantees COM is initialized; all COM calls use valid interfaces and
+        // `GetMixFormat` returns a `CoTaskMem`-allocated `WAVEFORMATEX` freed via `cleanup_capture`.
+        let (client, fmt) = unsafe {
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(e)?;
+            let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(e)?;
+            let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(e)?;
+            let fmt = client.GetMixFormat().map_err(e)?;
+            (client, fmt)
+        };
+        if fmt.is_null() {
+            return Err("no mix format".into());
+        }
+        // SAFETY: `fmt` is non-null and points to a valid `WAVEFORMATEX` returned by `GetMixFormat`.
+        let f = unsafe { &*fmt };
         let mut tag = f.wFormatTag as u32;
-        if tag == 0xFFFE {
-            tag = (*(fmt as *const WAVEFORMATEXTENSIBLE)).SubFormat.data1;
+        if tag == 0xFFFE
+            && (f.cbSize as usize) >= std::mem::size_of::<WAVEFORMATEXTENSIBLE>() - std::mem::size_of::<WAVEFORMATEX>()
+        {
+            // SAFETY: `wFormatTag == WAVE_FORMAT_EXTENSIBLE (0xFFFE)` and `cbSize` covers the full
+            // `WAVEFORMATEXTENSIBLE` trailer allocated by `GetMixFormat`.
+            tag = unsafe { (*(fmt as *const WAVEFORMATEXTENSIBLE)).SubFormat.data1 };
         }
         let name = if tag == 3 {
             "f32le"
@@ -228,12 +261,27 @@ unsafe fn open_client(pid: Option<u32>) -> Result<(IAudioClient, *mut WAVEFORMAT
     }
 }
 
-unsafe fn cleanup_capture(fmt_ptr: *mut WAVEFORMATEX, owned: bool, ev: Option<HANDLE>) {
-    if owned {
-        CoTaskMemFree(Some(fmt_ptr as *const _));
+/// # Safety
+/// `fmt_ptr` must be a valid pointer returned by `open_client` matching `co_task_mem` (`true`
+/// for `CoTaskMemFree`, `false` for `Box::into_raw`), and must not be used after this call.
+/// If `ev` is `Some(h)`, `h` must be an owned Win32 event handle not closed elsewhere.
+unsafe fn cleanup_capture(fmt_ptr: *mut WAVEFORMATEX, co_task_mem: bool, ev: Option<HANDLE>) {
+    if co_task_mem {
+        // SAFETY: Caller guarantees `fmt_ptr` was allocated by COM (`GetMixFormat`) and is freed once.
+        unsafe {
+            CoTaskMemFree(Some(fmt_ptr as *const _));
+        }
+    } else if !fmt_ptr.is_null() {
+        // SAFETY: Caller guarantees `fmt_ptr` came from `Box::into_raw` in `open_client` and is freed once.
+        unsafe {
+            drop(Box::from_raw(fmt_ptr));
+        }
     }
     if let Some(h) = ev {
-        let _ = CloseHandle(h);
+        // SAFETY: Caller guarantees `h` is an owned valid event handle closed once here.
+        unsafe {
+            let _ = CloseHandle(h);
+        }
     }
 }
 
@@ -247,6 +295,10 @@ fn accept_connection(listener: &TcpListener, stop: &AtomicBool) -> Option<TcpStr
     None
 }
 
+/// # Safety
+/// COM must be initialized on this thread, `cap` must be an initialized and started
+/// `IAudioCaptureClient` whose frame size equals `block` bytes, and if `event` is `Some(h)`,
+/// `h` must be a valid Win32 event handle that remains open for the duration of this call.
 unsafe fn stream_audio(
     cap: &IAudioCaptureClient,
     event: Option<HANDLE>,
@@ -262,24 +314,33 @@ unsafe fn stream_audio(
     while !stop.load(Ordering::SeqCst) {
         match event {
             Some(h) => {
-                let _ = WaitForSingleObject(h, 20) == WAIT_OBJECT_0;
+                // SAFETY: Caller guarantees `h` is a valid live event handle.
+                let _ = unsafe { WaitForSingleObject(h, 20) } == WAIT_OBJECT_0;
             }
             None => std::thread::sleep(Duration::from_millis(10)),
         }
         buf.clear();
         let mut got = false;
-        while cap.GetNextPacketSize().unwrap_or(0) > 0 {
+        // SAFETY: `cap` is a valid started `IAudioCaptureClient` on this COM thread.
+        while unsafe { cap.GetNextPacketSize() }.unwrap_or(0) > 0 {
             let (mut data, mut frames, mut fl) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
-            if cap.GetBuffer(&mut data, &mut frames, &mut fl, None, None).is_err() {
+            // SAFETY: `cap` is valid and all out-pointers point to stack locals.
+            if unsafe { cap.GetBuffer(&mut data, &mut frames, &mut fl, None, None) }.is_err() {
                 break;
             }
             let n = frames as usize * block;
             if fl & SILENT != 0 || data.is_null() {
                 buf.resize(buf.len() + n, 0);
             } else {
-                buf.extend_from_slice(std::slice::from_raw_parts(data, n));
+                // SAFETY: `GetBuffer` succeeded with a non-null `data` pointer valid for `frames`
+                // audio frames of `block` bytes each until `ReleaseBuffer` is called below.
+                let pcm = unsafe { std::slice::from_raw_parts(data, n) };
+                buf.extend_from_slice(pcm);
             }
-            let _ = cap.ReleaseBuffer(frames);
+            // SAFETY: Releases the exact buffer acquired by `GetBuffer` above.
+            unsafe {
+                let _ = cap.ReleaseBuffer(frames);
+            }
             written += frames as u64;
             got = true;
         }
@@ -299,6 +360,8 @@ unsafe fn stream_audio(
     }
 }
 
+/// # Safety
+/// COM must be initialized on the calling thread (`CoInitializeEx`).
 unsafe fn capture(
     pid: Option<u32>,
     listener: &TcpListener,
@@ -306,22 +369,40 @@ unsafe fn capture(
     probed: &mpsc::Sender<Result<Format, String>>,
 ) -> Result<(), String> {
     let e = |x: windows::core::Error| x.to_string();
-    let (client, fmt_ptr, owned, format, block, flags) = open_client(pid)?;
-    if let Err(x) = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, fmt_ptr, None) {
-        cleanup_capture(fmt_ptr, owned, None);
+    // SAFETY: Caller guarantees COM is initialized; `fmt_ptr` is freed via `cleanup_capture` on all paths.
+    let (client, fmt_ptr, co_task_mem, format, block, flags) = unsafe { open_client(pid) }?;
+    // SAFETY: `client` is a valid `IAudioClient` and `fmt_ptr` points to a valid `WAVEFORMATEX`.
+    if let Err(x) = unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, fmt_ptr, None) } {
+        // SAFETY: `fmt_ptr` is owned and not used again after cleanup.
+        unsafe { cleanup_capture(fmt_ptr, co_task_mem, None) };
         return Err(e(x));
     }
     let event = if flags & EVENTCALLBACK != 0 {
-        let h = CreateEventW(None, false, false, None).map_err(e)?;
-        client.SetEventHandle(h).map_err(e)?;
+        // SAFETY: Creates an owned unnamed auto-reset event handle; closed via `cleanup_capture`.
+        let h = match unsafe { CreateEventW(None, false, false, None) } {
+            Ok(h) => h,
+            Err(x) => {
+                // SAFETY: `fmt_ptr` is owned and not used again after cleanup.
+                unsafe { cleanup_capture(fmt_ptr, co_task_mem, None) };
+                return Err(e(x));
+            }
+        };
+        // SAFETY: `client` is initialized with `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` and `h` is a valid event handle.
+        if let Err(x) = unsafe { client.SetEventHandle(h) } {
+            // SAFETY: Both `fmt_ptr` and `h` are owned and not used again after cleanup.
+            unsafe { cleanup_capture(fmt_ptr, co_task_mem, Some(h)) };
+            return Err(e(x));
+        }
         Some(h)
     } else {
         None
     };
-    let cap: IAudioCaptureClient = match client.GetService() {
+    // SAFETY: `client` is initialized on this COM thread.
+    let cap: IAudioCaptureClient = match unsafe { client.GetService() } {
         Ok(c) => c,
         Err(x) => {
-            cleanup_capture(fmt_ptr, owned, event);
+            // SAFETY: `fmt_ptr` and `event` are owned and not used again after cleanup.
+            unsafe { cleanup_capture(fmt_ptr, co_task_mem, event) };
             return Err(e(x));
         }
     };
@@ -330,14 +411,27 @@ unsafe fn capture(
 
     // wait for ffmpeg to connect
     let Some(mut conn) = accept_connection(listener, stop) else {
-        cleanup_capture(fmt_ptr, owned, event);
+        // SAFETY: `fmt_ptr` and `event` are owned and not used again after cleanup.
+        unsafe { cleanup_capture(fmt_ptr, co_task_mem, event) };
         return Ok(());
     };
     let _ = conn.set_nonblocking(false);
-    let _ = client.Start();
-    stream_audio(&cap, event, block, rate, stop, &mut conn);
-    let _ = client.Stop();
-    cleanup_capture(fmt_ptr, owned, event);
+    // SAFETY: `client` is initialized on this COM thread.
+    unsafe {
+        let _ = client.Start();
+    }
+    // SAFETY: COM is initialized, `cap` is started with frame size `block`, and `event` remains open until cleanup below.
+    unsafe {
+        stream_audio(&cap, event, block, rate, stop, &mut conn);
+    }
+    // SAFETY: `client` is valid on this COM thread; stop before closing `event`.
+    unsafe {
+        let _ = client.Stop();
+    }
+    // SAFETY: `fmt_ptr` and `event` are owned and freed exactly once here after streaming stops.
+    unsafe {
+        cleanup_capture(fmt_ptr, co_task_mem, event);
+    }
     Ok(())
 }
 

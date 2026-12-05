@@ -217,14 +217,25 @@ const GAME_EXE: &str = "league of legends.exe";
 pub fn find_game() -> (Option<isize>, Option<u32>) {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId};
-    unsafe {
-        if let Ok(h) = FindWindowW(None, &HSTRING::from(GAME_WINDOW_TITLE)) {
+    let title = HSTRING::from(GAME_WINDOW_TITLE);
+    // SAFETY: `&title` is a valid NUL-terminated UTF-16 `HSTRING`; `FindWindowW` returns
+    // an `HWND` which is checked for non-null before passing to `GetWindowThreadProcessId`
+    // with a valid writable `&mut pid`.
+    let found = unsafe {
+        if let Ok(h) = FindWindowW(None, &title) {
             if !h.0.is_null() {
                 let mut pid = 0u32;
                 GetWindowThreadProcessId(h, Some(&mut pid));
-                return (Some(h.0 as isize), (pid != 0).then_some(pid));
+                Some((h.0 as isize, (pid != 0).then_some(pid)))
+            } else {
+                None
             }
+        } else {
+            None
         }
+    };
+    if let Some((h, pid)) = found {
+        return (Some(h), pid);
     }
     (None, process_id(GAME_EXE))
 }
@@ -234,32 +245,37 @@ pub fn process_id(exe: &str) -> Option<u32> {
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
     };
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-        let mut e = PROCESSENTRY32W {
-            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        let mut found = None;
-        let mut ok = Process32FirstW(snap, &mut e).is_ok();
-        while ok {
-            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-            if String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase() == exe {
-                found = Some(e.th32ProcessID);
-                break;
-            }
-            ok = Process32NextW(snap, &mut e).is_ok();
+    // SAFETY: `CreateToolhelp32Snapshot` takes only value arguments and returns an owned handle.
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
+    let mut e = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut found = None;
+    // SAFETY: `snap` is a valid snapshot handle and `e.dwSize` is set to `size_of::<PROCESSENTRY32W>()`.
+    let mut ok = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
+    while ok {
+        let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+        if String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase() == exe {
+            found = Some(e.th32ProcessID);
+            break;
         }
-        let _ = windows::Win32::Foundation::CloseHandle(snap);
-        found
+        // SAFETY: `snap` is still open and `&mut e` remains a valid `PROCESSENTRY32W`.
+        ok = unsafe { Process32NextW(snap, &mut e) }.is_ok();
     }
+    // SAFETY: `snap` is an owned valid handle closed exactly once here.
+    unsafe {
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+    }
+    found
 }
 
 pub fn monitor_count() -> i32 {
+    // SAFETY: `GetSystemMetrics` takes only a constant integer index and has no preconditions.
     unsafe {
         windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CMONITORS)
-            .max(1)
     }
+    .max(1)
 }
 
 // -- configuration and the ffmpeg process --------------------------------------------------------
@@ -371,20 +387,36 @@ fn kill_with_app(child: &Child) {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::*;
     static JOB: OnceLock<Option<isize>> = OnceLock::new();
-    let job = JOB.get_or_init(|| unsafe {
-        let job = CreateJobObjectW(None, None).ok()?;
+    let job = JOB.get_or_init(|| {
+        // SAFETY: `CreateJobObjectW(None, None)` creates an unnamed job object with default
+        // security attributes. The handle is intentionally kept open for the process lifetime
+        // on success (so Windows terminates child processes on exit), and closed on failure.
+        let job = unsafe { CreateJobObjectW(None, None) }.ok()?;
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            &info as *const _ as *const _,
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        )
-        .ok()?;
+        // SAFETY: `job` is a valid job object handle, `&info` is a valid
+        // `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, and the byte length matches its size.
+        let set_ok = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            )
+        }
+        .is_ok();
+        if !set_ok {
+            // SAFETY: `job` is an owned valid handle not stored in `JOB`; close once to avoid leaking it.
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(job);
+            }
+            return None;
+        }
         Some(job.0 as isize)
     });
     if let Some(j) = job {
+        // SAFETY: `*j` is the live process-lifetime job handle and `child.as_raw_handle()` is
+        // a valid OS handle for the still-live `Child` borrowed for this call.
         unsafe {
             let _ = AssignProcessToJobObject(HANDLE(*j as _), HANDLE(child.as_raw_handle() as _));
         }

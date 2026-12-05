@@ -42,7 +42,12 @@ struct Tray {
     pending: Mutex<Vec<(String, String)>>,
     click_page: Mutex<String>,
 }
+// SAFETY: All fields of `Tray` except `HICON` are `Send + Sync`. `HICON` is a process-wide
+// Win32 icon handle created once at startup, never mutated or destroyed while `Tray` lives,
+// and only read by `Shell_NotifyIconW` on the tray thread.
 unsafe impl Send for Tray {}
+// SAFETY: See `Send` justification above; concurrent shared references only access
+// mutex-protected fields or read-only `HICON` handles.
 unsafe impl Sync for Tray {}
 
 static TRAY: OnceLock<Tray> = OnceLock::new();
@@ -57,9 +62,12 @@ pub fn notify(title: &str, text: &str, page: &str) {
     let Some(t) = TRAY.get() else { return };
     t.pending.lock().push((title.into(), text.into()));
     *t.click_page.lock() = page.into();
-    if !hwnd().0.is_null() {
+    let h = hwnd();
+    if !h.0.is_null() {
+        // SAFETY: `h` is the tray window's `HWND`; `PostMessageW` is thread-safe and returns
+        // an error harmlessly if the window has already been destroyed.
         unsafe {
-            let _ = PostMessageW(hwnd(), WM_NOTIFY_PENDING, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(h, WM_NOTIFY_PENDING, WPARAM(0), LPARAM(0));
         }
     }
 }
@@ -75,11 +83,11 @@ fn load_icon(name: &str, size: i32) -> HICON {
         let _ = std::fs::write(&path, bytes);
     }
     let wide: Vec<u16> = path.to_string_lossy().encode_utf16().chain([0]).collect();
-    unsafe {
-        LoadImageW(None, PCWSTR(wide.as_ptr()), IMAGE_ICON, size, size, LR_LOADFROMFILE)
-            .map(|h| HICON(h.0))
-            .unwrap_or_default()
-    }
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives the call; `LoadImageW`
+    // with `LR_LOADFROMFILE` and `None` module handle loads an icon from disk.
+    unsafe { LoadImageW(None, PCWSTR(wide.as_ptr()), IMAGE_ICON, size, size, LR_LOADFROMFILE) }
+        .map(|h| HICON(h.0))
+        .unwrap_or_default()
 }
 
 fn copy_wide(dst: &mut [u16], s: &str) {
@@ -130,6 +138,7 @@ impl Tray {
         n.uCallbackMessage = WM_TRAY;
         n.hIcon = self.icons[st];
         copy_wide(&mut n.szTip, &tip);
+        // SAFETY: `n` is a valid `NOTIFYICONDATAW` with `cbSize` set and NUL-terminated `szTip`.
         let ok = unsafe { Shell_NotifyIconW(NIM_ADD, &n) }.as_bool();
         eprintln!("tray icon added: {ok}");
     }
@@ -142,6 +151,7 @@ impl Tray {
         let mut n = nid(NIF_ICON | NIF_TIP);
         n.hIcon = self.icons[st];
         copy_wide(&mut n.szTip, &tip);
+        // SAFETY: `n` is a valid `NOTIFYICONDATAW` with `cbSize` set and NUL-terminated `szTip`.
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &n);
         }
@@ -155,6 +165,8 @@ impl Tray {
             copy_wide(&mut n.szInfo, &text.chars().take(255).collect::<String>());
             n.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND;
             n.hBalloonIcon = self.big;
+            // SAFETY: `n` is a valid `NOTIFYICONDATAW` with `cbSize` set and NUL-terminated
+            // `szInfoTitle` and `szInfo` buffers.
             let ok = unsafe { Shell_NotifyIconW(NIM_MODIFY, &n) }.as_bool();
             eprintln!("notification {text:?} shown: {ok}");
         }
@@ -163,57 +175,69 @@ impl Tray {
         let a = &self.app;
         let hotkey = a.settings.str("hotkey");
         let recording = a.rec.lock().session.as_mut().is_some_and(|s| s.running());
-        unsafe {
-            let Ok(m) = CreatePopupMenu() else { return };
-            let add = |flags: MENU_ITEM_FLAGS, id: u32, text: &str| {
-                let w: Vec<u16> = text.encode_utf16().chain([0]).collect();
-                let _ = AppendMenuW(m, flags, id as usize, PCWSTR(w.as_ptr()));
+        let save_label = format!(
+            "Save clip now{}",
+            if hotkey.is_empty() {
+                String::new()
+            } else {
+                format!("\t{hotkey}")
+            }
+        );
+        let pause_flags = MF_STRING
+            | if a.settings.bool("enabled") {
+                MENU_ITEM_FLAGS(0)
+            } else {
+                MF_CHECKED
             };
-            add(MF_STRING, CMD_OPEN, "Open CLIPCO");
-            add(MF_STRING, CMD_LIBRARY, "Library");
+        let save_flags = MF_STRING | if recording { MENU_ITEM_FLAGS(0) } else { MF_GRAYED };
+        // SAFETY: `CreatePopupMenu` creates an owned popup menu handle destroyed once below.
+        let Ok(m) = (unsafe { CreatePopupMenu() }) else {
+            return;
+        };
+        let add = |flags: MENU_ITEM_FLAGS, id: u32, text: &str| {
+            let w: Vec<u16> = text.encode_utf16().chain([0]).collect();
+            // SAFETY: `m` is a valid menu handle and `w` is a NUL-terminated UTF-16 string
+            // that outlives `AppendMenuW`.
+            unsafe {
+                let _ = AppendMenuW(m, flags, id as usize, PCWSTR(w.as_ptr()));
+            }
+        };
+        add(MF_STRING, CMD_OPEN, "Open CLIPCO");
+        add(MF_STRING, CMD_LIBRARY, "Library");
+        // SAFETY: `m` is a valid menu handle; `MF_SEPARATOR` ignores the null string pointer.
+        unsafe {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-            add(
-                MF_STRING | if recording { MENU_ITEM_FLAGS(0) } else { MF_GRAYED },
-                CMD_SAVE,
-                &format!(
-                    "Save clip now{}",
-                    if hotkey.is_empty() {
-                        String::new()
-                    } else {
-                        format!("\t{hotkey}")
-                    }
-                ),
-            );
-            add(
-                MF_STRING
-                    | if a.settings.bool("enabled") {
-                        MENU_ITEM_FLAGS(0)
-                    } else {
-                        MF_CHECKED
-                    },
-                CMD_PAUSE,
-                "Pause auto-record",
-            );
-            add(MF_STRING, CMD_FOLDER, "Open clips folder");
+        }
+        add(save_flags, CMD_SAVE, &save_label);
+        add(pause_flags, CMD_PAUSE, "Pause auto-record");
+        add(MF_STRING, CMD_FOLDER, "Open clips folder");
+        // SAFETY: `m` is a valid menu handle; `MF_SEPARATOR` ignores the null string pointer.
+        unsafe {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
-            add(MF_STRING, CMD_QUIT, "Quit");
-            let mut pt = POINT::default();
+        }
+        add(MF_STRING, CMD_QUIT, "Quit");
+        let mut pt = POINT::default();
+        let h = hwnd();
+        // SAFETY: `&mut pt` is a valid writable `POINT`, `m` is a valid menu handle, and `h`
+        // is our tray window's `HWND`. `m` is destroyed exactly once after `TrackPopupMenu`.
+        let cmd = unsafe {
             let _ = GetCursorPos(&mut pt);
-            let _ = SetForegroundWindow(hwnd()); // so the menu closes when clicking elsewhere
+            let _ = SetForegroundWindow(h); // so the menu closes when clicking elsewhere
             let cmd = TrackPopupMenu(
                 m,
                 TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_BOTTOMALIGN,
                 pt.x,
                 pt.y,
                 0,
-                hwnd(),
+                h,
                 None,
             );
-            let _ = PostMessageW(hwnd(), WM_NULL, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(h, WM_NULL, WPARAM(0), LPARAM(0));
             let _ = DestroyMenu(m);
-            if cmd.0 != 0 {
-                self.command(cmd.0 as u32);
-            }
+            cmd
+        };
+        if cmd.0 != 0 {
+            self.command(cmd.0 as u32);
         }
     }
     fn command(&self, cmd: u32) {
@@ -236,11 +260,18 @@ impl Tray {
     }
 }
 
+/// # Safety
+/// Must only be invoked by Windows as the `WNDPROC` for the `ClipcoTray` window class on the
+/// tray message-loop thread with valid Win32 message parameters.
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
-    let created = *TASKBAR_CREATED.get_or_init(|| RegisterWindowMessageW(w!("TaskbarCreated")));
+    let created = *TASKBAR_CREATED.get_or_init(|| {
+        // SAFETY: `w!("TaskbarCreated")` is a static NUL-terminated UTF-16 string.
+        unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }
+    });
     let Some(t) = TRAY.get() else {
-        return DefWindowProcW(h, msg, wp, lp);
+        // SAFETY: Forwarding unhandled message parameters from Windows to `DefWindowProcW`.
+        return unsafe { DefWindowProcW(h, msg, wp, lp) };
     };
     match msg {
         WM_TRAY => {
@@ -264,19 +295,28 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             LRESULT(0)
         }
         WM_CLOSE => {
-            let _ = Shell_NotifyIconW(NIM_DELETE, &nid(Default::default()));
-            let _ = DestroyWindow(h);
+            let n = nid(Default::default());
+            // SAFETY: `n` is a valid `NOTIFYICONDATAW` with `cbSize` set, and `h` is the
+            // live tray window receiving `WM_CLOSE`.
+            unsafe {
+                let _ = Shell_NotifyIconW(NIM_DELETE, &n);
+                let _ = DestroyWindow(h);
+            }
             LRESULT(0)
         }
         WM_DESTROY => {
-            PostQuitMessage(0);
+            // SAFETY: Posts `WM_QUIT` to the current tray thread's message queue.
+            unsafe {
+                PostQuitMessage(0);
+            }
             LRESULT(0)
         }
         m if m == created => {
             t.add_icon();
             LRESULT(0)
         } // Explorer restarted: put the icon back
-        _ => DefWindowProcW(h, msg, wp, lp),
+        // SAFETY: Forwarding unhandled message parameters from Windows to `DefWindowProcW`.
+        _ => unsafe { DefWindowProcW(h, msg, wp, lp) },
     }
 }
 
@@ -284,7 +324,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
 pub fn start(app: Arc<App>, actions: Actions) {
     std::thread::Builder::new()
         .name("tray".into())
-        .spawn(move || unsafe {
+        .spawn(move || {
             let icons = [
                 load_icon("tray_idle.ico", 16),
                 load_icon("tray_rec.ico", 16),
@@ -300,30 +340,36 @@ pub fn start(app: Arc<App>, actions: Actions) {
                 pending: Mutex::new(vec![]),
                 click_page: Mutex::new("library".into()),
             });
-            let hinst = GetModuleHandleW(None).unwrap_or_default();
+            // SAFETY: `GetModuleHandleW(None)` retrieves the current executable's module handle.
+            let hinst = unsafe { GetModuleHandleW(None) }.unwrap_or_default();
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(proc),
                 hInstance: hinst.into(),
                 lpszClassName: w!("ClipcoTray"),
                 ..Default::default()
             };
-            if RegisterClassW(&wc) == 0 {
+            // SAFETY: `wc` has a valid `WNDPROC` (`proc`), module handle, and static NUL-terminated class name.
+            if unsafe { RegisterClassW(&wc) } == 0 {
                 eprintln!("tray: RegisterClassW failed: {:?}", windows::core::Error::from_win32());
             }
-            let h = match CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("ClipcoTray"),
-                w!("CLIPCO"),
-                WINDOW_STYLE(0),
-                0,
-                0,
-                0,
-                0,
-                None,
-                None,
-                hinst,
-                None,
-            ) {
+            // SAFETY: Static NUL-terminated class/window names and valid `hinst`; creates a
+            // hidden message window owned by this thread.
+            let h = match unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("ClipcoTray"),
+                    w!("CLIPCO"),
+                    WINDOW_STYLE(0),
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    None,
+                    hinst,
+                    None,
+                )
+            } {
                 Ok(h) => h,
                 Err(e) => {
                     eprintln!("tray: CreateWindowExW failed: {e}");
@@ -332,14 +378,25 @@ pub fn start(app: Arc<App>, actions: Actions) {
             };
             HWND_.store(h.0 as isize, Ordering::SeqCst);
             TRAY.get().unwrap().add_icon();
-            SetTimer(h, 1, 1000, None);
+            // SAFETY: `h` is the valid tray window owned by this thread.
+            unsafe {
+                SetTimer(h, 1, 1000, None);
+            }
             if !TRAY.get().unwrap().pending.lock().is_empty() {
-                let _ = PostMessageW(h, WM_NOTIFY_PENDING, WPARAM(0), LPARAM(0));
+                // SAFETY: `h` is the valid tray window owned by this thread.
+                unsafe {
+                    let _ = PostMessageW(h, WM_NOTIFY_PENDING, WPARAM(0), LPARAM(0));
+                }
             }
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
+            // SAFETY: `&mut msg` is a valid writable `MSG` struct dispatched on this thread's
+            // message loop until `WM_QUIT` or error.
+            while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
+                // SAFETY: `msg` was just populated by `GetMessageW`.
+                unsafe {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
             }
         })
         .ok();
@@ -347,9 +404,12 @@ pub fn start(app: Arc<App>, actions: Actions) {
 
 /// Take the icon away (quitting).
 pub fn stop() {
-    if !hwnd().0.is_null() {
+    let h = hwnd();
+    if !h.0.is_null() {
+        // SAFETY: `h` is the tray window's `HWND`; `PostMessageW` is thread-safe and returns
+        // an error harmlessly if the window has already been destroyed.
         unsafe {
-            let _ = PostMessageW(hwnd(), WM_CLOSE, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
         }
     }
 }

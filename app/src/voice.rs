@@ -88,24 +88,37 @@ struct Vosk {
     lib: libloading::Library,
     model: usize,
 }
+// SAFETY: `Vosk` is stored in a `'static` `OnceLock` and never unloaded or mutated; `libvosk`
+// models (`VoskModel*`) are immutable and documented thread-safe to share across recognizers.
 unsafe impl Send for Vosk {}
+// SAFETY: See `Send` justification above; `lib` symbol lookup and read-only `VoskModel*`
+// sharing across threads are thread-safe.
 unsafe impl Sync for Vosk {}
 
 fn vosk() -> Result<&'static Vosk, String> {
     static V: OnceLock<Result<Vosk, String>> = OnceLock::new();
-    V.get_or_init(|| unsafe {
+    V.get_or_init(|| {
         // its other DLLs sit next to it
         let dir: Vec<u16> = bin_dir().as_os_str().encode_wide_null();
-        windows::Win32::System::LibraryLoader::SetDllDirectoryW(windows::core::PCWSTR(dir.as_ptr())).ok();
-        let lib = libloading::Library::new(bin_dir().join("libvosk.dll")).map_err(|e| e.to_string())?;
-        if let Ok(f) = lib.get::<LogLevel>(b"vosk_set_log_level") {
-            f(-1);
+        // SAFETY: `dir` is a NUL-terminated UTF-16 path that outlives `SetDllDirectoryW`.
+        unsafe {
+            windows::Win32::System::LibraryLoader::SetDllDirectoryW(windows::core::PCWSTR(dir.as_ptr())).ok();
         }
-        let new: libloading::Symbol<ModelNew> = lib.get(b"vosk_model_new").map_err(|e| e.to_string())?;
+        // SAFETY: Loads the SHA-256-verified official `libvosk.dll` installed by `install()`;
+        // kept loaded for the process lifetime inside the static `OnceLock`.
+        let lib = unsafe { libloading::Library::new(bin_dir().join("libvosk.dll")) }.map_err(|e| e.to_string())?;
+        // SAFETY: `vosk_set_log_level` has C signature `void(int)` matching `LogLevel`.
+        if let Ok(f) = unsafe { lib.get::<LogLevel>(b"vosk_set_log_level") } {
+            // SAFETY: Calling `vosk_set_log_level(-1)` with a valid integer log level.
+            unsafe { f(-1) };
+        }
+        // SAFETY: `vosk_model_new` has C signature `VoskModel*(const char*)` matching `ModelNew`.
+        let new: libloading::Symbol<ModelNew> = unsafe { lib.get(b"vosk_model_new") }.map_err(|e| e.to_string())?;
         // Kaldi opens files with narrow paths: try UTF-8, then the ANSI code page's spelling
         let path = model_dir().to_string_lossy().into_owned();
         let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
-        let model = new(c.as_ptr());
+        // SAFETY: `c.as_ptr()` is a valid NUL-terminated C string that outlives `vosk_model_new`.
+        let model = unsafe { new(c.as_ptr()) };
         if model.is_null() {
             return Err("couldn't load the speech model".into());
         }
@@ -171,6 +184,8 @@ fn listen(
     on_trigger: Arc<dyn Fn() + Send + Sync>,
 ) -> Result<(), String> {
     let v = vosk()?;
+    // SAFETY: `v` lives for `'static`, so `v.lib` is never unloaded while these function pointers
+    // are used; each symbol name matches libvosk's C API signature.
     let (rec_new, accept, result, free) = unsafe {
         (
             *v.lib
@@ -186,10 +201,21 @@ fn listen(
         )
     };
     let grammar = std::ffi::CString::new(PHRASES).unwrap();
+    // SAFETY: `v.model` is a valid non-null `VoskModel*` alive for `'static` and `grammar` is
+    // a NUL-terminated C string that outlives the call.
     let rec = unsafe { rec_new(v.model as *mut _, RATE as f32, grammar.as_ptr()) };
     if rec.is_null() {
         return Err("couldn't start the speech recognizer".into());
     }
+    struct RecGuard(*mut std::ffi::c_void, Free);
+    impl Drop for RecGuard {
+        fn drop(&mut self) {
+            // SAFETY: `self.0` is a valid non-null `VoskRecognizer*` owned exclusively by this
+            // guard and freed exactly once on drop.
+            unsafe { (self.1)(self.0) };
+        }
+    }
+    let rec = RecGuard(rec, free);
     let mut c = Command::new(ffmpeg)
         .args([
             "-hide_banner",
@@ -229,11 +255,19 @@ fn listen(
             }
             Ok(n) => n,
         };
-        if unsafe { accept(rec, buf.as_ptr() as *const i8, n as i32) } != 0 {
+        // SAFETY: `rec.0` is a live `VoskRecognizer*`, `buf` is valid for at least `n` bytes
+        // (`n <= buf.len() == 3200`), and `buf` outlives the call.
+        if unsafe { accept(rec.0, buf.as_ptr() as *const i8, n as i32) } != 0 {
             // the end of something said
-            let text = unsafe { std::ffi::CStr::from_ptr(result(rec)) }
-                .to_string_lossy()
-                .into_owned();
+            // SAFETY: `rec.0` is a live `VoskRecognizer*`; `vosk_recognizer_result` returns a
+            // NUL-terminated C string owned by the recognizer valid until the next call on `rec.0`.
+            let ptr = unsafe { result(rec.0) };
+            let text = if ptr.is_null() {
+                String::new()
+            } else {
+                // SAFETY: `ptr` is non-null and NUL-terminated, borrowed before any further call on `rec.0`.
+                unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+            };
             let said = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
                 .and_then(|v| v["text"].as_str().map(String::from))
@@ -244,7 +278,7 @@ fn listen(
             }
         }
     }
-    unsafe { free(rec) };
+    drop(rec);
     {
         let mut g = child.lock();
         if let Some(c) = g.as_mut() {
@@ -266,17 +300,33 @@ mod tests {
         };
         let pcm = std::fs::read(path).unwrap();
         let v = super::vosk().expect("vosk");
-        let heard = unsafe {
-            let new: super::RecNew = *v.lib.get(b"vosk_recognizer_new_grm").unwrap();
-            let accept: super::Accept = *v.lib.get(b"vosk_recognizer_accept_waveform").unwrap();
-            let fin: super::Result_ = *v.lib.get(b"vosk_recognizer_final_result").unwrap();
-            let g = std::ffi::CString::new(super::PHRASES).unwrap();
-            let rec = new(v.model as *mut _, 16000.0, g.as_ptr());
-            for c in pcm.chunks(3200) {
-                accept(rec, c.as_ptr() as *const i8, c.len() as i32);
-            }
-            std::ffi::CStr::from_ptr(fin(rec)).to_string_lossy().into_owned()
+        let g = std::ffi::CString::new(super::PHRASES).unwrap();
+        // SAFETY: `v` lives for `'static` and symbols match libvosk's C API.
+        let (new, accept, fin, free) = unsafe {
+            (
+                *v.lib.get::<super::RecNew>(b"vosk_recognizer_new_grm").unwrap(),
+                *v.lib.get::<super::Accept>(b"vosk_recognizer_accept_waveform").unwrap(),
+                *v.lib.get::<super::Result_>(b"vosk_recognizer_final_result").unwrap(),
+                *v.lib.get::<super::Free>(b"vosk_recognizer_free").unwrap(),
+            )
         };
+        // SAFETY: `v.model` is valid for `'static` and `g` is a NUL-terminated C string.
+        let rec = unsafe { new(v.model as *mut _, 16000.0, g.as_ptr()) };
+        assert!(!rec.is_null());
+        for c in pcm.chunks(3200) {
+            // SAFETY: `rec` is valid and `c` is a readable byte slice of length `c.len()`.
+            unsafe { accept(rec, c.as_ptr() as *const i8, c.len() as i32) };
+        }
+        // SAFETY: `rec` is valid; `fin(rec)` returns a NUL-terminated C string valid until `free(rec)`.
+        let ptr = unsafe { fin(rec) };
+        let heard = if ptr.is_null() {
+            String::new()
+        } else {
+            // SAFETY: `ptr` is non-null and NUL-terminated.
+            unsafe { std::ffi::CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
+        };
+        // SAFETY: `rec` is freed exactly once after `heard` has been copied.
+        unsafe { free(rec) };
         println!("heard: {heard}");
         let text = serde_json::from_str::<serde_json::Value>(&heard).unwrap()["text"]
             .as_str()

@@ -59,21 +59,29 @@ impl Hotkey {
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("hotkey".into())
-            .spawn(move || unsafe {
-                let tid = GetCurrentThreadId();
-                let ok = RegisterHotKey(None, 1, HOT_KEY_MODIFIERS(mods | 0x4000), vk).is_ok(); // MOD_NOREPEAT
+            .spawn(move || {
+                // SAFETY: `GetCurrentThreadId` has no preconditions and returns this thread's Win32 ID.
+                let tid = unsafe { GetCurrentThreadId() };
+                // SAFETY: Registering thread-associated hotkey id 1 (`None` HWND) on this thread
+                // with valid modifier flags and virtual key code; unregistered below before exit.
+                let ok = unsafe { RegisterHotKey(None, 1, HOT_KEY_MODIFIERS(mods | 0x4000), vk) }.is_ok(); // MOD_NOREPEAT
                 let _ = tx.send((tid, ok));
                 if !ok {
                     return;
                 }
                 let mut msg = MSG::default();
-                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                // SAFETY: `&mut msg` is a valid writable `MSG` struct and `None` retrieves messages
+                // for the current thread's message queue until `WM_QUIT` or error.
+                while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
                     if msg.message == WM_HOTKEY {
                         let cb = callback.clone();
                         std::thread::spawn(move || cb());
                     }
                 }
-                let _ = UnregisterHotKey(None, 1);
+                // SAFETY: Unregisters hotkey id 1 previously registered on this thread.
+                unsafe {
+                    let _ = UnregisterHotKey(None, 1);
+                }
             })
             .ok();
         match rx.recv_timeout(Duration::from_secs(2)) {
@@ -91,6 +99,8 @@ impl Hotkey {
 
     pub fn stop(&mut self) {
         if let Some(tid) = self.thread_id.take() {
+            // SAFETY: `tid` is the Win32 thread ID of our hotkey thread; `PostThreadMessageW`
+            // safely fails with an error if the thread has already exited.
             unsafe {
                 let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
             }

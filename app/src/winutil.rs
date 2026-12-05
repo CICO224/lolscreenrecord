@@ -43,6 +43,8 @@ pub fn force_foreground(hwnd: isize) {
         SW_RESTORE,
     };
     let h = HWND(hwnd as _);
+    // SAFETY: All Win32 calls take handle/thread-ID value arguments and gracefully return
+    // errors for stale handles; if `AttachThreadInput` attaches, it is detached before return.
     unsafe {
         if IsIconic(h).as_bool() {
             let _ = ShowWindow(h, SW_RESTORE);
@@ -62,18 +64,25 @@ pub fn force_foreground(hwnd: isize) {
 fn top_windows(class: &str) -> Vec<(isize, String)> {
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowTextW};
+    /// # Safety
+    /// `l.0` must be a valid, aligned, non-aliased pointer to `(String, Vec<(isize, String)>)`
+    /// that remains alive for the duration of the synchronous `EnumWindows` call.
     unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
-        let out = &mut *(l.0 as *mut (String, Vec<(isize, String)>));
+        // SAFETY: Guaranteed by caller (`top_windows` passes `&mut data` synchronously).
+        let out = unsafe { &mut *(l.0 as *mut (String, Vec<(isize, String)>)) };
         let (mut c, mut t) = ([0u16; 128], [0u16; 512]);
-        let n = GetClassNameW(h, &mut c);
-        if String::from_utf16_lossy(&c[..n.max(0) as usize]) == out.0 {
-            let m = GetWindowTextW(h, &mut t);
-            out.1
-                .push((h.0 as isize, String::from_utf16_lossy(&t[..m.max(0) as usize])));
+        // SAFETY: `c` is a valid writable UTF-16 buffer; return value is bounded by `c.len()`.
+        let n = (unsafe { GetClassNameW(h, &mut c) }.max(0) as usize).min(c.len());
+        if String::from_utf16_lossy(&c[..n]) == out.0 {
+            // SAFETY: `t` is a valid writable UTF-16 buffer; return value is bounded by `t.len()`.
+            let m = (unsafe { GetWindowTextW(h, &mut t) }.max(0) as usize).min(t.len());
+            out.1.push((h.0 as isize, String::from_utf16_lossy(&t[..m])));
         }
         BOOL(1)
     }
     let mut data = (class.to_string(), vec![]);
+    // SAFETY: `EnumWindows` invokes `cb` synchronously on this thread before returning, so
+    // `&mut data` is valid and exclusively accessed by `cb` for the entire call.
     unsafe {
         let _ = EnumWindows(Some(cb), LPARAM(&mut data as *mut _ as isize));
     }
@@ -122,6 +131,9 @@ pub fn play_saved_sound() {
     static WAV: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
     let wav = WAV.get_or_init(|| crate::server::ui_bytes("saved.wav"));
     if let Some(w) = wav {
+        // SAFETY: `w` lives in a `'static` `OnceLock`, so the in-memory WAV buffer outlives
+        // asynchronous playback (`SND_MEMORY | SND_ASYNC`); `PlaySoundW` treats the first
+        // parameter as a byte pointer to the RIFF WAV image when `SND_MEMORY` is set.
         unsafe {
             let _ = PlaySoundW(
                 PCWSTR(w.as_ptr() as *const u16),
@@ -135,7 +147,7 @@ pub fn play_saved_sound() {
 /// Put a file on the clipboard (paste it into Discord or a chat), as Explorer's copy does.
 pub fn copy_file_to_clipboard(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+    use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     let Ok(abs) = std::fs::canonicalize(path) else {
@@ -152,48 +164,66 @@ pub fn copy_file_to_clipboard(path: &Path) -> bool {
     for w in &wide {
         buf.extend(w.to_le_bytes());
     }
+    // SAFETY: Allocates `buf.len()` bytes of moveable global memory, copies `buf` into the
+    // locked non-null buffer, unlocks it, and transfers ownership to the clipboard on
+    // `SetClipboardData` success. On every failure path prior to ownership transfer, `h` is
+    // freed with `GlobalFree` exactly once.
     unsafe {
         let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, buf.len()) else {
             return false;
         };
         let p = GlobalLock(h) as *mut u8;
         if p.is_null() {
+            let _ = GlobalFree(h);
             return false;
         }
         std::ptr::copy_nonoverlapping(buf.as_ptr(), p, buf.len());
         let _ = GlobalUnlock(h);
         if OpenClipboard(None).is_err() {
+            let _ = GlobalFree(h);
             return false;
         }
         let _ = EmptyClipboard();
         let ok = SetClipboardData(15 /* CF_HDROP */, HANDLE(h.0)).is_ok();
         let _ = CloseClipboard();
+        if !ok {
+            let _ = GlobalFree(h);
+        }
         let _: HGLOBAL = h;
         ok
     }
 }
 
 pub fn copy_text_to_clipboard(text: &str) -> bool {
-    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Foundation::{GlobalFree, HANDLE};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    // SAFETY: Allocates `wide.len() * 2` bytes of moveable global memory, copies the
+    // NUL-terminated UTF-16 slice into the locked non-null buffer, unlocks it, and transfers
+    // ownership to the clipboard on `SetClipboardData` success. On every failure path prior
+    // to ownership transfer, `h` is freed with `GlobalFree` exactly once.
     unsafe {
         let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) else {
             return false;
         };
         let p = GlobalLock(h) as *mut u16;
         if p.is_null() {
+            let _ = GlobalFree(h);
             return false;
         }
         std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
         let _ = GlobalUnlock(h);
         if OpenClipboard(None).is_err() {
+            let _ = GlobalFree(h);
             return false;
         }
         let _ = EmptyClipboard();
         let ok = SetClipboardData(13 /* CF_UNICODETEXT */, HANDLE(h.0)).is_ok();
         let _ = CloseClipboard();
+        if !ok {
+            let _ = GlobalFree(h);
+        }
         ok
     }
 }

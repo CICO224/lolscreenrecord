@@ -1,6 +1,8 @@
 // CLIPCO in Rust: the same app and page, with a Tauri window and a Rust backend instead of Python.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![recursion_limit = "512"]
+#![warn(clippy::undocumented_unsafe_blocks)]
+#![warn(unsafe_op_in_unsafe_fn)]
 
 mod addons;
 mod audio;
@@ -37,6 +39,9 @@ pub const UPDATE_REPO: &str = "CICO224/lolscreenrecord";
 /// Python app.
 fn hold_instance_mutex() {
     use windows::core::w;
+    // SAFETY: `w!("ClipcoSingleInstance")` is a static NUL-terminated UTF-16 string and
+    // `None` passes default security attributes. The returned mutex handle is intentionally
+    // kept open for the lifetime of the process so the installer's AppMutex detects it.
     unsafe {
         let _ = windows::Win32::System::Threading::CreateMutexW(None, false, w!("ClipcoSingleInstance"));
     }
@@ -55,12 +60,16 @@ fn log_to_file() {
     }
     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         use std::os::windows::io::IntoRawHandle;
-        let h = f.into_raw_handle();
+        let h = windows::Win32::Foundation::HANDLE(f.into_raw_handle());
+        // SAFETY: `h` is a valid owned OS file handle obtained from `into_raw_handle()`.
+        // On success, ownership is intentionally retained by the process's `STD_ERROR_HANDLE`
+        // for the lifetime of the process; on failure, we close `h` once to avoid leaking it.
         unsafe {
-            let _ = windows::Win32::System::Console::SetStdHandle(
-                windows::Win32::System::Console::STD_ERROR_HANDLE,
-                windows::Win32::Foundation::HANDLE(h),
-            );
+            if windows::Win32::System::Console::SetStdHandle(windows::Win32::System::Console::STD_ERROR_HANDLE, h)
+                .is_err()
+            {
+                let _ = windows::Win32::Foundation::CloseHandle(h);
+            }
         }
         eprintln!("--- CLIPCO {} (Rust) starting", settings::VERSION);
     }
