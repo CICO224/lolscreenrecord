@@ -379,7 +379,7 @@ mod tests {
         let r = app.game_size_estimate(&lib);
         assert_eq!(r["measured"], json!(0));
         assert_eq!(r["seconds"], json!(1800));
-        let expected = (2.0 * 1.6 * 1024.0 * 1024.0 * 1800.0).round() as u64;
+        let expected = (2.0_f64 * 1.6 * 1024.0 * 1024.0 * 1800.0).round() as u64;
         assert_eq!(r["bytes"], json!(expected));
     }
 

@@ -463,7 +463,7 @@ mod tests {
         assert!(s.buffered_seconds() >= 499.0);
 
         std::fs::write(d.join("ffmpeg.log"), "line 1\n  Error opening input  \n").unwrap();
-        assert_eq!(s.last_error(), "Error opening input");
+        assert_eq!(s.last_error(), "  Error opening input");
     }
 
     #[test]

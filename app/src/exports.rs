@@ -692,3 +692,105 @@ impl App {
         else { self.tell_at(&text, false, true, "matches"); } // clicking it opens the scoreboard
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_dir() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-exp-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn helpers_safe_obj_and_kinds() {
+        assert_eq!(safe("  My: Clip? <1>  "), "My Clip 1");
+        assert!(obj(json!("nope")).is_empty());
+        assert_eq!(kinds(&json!({"kind": "kill"})), json!(["kill"]));
+        assert_eq!(kinds(&json!({"kind": "kill", "kinds": ["kill", "fight"]})), json!(["kill", "fight"]));
+    }
+
+    #[test]
+    fn wants_scored_and_likes_respect_settings() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        app.settings.update(&obj(json!({
+            "learn": false,
+            "clip_kills": true,
+            "clip_deaths": true,
+            "clip_assists": false,
+            "sensitivity": "best"
+        })));
+        let low_kill = json!({"kind": "kill", "score": 3.0});
+        let high_kill = json!({"kind": "kill", "score": 9.0});
+        assert_eq!(app.likes(&low_kill), 1.0);
+        assert!(app.wants_scored(&json!({"kind": "manual"}), "clips"));
+        assert!(!app.wants_scored(&low_kill, "clips"));
+        assert!(app.wants_scored(&high_kill, "clips"));
+        assert!(app.wants_scored(&json!({"kind": "death", "score": 0.0}), "clips"));
+        assert!(!app.wants_scored(&json!({"kind": "assist", "score": 0.0}), "clips"));
+    }
+
+    #[test]
+    fn owner_title_card_and_smart_settings() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        assert_eq!(app.owner(&json!({"of_game": "orig"}), Some("edit-1".into())).as_deref(), Some("orig"));
+        assert_eq!(app.owner(&json!({}), Some("edit-1".into())).as_deref(), Some("edit-1"));
+
+        let g = json!({
+            "key": "g1",
+            "champion": "Ahri",
+            "result": "win",
+            "kills": 10,
+            "deaths": 2,
+            "assists": 8,
+            "queue_name": "Ranked Solo/Duo",
+            "queue_group": "solo",
+            "rank": {"tier": "Gold", "division": "II", "lp": 45}
+        });
+        app.library().set_game("g1", obj(g.clone()));
+        let card = app.title_card(&g, "", true);
+        assert_eq!(card.name, "Ahri");
+        assert_eq!(card.result, "Victory");
+        assert_eq!(card.sub, "10 / 2 / 8");
+        assert_eq!(card.mode, "Ranked Solo/Duo");
+        assert_eq!(card.rank, "GOLD II  ·  45 LP");
+        assert_eq!(card.tier, "Gold");
+
+        app.settings.update(&obj(json!({"editor_music": "builtin:chill", "editor_rank": true})));
+        let (music, mode, show_rank) = app.smart_settings(&g);
+        assert_eq!(music.unwrap()["id"], json!("builtin:chill"));
+        assert_eq!(mode, "Ranked Solo/Duo");
+        assert!(show_rank);
+    }
+
+    #[test]
+    fn moment_parts_sorts_and_merges_overlaps() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        let g = json!({"video_t0": 100.0});
+        let video = d.join("full.mp4");
+        let moments = vec![
+            json!({"start": 120.0, "end": 130.0, "key": 125.0, "kind": "fight", "score": 8.0}),
+            json!({"start": 105.0, "end": 110.0, "key": 107.0, "kind": "kill", "score": 5.0}),
+            json!({"start": 110.5, "end": 115.0, "key": 112.0, "kind": "manual", "score": 9.0}),
+            json!({"start": 140.0, "end": 140.2, "kind": "kill", "score": 5.0}), // < 0.5s, skipped
+        ];
+        let parts = app.moment_parts(&g, &video, &moments);
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].start, 5.0);
+        assert_eq!(parts[0].length, 10.0);
+        assert!(parts[0].manual);
+        assert_eq!(parts[0].kind, "manual");
+        assert_eq!(parts[0].kinds, vec!["kill", "manual"]);
+        assert_eq!(parts[1].start, 20.0);
+        assert_eq!(parts[1].length, 10.0);
+        assert_eq!(parts[1].room_before, 20.0);
+        assert_eq!(parts[1].room_after, 0.0);
+    }
+}

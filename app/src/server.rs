@@ -43,12 +43,16 @@ fn json_status(code: StatusCode, v: Value) -> Response {
 fn not_found() -> Response { json_status(StatusCode::NOT_FOUND, json!({"error": "not found"})) }
 fn forbidden() -> Response { json_status(StatusCode::FORBIDDEN, json!({"error": "forbidden"})) }
 
+fn request_allowed(headers: &HeaderMap, port: u16) -> bool {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") { return false; }
+    let site = headers.get("sec-fetch-site").and_then(|h| h.to_str().ok()).unwrap_or("none");
+    site == "same-origin" || site == "none"
+}
+
 async fn handle(State(cx): State<Ctx>, method: Method, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
     // Only this PC's own page: the right Host (blocks DNS rebinding) and no requests from other websites.
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    if host != format!("127.0.0.1:{}", cx.port) && host != format!("localhost:{}", cx.port) { return forbidden(); }
-    let site = headers.get("sec-fetch-site").and_then(|h| h.to_str().ok()).unwrap_or("none");
-    if site != "same-origin" && site != "none" { return forbidden(); }
+    if !request_allowed(&headers, cx.port) { return forbidden(); }
     let path = percent_decode_str(uri.path()).decode_utf8_lossy().into_owned();
     match method {
         Method::GET => get(cx, &path, uri.query().unwrap_or(""), &headers).await,
@@ -344,4 +348,76 @@ fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
                 "title": txt("title", "Moment", 120), "kind": txt("kind", "manual", 20), "score": m.get("score").cloned().unwrap_or(Value::Null),
                 "kinds": list("kinds", 10, 20), "tags": list("tags", 10, 60), "game_time": m.get("game_time").cloned().unwrap_or(Value::Null),
                 "picked": m.get("picked").and_then(Value::as_bool).unwrap_or(false)}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    fn hdrs(host: Option<&str>, site: Option<&str>) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        if let Some(v) = host { h.insert(header::HOST, HeaderValue::from_str(v).unwrap()); }
+        if let Some(v) = site { h.insert("sec-fetch-site", HeaderValue::from_str(v).unwrap()); }
+        h
+    }
+
+    #[test]
+    fn request_allowed_checks_host_and_sec_fetch_site() {
+        assert!(request_allowed(&hdrs(Some("127.0.0.1:47390"), None), 47390));
+        assert!(request_allowed(&hdrs(Some("localhost:47390"), Some("none")), 47390));
+        assert!(request_allowed(&hdrs(Some("127.0.0.1:47390"), Some("same-origin")), 47390));
+
+        assert!(!request_allowed(&hdrs(None, None), 47390));
+        assert!(!request_allowed(&hdrs(Some("127.0.0.1:9999"), None), 47390));
+        assert!(!request_allowed(&hdrs(Some("evil.example:47390"), None), 47390));
+        assert!(!request_allowed(&hdrs(Some("127.0.0.1"), None), 47390));
+        assert!(!request_allowed(&hdrs(Some("127.0.0.1:47390"), Some("cross-site")), 47390));
+        assert!(!request_allowed(&hdrs(Some("localhost:47390"), Some("same-site")), 47390));
+    }
+
+    #[test]
+    fn ctype_and_body_string_helper() {
+        assert_eq!(ctype("app.JS"), "text/javascript; charset=utf-8");
+        assert_eq!(ctype("style.css"), "text/css; charset=utf-8");
+        assert_eq!(ctype("index.html"), "text/html; charset=utf-8");
+        assert_eq!(ctype("icon.svg"), "image/svg+xml");
+        assert_eq!(ctype("clip.mp4"), "video/mp4");
+
+        let mut m = Map::new();
+        m.insert("str".into(), json!("abc"));
+        m.insert("num".into(), json!(42));
+        m.insert("nil".into(), Value::Null);
+        assert_eq!(s(&m, "str"), "abc");
+        assert_eq!(s(&m, "num"), "42");
+        assert_eq!(s(&m, "nil"), "");
+        assert_eq!(s(&m, "missing"), "");
+    }
+
+    #[test]
+    fn clean_moment_validates_and_truncates() {
+        let too_short = json!({"start": 10.0, "end": 10.4}).as_object().unwrap().clone();
+        assert!(clean_moment(&too_short).is_none());
+        let missing_end = json!({"start": 10.0}).as_object().unwrap().clone();
+        assert!(clean_moment(&missing_end).is_none());
+
+        let long_title = "a".repeat(150);
+        let tags: Vec<String> = (0..15).map(|i| format!("tag-{i}")).collect();
+        let raw = json!({
+            "id": "0123456789abcdef_extra",
+            "start": "5.5",
+            "end": 12.0,
+            "title": long_title,
+            "tags": tags,
+            "picked": true
+        }).as_object().unwrap().clone();
+        let cleaned = clean_moment(&raw).unwrap();
+        assert_eq!(cleaned["id"].as_str().unwrap().len(), 16);
+        assert_eq!(cleaned["title"].as_str().unwrap().len(), 120);
+        assert_eq!(cleaned["start"], json!(5.5));
+        assert_eq!(cleaned["key"], json!(5.5));
+        assert_eq!(cleaned["kind"], json!("manual"));
+        assert_eq!(cleaned["picked"], json!(true));
+        assert_eq!(cleaned["tags"].as_array().unwrap().len(), 10);
+    }
 }

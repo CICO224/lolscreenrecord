@@ -746,3 +746,115 @@ impl App {
         else { drop(r); if let Some(c) = collector { c.flush(); } let mut r = self.rec.lock(); self.stop_capture(&mut r, true); }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_dir() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-rec-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sample_rec() -> Rec {
+        let mut r = Rec::default();
+        r.player = Some("Me#NA1".into());
+        r.champions.insert(name_key("Me#NA1"), "Ahri".into());
+        r.champions.insert(name_key("Ally#NA1"), "Lee Sin".into());
+        r.champions.insert(name_key("Foe#NA1"), "Zed".into());
+        r.teams.insert(name_key("Me#NA1"), "ORDER".into());
+        r.teams.insert(name_key("Ally#NA1"), "ORDER".into());
+        r.teams.insert(name_key("Foe#NA1"), "CHAOS".into());
+        r
+    }
+
+    #[test]
+    fn helpers_safe_local_stamp_and_obj() {
+        assert_eq!(safe("  Ahri: Pentakill? <2026>  "), "Ahri Pentakill 2026");
+        let ts = 1_700_000_000.0;
+        let expected = Local.timestamp_opt(ts as i64, 0).single().unwrap().format("%Y-%m-%d").to_string();
+        assert_eq!(local_stamp(Some(ts), "%Y-%m-%d"), expected);
+        assert!(obj(json!(123)).is_empty());
+        assert_eq!(obj(json!({"a": 1}))["a"], json!(1));
+    }
+
+    #[test]
+    fn rec_who_champion_and_game_clock() {
+        let mut r = sample_rec();
+        assert_eq!(r.champion().as_deref(), Some("Ahri"));
+        assert_eq!(r.who(Some("Me#NA1")), "Ahri");
+        assert_eq!(r.who(Some("Stranger#EUW")), "Stranger");
+        assert_eq!(r.who(Some("Minion_T100L1")), "Minion");
+        assert_eq!(r.who(Some("SRU_Dragon_Elder")), "Monster");
+        assert_eq!(r.who(Some("Turret_T1_L_03_A")), "Turret");
+        assert_eq!(r.who(None), "?");
+        assert_eq!(r.who(Some("")), "?");
+
+        assert!(r.game_clock(100.0).is_none());
+        r.clock = Some((100.0, 60.0));
+        assert_eq!(r.game_clock(115.5), Some(75.5));
+        assert_eq!(r.game_clock(10.0), Some(0.0));
+    }
+
+    #[test]
+    fn rec_credit_objectives_and_log_event() {
+        let mut r = sample_rec();
+        r.events = Some(vec![]);
+        for t in ["ORDER", "CHAOS"] {
+            r.objectives.insert(t.into(), OBJ_KEYS.iter().map(|k| ((*k).into(), 0)).collect());
+        }
+
+        let kill = json!({"EventName": "ChampionKill", "EventTime": 61.26, "KillerName": "Me#NA1", "VictimName": "Foe#NA1", "Assisters": ["Ally#NA1"]});
+        let turret = json!({"EventName": "TurretKilled", "EventTime": 300.0, "TurretKilled": "Turret_T1_L_03_A", "KillerName": "Minion_T200"});
+        let dragon = json!({"EventName": "DragonKill", "EventTime": 420.0, "KillerName": "Foe#NA1", "DragonType": "Fire", "Stolen": "True"});
+        let unknown = json!({"EventName": "GameStart", "EventTime": 0.0});
+
+        assert_eq!(r.credit(&kill), (Some("kills"), Some("ORDER".into())));
+        assert_eq!(r.credit(&turret), (Some("towers"), Some("CHAOS".into())));
+        assert_eq!(r.credit(&dragon), (Some("dragons"), Some("CHAOS".into())));
+        assert_eq!(r.credit(&unknown), (None, None));
+
+        for ev in [&kill, &turret, &dragon, &unknown] {
+            r.count_objective(ev);
+            r.log_event(ev);
+        }
+        assert_eq!(r.objectives["ORDER"]["kills"], 1);
+        assert_eq!(r.objectives["CHAOS"]["towers"], 1);
+        assert_eq!(r.objectives["CHAOS"]["dragons"], 1);
+
+        let evs = r.events.unwrap();
+        assert_eq!(evs.len(), 3);
+        assert_eq!(evs[0]["t"], json!(61.3));
+        assert_eq!(evs[0]["me"], json!("kill"));
+        assert_eq!(evs[0]["assists"], json!(["Lee Sin"]));
+        assert_eq!(evs[2]["stolen"], json!(true));
+        assert_eq!(evs[2]["sub"], json!("Fire"));
+    }
+
+    #[test]
+    fn part_meta_and_app_encoder_feed() {
+        let meta = json!({"key_at": 12.0, "score": 8.5, "kind": "kill"});
+        let pm = App::part_meta(&meta, 10.0);
+        assert_eq!(pm["key"], json!(2.0));
+        assert_eq!(pm["kinds"], json!(["kill"]));
+        assert_eq!(pm["manual"], json!(false));
+
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        assert_eq!(app.encoder(), "libx264");
+        *app.encoders.write() = vec!["h264_nvenc".into(), "libx264".into()];
+        app.settings.update(&obj(json!({"encoder": "h264_amf"})));
+        assert_eq!(app.encoder(), "h264_nvenc");
+        app.settings.update(&obj(json!({"encoder": "libx264"})));
+        assert_eq!(app.encoder(), "libx264");
+
+        for i in 0..45 { app.feed(&format!("ev-{i}"), "info", Some(i as f64)); }
+        let feed = app.feed.lock();
+        assert_eq!(feed.len(), 40);
+        assert_eq!(feed.front().unwrap()["text"], json!("ev-44"));
+    }
+}
