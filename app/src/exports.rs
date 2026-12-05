@@ -355,17 +355,16 @@ impl App {
     }
 
     /// Without Full game: the highlights kept aside during the game (plus your saved clips).
-    pub fn smart_from_clips(&self, key: Option<String>, kept: Vec<(f64, PathBuf, Value)>, temp: PathBuf) {
+    pub fn smart_from_clips(&self, key: Option<String>, kept: Vec<(f64, PathBuf, crate::recorder::PartMeta)>, temp: PathBuf) {
         let Some(ffmpeg) = self.ffmpeg.clone() else { return };
         let mut kept = kept; kept.sort_by(|a, b| a.0.total_cmp(&b.0));
         let parts: Vec<Part> = kept.into_iter().filter_map(|(start, path, meta)| {
             let dur = if path.exists() { probe_duration(&ffmpeg, &path) } else { 0.0 };
             if dur < 0.5 { return None; }
-            let mut info = obj(meta.clone()); info.insert("length".into(), json!(dur));
-            let score = meta["score"].as_f64().unwrap_or(0.0) * self.likes(&Value::Object(info.clone()));
-            Some(Part { key: meta["key"].as_f64().unwrap_or(dur / 2.0).min(dur), score, kind: meta["kind"].as_str().unwrap_or("kill").into(),
-                        kinds: kinds(&meta).as_array().into_iter().flatten().filter_map(|k| k.as_str().map(String::from)).collect(),
-                        manual: meta["manual"] == true, at: start, room_before: 0.0, room_after: 0.0, info, path, start: 0.0, length: dur })
+            let mut info = obj(serde_json::to_value(&meta).unwrap_or_default()); info.insert("length".into(), json!(dur));
+            let score = meta.score * self.likes(&Value::Object(info.clone()));
+            Some(Part { key: meta.key.min(dur), score, kind: meta.kind, kinds: meta.kinds,
+                        manual: meta.manual, at: start, room_before: 0.0, room_after: 0.0, info, path, start: 0.0, length: dur })
         }).collect();
         if parts.is_empty() { let _ = std::fs::remove_dir_all(&temp); return; }
         let mut g = key.as_deref().and_then(|k| self.library().game(k)).unwrap_or_else(|| json!({"key": key}));
@@ -436,12 +435,14 @@ impl App {
             for mut p in self.moment_parts(g, &video, &ms) { p.manual = false; parts.push(p); }
         }
         for c in lib.items() {
-            let at = c["match_started"].as_f64().or(c["created"].as_f64()).unwrap_or(0.0);
-            let kind = c["kind"].as_str().unwrap_or("");
-            if !(start <= at && at < end) || !KINDS.contains(&kind) || kind == "death" || kind == "assist" || with_video.contains(&c["game"]) { continue; }
-            let (Some(path), Some(dur)) = (lib.path(c["id"].as_str().unwrap_or("")), c["duration"].as_f64().filter(|d| *d > 0.0)) else { continue };
-            parts.push(Part { path, start: 0.0, length: dur, key: dur * 0.65, score: c["score"].as_f64().unwrap_or(0.0) * self.likes(&c), kind: kind.into(),
-                              kinds: vec![kind.into()], manual: false, at: c["created"].as_f64().unwrap_or(at), room_before: 0.0, room_after: 0.0, info: obj(c.clone()) });
+            let at = c.match_started.as_ref().and_then(|n| n.as_f64()).or_else(|| c.created.as_f64()).unwrap_or(0.0);
+            let kind = c.kind.as_str();
+            let game_val = c.game.as_deref().map(|g| json!(g)).unwrap_or(Value::Null);
+            if !(start <= at && at < end) || !KINDS.contains(&kind) || kind == "death" || kind == "assist" || with_video.contains(&game_val) { continue; }
+            let (Some(path), Some(dur)) = (lib.path(&c.id), c.duration.as_f64().filter(|d| *d > 0.0)) else { continue };
+            let cv = serde_json::to_value(&c).unwrap_or_default();
+            parts.push(Part { path, start: 0.0, length: dur, key: dur * 0.65, score: c.score.as_ref().and_then(|n| n.as_f64()).unwrap_or(0.0) * self.likes(&cv), kind: kind.into(),
+                              kinds: vec![kind.into()], manual: false, at: c.created.as_f64().unwrap_or(at), room_before: 0.0, room_after: 0.0, info: obj(cv) });
         }
         if parts.len() < 3 { return false; }
         parts.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -597,7 +598,7 @@ impl App {
         let lib = self.library();
         if lib.game(key).is_none() { return false; }
         if keep { lib.set_game(key, obj(json!({"pending": false}))); return true; }
-        for c in lib.items() { if c["game"] == key { lib.delete(c["id"].as_str().unwrap_or("")); } }
+        for c in lib.items() { if c.game.as_deref() == Some(key) { lib.delete(&c.id); } }
         lib.set_game(key, obj(json!({"pending": false, "discarded": true, "video": null, "moments": []})));
         self.tell("Game discarded", false, false);
         true
@@ -641,7 +642,7 @@ impl App {
         let lib = self.library();
         let mut n = 0;
         if what == "game" || what == "reel" {
-            for c in lib.items() { if c["kind"] == what && c["fav"] != true { lib.delete(c["id"].as_str().unwrap_or("")); n += 1; } }
+            for c in lib.items() { if c.kind == what && !c.fav { lib.delete(&c.id); n += 1; } }
         } else if what == "exports" {
             for e in std::fs::read_dir(lib.folder.join("Exports")).into_iter().flatten().flatten() {
                 if e.path().extension().map_or(false, |x| x == "mp4") && std::fs::remove_file(e.path()).is_ok() { n += 1; }
@@ -676,15 +677,15 @@ impl App {
     }
 
     /// One notification after each game: result, how many highlights, the best one.
-    pub fn session_summary(&self, key: Option<&str>, clips: &[Value]) {
+    pub fn session_summary(&self, key: Option<&str>, clips: &[crate::recorder::GameClipSummary]) {
         let g = key.and_then(|k| self.library().game(k)).unwrap_or(Value::Null);
         let result = match g["result"].as_str() { Some("win") => "Victory", Some("lose") => "Defeat", _ => "Game over" };
         let kda = if g["kills"].is_null() { String::new() } else { format!(" · {}/{}/{}", g["kills"], g["deaths"], g["assists"]) };
         let editor = self.settings.bool("rec_full");
-        let hl: Vec<&Value> = clips.iter().filter(|c| !matches!(c["kind"].as_str(), Some("manual" | "death" | "assist")) && (c["marker"] == true) == editor).collect();
+        let hl: Vec<&crate::recorder::GameClipSummary> = clips.iter().filter(|c| !matches!(c.kind.as_str(), "manual" | "death" | "assist") && c.marker == editor).collect();
         let noun = if editor { "key moment" } else { "highlight" };
-        let text = match hl.iter().max_by(|a, b| a["score"].as_f64().unwrap_or(0.0).total_cmp(&b["score"].as_f64().unwrap_or(0.0))) {
-            Some(best) => format!("{result}{kda} · {} {noun}{} · best: {}{}", hl.len(), if hl.len() == 1 { "" } else { "s" }, best["title"].as_str().unwrap_or(""),
+        let text = match hl.iter().max_by(|a, b| a.score.total_cmp(&b.score)) {
+            Some(best) => format!("{result}{kda} · {} {noun}{} · best: {}{}", hl.len(), if hl.len() == 1 { "" } else { "s" }, best.title,
                                   if self.settings.bool("rec_auto") { " · making your highlight video" } else if editor { " · open the editor to make your video" } else { "" }),
             None => format!("{result}{kda} · no highlights this time"),
         };

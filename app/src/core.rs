@@ -231,7 +231,7 @@ impl App {
     fn storage_over(&self) -> u64 {
         let limit = self.settings.int("storage_limit_gb").max(0) as u64 * 1024u64.pow(3);
         if limit == 0 { return 0; }
-        let used: u64 = self.library().items().iter().map(|c| c["size"].as_u64().unwrap_or(0)).sum();
+        let used: u64 = self.library().items().iter().map(|c| c.size).sum();
         used.saturating_sub(limit)
     }
 
@@ -240,8 +240,8 @@ impl App {
         let names = ["Clips", "Reels", "Full games", "Exports"];
         let (mut bytes, mut counts) = ([0u64; 4], [0u64; 4]);
         for c in lib.items() {
-            let i = match c["kind"].as_str() { Some("game") => 2, Some("reel") => 1, _ => 0 };
-            bytes[i] += c["size"].as_u64().unwrap_or(0); counts[i] += 1;
+            let i = match c.kind.as_str() { "game" => 2, "reel" => 1, _ => 0 };
+            bytes[i] += c.size; counts[i] += 1;
         }
         if let Ok(rd) = std::fs::read_dir(lib.folder.join("Exports")) {
             for e in rd.flatten().filter(|e| e.path().extension().map_or(false, |x| x == "mp4")) {
@@ -258,17 +258,17 @@ impl App {
 
     /// How big one full game is: from your last 10 full games, or guessed from the quality settings.
     pub fn game_size_estimate(&self, lib: &Library) -> Value {
-        let mut games: Vec<Value> = lib.items().into_iter()
-            .filter(|c| c["kind"] == "game" && c["duration"].as_f64().unwrap_or(0.0) >= 300.0 && c["size"].as_u64().unwrap_or(0) > 0).collect();
-        games.sort_by(|a, b| b["created"].as_f64().unwrap_or(0.0).total_cmp(&a["created"].as_f64().unwrap_or(0.0)));
+        let mut games: Vec<crate::library::ClipItem> = lib.items().into_iter()
+            .filter(|c| c.kind == "game" && c.duration.as_f64().unwrap_or(0.0) >= 300.0 && c.size > 0).collect();
+        games.sort_by(|a, b| b.created.as_f64().unwrap_or(0.0).total_cmp(&a.created.as_f64().unwrap_or(0.0)));
         games.truncate(10);
         let (rate, length, measured) = if games.is_empty() {
             let mbps = match self.settings.str("quality").as_str() { "low" => 0.7, "high" => 2.0, _ => 1.2 }
                 * if self.settings.int("fps") >= 60 { 1.6 } else { 1.0 };
             (mbps * 1024.0 * 1024.0, 1800.0, 0)
         } else {
-            let secs: f64 = games.iter().map(|c| c["duration"].as_f64().unwrap_or(0.0)).sum();
-            let size: f64 = games.iter().map(|c| c["size"].as_f64().unwrap_or(0.0)).sum();
+            let secs: f64 = games.iter().map(|c| c.duration.as_f64().unwrap_or(0.0)).sum();
+            let size: f64 = games.iter().map(|c| c.size as f64).sum();
             (size / secs, secs / games.len() as f64, games.len())
         };
         json!({"bytes": (rate * length).round() as u64, "seconds": length.round() as u64, "measured": measured})

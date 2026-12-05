@@ -3,6 +3,7 @@
 //! the editor, saves clips (highlights and the shortcut) and joins the full game when it ends.
 
 use chrono::{Local, TimeZone};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,11 +13,112 @@ use std::time::Duration;
 
 use crate::capture::{self, find_game, make_thumbnail, now, probe_duration, CaptureConfig, CaptureSession};
 use crate::core::App;
-use crate::highlights::{threshold, Collector, Detector, Moment};
+use crate::highlights::{threshold, Collector, Detector, HighlightMeta, Moment};
 #[allow(unused_imports)]
 use crate::exports;
+use crate::library::{de_opt_opt_string, de_opt_string, num_f64, PlayerItem, SavedMoment, TimelinePoint};
 use crate::live::{self, name_key, same_player, Feed};
 use crate::settings::data_dir;
+
+fn is_false(b: &bool) -> bool { !*b }
+
+/// One logged kill or objective event for the editor and Review timelines.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct GameEvent {
+    pub t: f64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub team: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub killer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub victim: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub vteam: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assists: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stolen: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub me: Option<Option<String>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Metadata for a highlight clip kept aside for the Smart clipper (without Full game).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PartMeta {
+    pub key: f64,
+    pub score: f64,
+    pub kind: String,
+    pub kinds: Vec<String>,
+    pub manual: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One highlight or marker recorded during a game, for the post-game summary notification.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct GameClipSummary {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub marker: bool,
+    pub title: String,
+    pub kind: String,
+    pub score: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Crash-recovery marker (`full.json`) written inside a full-game buffer folder.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct FullGameMarker {
+    #[serde(default, deserialize_with = "de_opt_string")]
+    pub champion: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_string")]
+    pub game: Option<String>,
+    #[serde(default)]
+    pub started: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One player row on the saved match scoreboard.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct BoardPlayer {
+    pub name: String,
+    pub tag: String,
+    pub champion: Option<String>,
+    pub champion_id: Option<String>,
+    pub team: Option<String>,
+    pub position: String,
+    pub level: Option<i64>,
+    pub bot: bool,
+    pub k: i64,
+    pub d: i64,
+    pub a: i64,
+    pub cs: i64,
+    pub wards: i64,
+    pub items: Vec<Option<i64>>,
+    pub spells: [Option<String>; 2],
+    pub keystone: Option<i64>,
+    pub secondary: Option<i64>,
+    pub me: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Saved match scoreboard (`board` field in `_games[key]`).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Scoreboard {
+    pub players: Vec<BoardPlayer>,
+    pub teams: HashMap<String, HashMap<String, i64>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
 
 pub const RING_SECONDS: u32 = 180; // the replay buffer; bounds the longest automatic clip
 #[allow(dead_code)]
@@ -36,15 +138,15 @@ pub struct Rec {
     pub session: Option<CaptureSession>,
     detector: Option<Detector>,
     collector: Option<Arc<Collector>>,
-    moments: Vec<Value>,
-    events: Option<Vec<Value>>,
+    moments: Vec<SavedMoment>,
+    events: Option<Vec<GameEvent>>,
     objectives: HashMap<String, HashMap<String, i64>>,
     clock: Option<(f64, f64)>, // (wall time, game seconds)
     game_id: u64,
     dead_times: Vec<(f64, f64)>,
     dead_since: Option<f64>,
-    smart_parts: Vec<(f64, PathBuf, Value)>, // highlights kept aside for the Smart clipper (no Full game)
-    game_clips: Vec<Value>,                   // this game's highlights, for the post-game notification
+    smart_parts: Vec<(f64, PathBuf, PartMeta)>, // highlights kept aside for the Smart clipper (no Full game)
+    game_clips: Vec<GameClipSummary>,            // this game's highlights, for the post-game notification
     force_screen: bool,
     restarts: u32,
     pub skipped: Option<String>, // this game's mode is off in Settings › Recording: its name, and nothing is recorded
@@ -95,22 +197,33 @@ impl Rec {
         let Some(t) = ev["EventTime"].as_f64() else { return };
         let typ = match key { "kills" => "kill", "dragons" => "dragon", "barons" => "baron", "heralds" => "herald",
             "grubs" => "grubs", "atakhan" => "atakhan", "towers" => "tower", _ => "inhib" };
-        let mut e = json!({"t": (t * 10.0).round() / 10.0, "type": typ, "team": team});
         let killer = ev["KillerName"].as_str();
-        if killer.is_some() { e["killer"] = json!(self.who(killer)); }
         let me = self.player.clone();
+        let mut e = GameEvent {
+            t: (t * 10.0).round() / 10.0,
+            kind: typ.into(),
+            team,
+            killer: killer.map(|_| self.who(killer)),
+            victim: None,
+            vteam: None,
+            assists: None,
+            stolen: None,
+            sub: None,
+            me: None,
+            extra: Map::new(),
+        };
         if key == "kills" {
             let victim = ev["VictimName"].as_str();
             let assists: Vec<&str> = ev["Assisters"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            e["victim"] = json!(self.who(victim));
-            e["vteam"] = json!(self.team_of(victim));
-            if !assists.is_empty() { e["assists"] = json!(assists.iter().map(|a| self.who(Some(a))).collect::<Vec<_>>()); }
-            e["me"] = if same_player(killer, me.as_deref()) { json!("kill") } else if same_player(victim, me.as_deref()) { json!("death") }
-                      else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) { json!("assist") } else { Value::Null };
+            e.victim = Some(self.who(victim));
+            e.vteam = Some(self.team_of(victim));
+            if !assists.is_empty() { e.assists = Some(assists.iter().map(|a| self.who(Some(a))).collect()); }
+            e.me = Some(if same_player(killer, me.as_deref()) { Some("kill".into()) } else if same_player(victim, me.as_deref()) { Some("death".into()) }
+                        else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) { Some("assist".into()) } else { None });
         } else {
-            if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) { e["stolen"] = json!(true); }
-            if let Some(d) = ev["DragonType"].as_str() { e["sub"] = json!(d); }
-            if same_player(killer, me.as_deref()) { e["me"] = json!("kill"); }
+            if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) { e.stolen = Some(true); }
+            if let Some(d) = ev["DragonType"].as_str() { e.sub = Some(d.into()); }
+            if same_player(killer, me.as_deref()) { e.me = Some(Some("kill".into())); }
         }
         if let Some(evs) = self.events.as_mut() { evs.push(e); }
     }
@@ -395,42 +508,65 @@ impl App {
         if players.is_empty() { return; }
         let spell = |s: &Value| s["rawDisplayName"].as_str().and_then(|r| r.split('_').find(|p| p.starts_with("Summoner")).map(String::from));
         let raw_id = |p: &Value| p["rawChampionName"].as_str().filter(|r| r.starts_with("game_character")).and_then(|r| r.rsplit('_').next().map(String::from));
-        let rows: Vec<Value> = players.iter().map(|p| {
+        let rows: Vec<BoardPlayer> = players.iter().map(|p| {
             let sc = &p["scores"];
-            let items: Vec<Value> = (0..7).map(|slot| p["items"].as_array().into_iter().flatten()
-                .find(|it| it["slot"].as_i64() == Some(slot)).map(|it| it["itemID"].clone()).unwrap_or(Value::Null)).collect();
-            json!({
-                "name": p["riotIdGameName"].as_str().or(p["summonerName"].as_str()).unwrap_or("").split('#').next().unwrap_or(""),
-                "tag": p["riotIdTagLine"].as_str().unwrap_or(""), "champion": p["championName"], "champion_id": raw_id(p),
-                "team": p["team"], "position": p["position"].as_str().unwrap_or(""), "level": p["level"], "bot": p["isBot"].as_bool().unwrap_or(false),
-                "k": sc["kills"].as_i64().unwrap_or(0), "d": sc["deaths"].as_i64().unwrap_or(0), "a": sc["assists"].as_i64().unwrap_or(0),
-                "cs": sc["creepScore"].as_i64().unwrap_or(0), "wards": sc["wardScore"].as_f64().unwrap_or(0.0).round() as i64,
-                "items": items,
-                "spells": [spell(&p["summonerSpells"]["summonerSpellOne"]), spell(&p["summonerSpells"]["summonerSpellTwo"])],
-                "keystone": p["runes"]["keystone"]["id"], "secondary": p["runes"]["secondaryRuneTree"]["id"],
-                "me": same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref()),
-            })
+            let items: Vec<Option<i64>> = (0..7).map(|slot| p["items"].as_array().into_iter().flatten()
+                .find(|it| it["slot"].as_i64() == Some(slot)).and_then(|it| it["itemID"].as_i64())).collect();
+            BoardPlayer {
+                name: p["riotIdGameName"].as_str().or(p["summonerName"].as_str()).unwrap_or("").split('#').next().unwrap_or("").into(),
+                tag: p["riotIdTagLine"].as_str().unwrap_or("").into(),
+                champion: p["championName"].as_str().map(String::from),
+                champion_id: raw_id(p),
+                team: p["team"].as_str().map(String::from),
+                position: p["position"].as_str().unwrap_or("").into(),
+                level: p["level"].as_i64(),
+                bot: p["isBot"].as_bool().unwrap_or(false),
+                k: sc["kills"].as_i64().unwrap_or(0),
+                d: sc["deaths"].as_i64().unwrap_or(0),
+                a: sc["assists"].as_i64().unwrap_or(0),
+                cs: sc["creepScore"].as_i64().unwrap_or(0),
+                wards: sc["wardScore"].as_f64().unwrap_or(0.0).round() as i64,
+                items,
+                spells: [spell(&p["summonerSpells"]["summonerSpellOne"]), spell(&p["summonerSpells"]["summonerSpellTwo"])],
+                keystone: p["runes"]["keystone"]["id"].as_i64(),
+                secondary: p["runes"]["secondaryRuneTree"]["id"].as_i64(),
+                me: same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref()),
+                extra: Map::new(),
+            }
         }).collect();
         let mut i = Map::new();
-        i.insert("board".into(), json!({"players": rows, "teams": teams}));
+        i.insert("board".into(), json!(Scoreboard { players: rows, teams, extra: Map::new() }));
         let lib = self.library();
         lib.set_game(&key, i);
         if let Some(p) = players.iter().find(|p| same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref())) {
             let sc = &p["scores"];
             let mut items: Vec<&Value> = p["items"].as_array().into_iter().flatten().filter(|it| it["itemID"].as_i64().is_some()).collect();
             items.sort_by_key(|it| it["slot"].as_i64().unwrap_or(0));
+            let typed_items: Vec<PlayerItem> = items.iter().map(|it| PlayerItem {
+                id: it["itemID"].as_i64(),
+                name: it["displayName"].as_str().map(String::from),
+                slot: it["slot"].as_i64(),
+                extra: Map::new(),
+            }).collect();
             let mut i = obj(json!({
                 "kills": sc["kills"].as_i64().unwrap_or(0), "deaths": sc["deaths"].as_i64().unwrap_or(0),
                 "assists": sc["assists"].as_i64().unwrap_or(0), "cs": sc["creepScore"].as_i64().unwrap_or(0),
                 "wards": sc["wardScore"].as_f64().unwrap_or(0.0).round() as i64, "level": p["level"], "champion": p["championName"],
-                "items": items.iter().map(|it| json!({"id": it["itemID"], "name": it["displayName"], "slot": it["slot"]})).collect::<Vec<_>>(),
+                "items": typed_items,
                 "skin_id": p["skinID"], "champion_id": raw_id(p),
             }));
             i.retain(|_, v| !v.is_null() || true);
             lib.set_game(&key, i);
             let gt = self.rec.lock().game_clock(now());
             if let Some(gt) = gt {
-                lib.add_game_point(&key, json!({"t": gt.round(), "k": sc["kills"], "d": sc["deaths"], "a": sc["assists"], "cs": sc["creepScore"]}));
+                lib.add_game_point(&key, TimelinePoint {
+                    t: num_f64(gt.round()),
+                    k: Some(sc["kills"].as_i64()),
+                    d: Some(sc["deaths"].as_i64()),
+                    a: Some(sc["assists"].as_i64()),
+                    cs: Some(sc["creepScore"].as_i64()),
+                    extra: Map::new(),
+                });
             }
         }
     }
@@ -494,7 +630,8 @@ impl App {
         session.mode = if full { "editor" } else { "clips" };
         if let Err(e) = session.start() { *self.error.lock() = Some(format!("Couldn't start recording: {e}")); return; }
         if full { // a note so the game can be recovered after a crash
-            let _ = std::fs::write(work.join("full.json"), json!({"champion": r.champion(), "game": r.game_key, "started": now()}).to_string());
+            let marker = FullGameMarker { champion: r.champion(), game: r.game_key.clone(), started: Some(now()), extra: Map::new() };
+            let _ = std::fs::write(work.join("full.json"), serde_json::to_string(&marker).unwrap_or_default());
         }
         let level = if full { 0.5 } else { threshold(&s.str("sensitivity")).min(threshold(&s.str("smart_sensitivity"))) };
         let app = self.me();
@@ -564,10 +701,9 @@ impl App {
             if segs.last().map_or(false, |(t, _)| now() - t < 15.0) { continue; } // something is still writing here
             let marker = d.join("full.json");
             if self.ffmpeg.is_some() && marker.exists() && !segs.is_empty() {
-                let info: Value = std::fs::read_to_string(&marker).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+                let info: FullGameMarker = std::fs::read_to_string(&marker).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
                 let app = self.me();
-                std::thread::spawn(move || app.assemble(&d, info["champion"].as_str().map(String::from),
-                    info["game"].as_str().map(String::from), "Recovered game", info["started"].as_f64()));
+                std::thread::spawn(move || app.assemble(&d, info.champion, info.game, "Recovered game", info.started));
             } else {
                 let _ = std::fs::remove_dir_all(&d);
             }
@@ -621,26 +757,31 @@ impl App {
     /// - Clips: a clip file, when it's a highlight you keep.
     /// - Smart clipper without Full game: the clip (or, without Clips, a copy kept aside) goes into the
     ///   video it makes after the game. With Full game it picks from the markers once the game is saved.
-    fn on_window(&self, start: f64, end: f64, meta: Value) {
+    fn on_window(&self, start: f64, end: f64, meta: HighlightMeta) {
         let full = { let r = self.rec.lock(); match &r.session { Some(s) => s.mode == "editor", None => return } };
         if full { self.add_moment(start, end, &meta); }
-        let to_video = self.settings.bool("rec_auto") && !full && self.wants_scored(&meta, "smart");
-        if self.settings.bool("rec_clips") && self.wants_scored(&meta, "clips") {
-            self.save_clip(start, end, meta["title"].as_str().unwrap_or("Highlight"), meta["kind"].as_str().unwrap_or("kill"),
-                           meta["key_at"].as_f64().unwrap_or(end), meta["score"].as_f64(), meta["tags"].clone(), to_video);
+        let meta_val = serde_json::to_value(&meta).unwrap_or_default();
+        let to_video = self.settings.bool("rec_auto") && !full && self.wants_scored(&meta_val, "smart");
+        if self.settings.bool("rec_clips") && self.wants_scored(&meta_val, "clips") {
+            self.save_clip(start, end, &meta.title, &meta.kind, meta.key_at, meta.score, meta.tags, to_video);
         } else if to_video {
             self.smart_keep(start, end, &meta);
         }
     }
 
-    fn part_meta(meta: &Value, clip_start: f64) -> Value {
-        json!({"key": (meta["key_at"].as_f64().unwrap_or(clip_start) - clip_start).max(0.0), "score": meta["score"].as_f64().unwrap_or(0.0),
-               "kind": meta["kind"], "kinds": if meta["kinds"].is_array() { meta["kinds"].clone() } else { json!([meta["kind"]]) },
-               "manual": meta["kind"] == "manual"})
+    fn part_meta(meta: &HighlightMeta, clip_start: f64) -> PartMeta {
+        PartMeta {
+            key: (meta.key_at - clip_start).max(0.0),
+            score: meta.score.unwrap_or(0.0),
+            kind: meta.kind.clone(),
+            kinds: if meta.kinds.is_empty() { vec![meta.kind.clone()] } else { meta.kinds.clone() },
+            manual: meta.kind == "manual",
+            extra: Map::new(),
+        }
     }
 
     /// A highlight kept aside (not in your library) for the Smart clipper's video.
-    fn smart_keep(&self, start: f64, end: f64, meta: &Value) {
+    fn smart_keep(&self, start: f64, end: f64, meta: &HighlightMeta) {
         let (ffmpeg, work, seg, key, n) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
@@ -652,32 +793,46 @@ impl App {
         if let Some(cs) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) {
             let mut r = self.rec.lock();
             r.smart_parts.push((start, out, Self::part_meta(meta, cs)));
-            r.game_clips.push(json!({"title": meta["title"], "kind": meta["kind"], "score": meta["score"].as_f64().unwrap_or(5.0), "at": start}));
+            r.game_clips.push(GameClipSummary { marker: false, title: meta.title.clone(), kind: meta.kind.clone(),
+                score: meta.score.unwrap_or(5.0), at: Some(start), extra: Map::new() });
             drop(r);
-            self.notify(&format!("Highlight: {}", meta["title"].as_str().unwrap_or("")), false);
+            self.notify(&format!("Highlight: {}", meta.title), false);
         }
     }
 
     /// Mark a moment on the full recording for the editor.
-    fn add_moment(&self, start: f64, end: f64, meta: &Value) {
-        let kind = meta["kind"].as_str().unwrap_or("kill");
-        let score = meta["score"].as_f64();
+    fn add_moment(&self, start: f64, end: f64, meta: &HighlightMeta) {
+        let kind = meta.kind.as_str();
+        let score = meta.score;
+        let meta_val = serde_json::to_value(meta).unwrap_or_default();
         // pre-pick what clears your "What to keep" level; deaths and assists are there to filter
         let picked = kind == "manual" || (kind != "death" && kind != "assist"
-            && score.unwrap_or(0.0) * self.likes(meta) >= threshold(&self.settings.str("smart_sensitivity")));
+            && score.unwrap_or(0.0) * self.likes(&meta_val) >= threshold(&self.settings.str("smart_sensitivity")));
         let mut r = self.rec.lock();
         let Some(key) = r.game_key.clone() else { return };
-        let key_at = meta["key_at"].as_f64().unwrap_or(start);
+        let key_at = meta.key_at;
         let id: String = format!("{:x}", (now() * 1e6) as u64 ^ (std::process::id() as u64) << 20).chars().rev().take(10).collect();
-        let m = json!({"id": id, "start": start, "end": end, "key": key_at, "title": meta["title"], "kind": kind,
-            "kinds": meta.get("kinds").cloned().unwrap_or_else(|| json!([kind])), "score": score,
-            "tags": meta.get("tags").cloned().unwrap_or_else(|| json!([])), "game_time": r.game_clock(key_at), "picked": picked});
+        let m = SavedMoment {
+            id,
+            start,
+            end,
+            key: key_at,
+            title: meta.title.clone(),
+            kind: kind.into(),
+            kinds: if meta.kinds.is_empty() { vec![kind.into()] } else { meta.kinds.clone() },
+            score: score.and_then(serde_json::Number::from_f64),
+            tags: meta.tags.clone(),
+            game_time: r.game_clock(key_at).and_then(serde_json::Number::from_f64),
+            picked,
+            extra: Map::new(),
+        };
         r.moments.push(m);
-        r.game_clips.push(json!({"marker": true, "title": meta["title"], "kind": kind, "score": score.unwrap_or(5.0)}));
+        r.game_clips.push(GameClipSummary { marker: true, title: meta.title.clone(), kind: kind.into(),
+            score: score.unwrap_or(5.0), at: None, extra: Map::new() });
         let mut i = Map::new(); i.insert("moments".into(), json!(r.moments));
         drop(r);
         self.library().set_game(&key, i);
-        self.notify(&format!("Key moment: {}", meta["title"].as_str().unwrap_or("")), false);
+        self.notify(&format!("Key moment: {}", meta.title), false);
     }
 
     /// The save-clip shortcut (or "clip that").
@@ -692,7 +847,8 @@ impl App {
         if self.settings.bool("sound_on_save") { crate::winutil::play_saved_sound(); }
         let t = now();
         let secs = self.settings.int("manual_seconds") as f64;
-        let manual = json!({"key_at": t - 2.0, "title": "Saved moment", "kind": "manual", "score": null, "tags": []});
+        let manual = HighlightMeta { title: "Saved moment".into(), kind: "manual".into(), kinds: vec!["manual".into()],
+            score: None, tags: vec![], force: false, key_at: t - 2.0, extra: Map::new() };
         let marked = full_key.is_some();
         if marked { self.add_moment(t - secs, t, &manual); }
         if !self.settings.bool("rec_clips") {
@@ -705,12 +861,12 @@ impl App {
             return marked;
         }
         let app = self.me();
-        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, json!([]), false));
+        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, vec![], false));
         true
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Value, smart: bool) {
+    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Vec<String>, smart: bool) {
         let (ffmpeg, work, seg, champ, key, game_time, editor) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
@@ -728,9 +884,10 @@ impl App {
             "tags": tags, "game": key, "game_time": game_time})));
         {
             let mut r = self.rec.lock();
-            r.game_clips.push(json!({"title": title, "kind": kind, "score": score.unwrap_or(5.0), "at": start}));
+            r.game_clips.push(GameClipSummary { marker: false, title: title.into(), kind: kind.into(), score: score.unwrap_or(5.0), at: Some(start), extra: Map::new() });
             if smart || (kind == "manual" && !editor && self.settings.bool("rec_auto")) { // also goes in the Smart clipper's video
-                r.smart_parts.push((start, out.clone(), Self::part_meta(&json!({"kind": kind, "score": score, "key_at": key_at, "kinds": [kind]}), clip_start)));
+                let hm = HighlightMeta { title: title.into(), kind: kind.into(), kinds: vec![kind.into()], score, tags: vec![], force: false, key_at, extra: Map::new() };
+                r.smart_parts.push((start, out.clone(), Self::part_meta(&hm, clip_start)));
             }
         }
         self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
@@ -828,20 +985,20 @@ mod tests {
 
         let evs = r.events.unwrap();
         assert_eq!(evs.len(), 3);
-        assert_eq!(evs[0]["t"], json!(61.3));
-        assert_eq!(evs[0]["me"], json!("kill"));
-        assert_eq!(evs[0]["assists"], json!(["Lee Sin"]));
-        assert_eq!(evs[2]["stolen"], json!(true));
-        assert_eq!(evs[2]["sub"], json!("Fire"));
+        assert_eq!(evs[0].t, 61.3);
+        assert_eq!(evs[0].me, Some(Some("kill".into())));
+        assert_eq!(evs[0].assists, Some(vec!["Lee Sin".into()]));
+        assert_eq!(evs[2].stolen, Some(true));
+        assert_eq!(evs[2].sub, Some("Fire".into()));
     }
 
     #[test]
     fn part_meta_and_app_encoder_feed() {
-        let meta = json!({"key_at": 12.0, "score": 8.5, "kind": "kill"});
+        let meta = HighlightMeta { title: "Kill".into(), kind: "kill".into(), kinds: vec![], score: Some(8.5), tags: vec![], force: false, key_at: 12.0, extra: Map::new() };
         let pm = App::part_meta(&meta, 10.0);
-        assert_eq!(pm["key"], json!(2.0));
-        assert_eq!(pm["kinds"], json!(["kill"]));
-        assert_eq!(pm["manual"], json!(false));
+        assert_eq!(pm.key, 2.0);
+        assert_eq!(pm.kinds, vec!["kill".to_string()]);
+        assert!(!pm.manual);
 
         let d = tmp_dir();
         let app = App::for_test(&d);
@@ -856,5 +1013,53 @@ mod tests {
         let feed = app.feed.lock();
         assert_eq!(feed.len(), 40);
         assert_eq!(feed.front().unwrap()["text"], json!("ev-44"));
+    }
+
+    #[test]
+    fn recorder_structs_round_trip() {
+        // GameEvent: kill with assists & me="kill", kill with nulls & no assists, stolen dragon, old file with extra
+        for raw in [
+            r#"{"t":61.3,"type":"kill","team":"ORDER","killer":"Ahri","victim":"Zed","vteam":"CHAOS","assists":["Lee Sin"],"me":"kill"}"#,
+            r#"{"t":75.0,"type":"kill","team":null,"victim":"Zed","vteam":null,"me":null}"#,
+            r#"{"t":420.0,"type":"dragon","team":"CHAOS","killer":"Zed","stolen":true,"sub":"Fire"}"#,
+            r#"{"t":430.0,"type":"baron","team":"ORDER","killer":"Ahri","me":"kill","legacy":1}"#,
+        ] {
+            let ev: GameEvent = serde_json::from_str(raw).unwrap();
+            assert_eq!(serde_json::to_string(&ev).unwrap(), raw);
+            assert_eq!(serde_json::to_value(&ev).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+        }
+
+        // PartMeta
+        let pm_raw = r#"{"key":2.0,"score":8.5,"kind":"kill","kinds":["kill"],"manual":false,"extra_k":1}"#;
+        let pm: PartMeta = serde_json::from_str(pm_raw).unwrap();
+        assert_eq!(serde_json::to_string(&pm).unwrap(), pm_raw);
+        assert_eq!(serde_json::to_value(&pm).unwrap(), serde_json::from_str::<Value>(pm_raw).unwrap());
+
+        // GameClipSummary: clip (at present, marker omitted) and marker (marker true, at omitted)
+        for raw in [
+            r#"{"title":"Solo kill on Zed","kind":"kill","score":4.0,"at":100.5}"#,
+            r#"{"marker":true,"title":"Double kill","kind":"kill","score":6.0}"#,
+        ] {
+            let gc: GameClipSummary = serde_json::from_str(raw).unwrap();
+            assert_eq!(serde_json::to_string(&gc).unwrap(), raw);
+            assert_eq!(serde_json::to_value(&gc).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+        }
+
+        // FullGameMarker
+        let fg_raw = r#"{"champion":"Ahri","game":"20261202-201500","started":1700000000.0,"old_v":1}"#;
+        let fg: FullGameMarker = serde_json::from_str(fg_raw).unwrap();
+        assert_eq!(serde_json::to_string(&fg).unwrap(), fg_raw);
+        let fg_empty: FullGameMarker = serde_json::from_str("{}").unwrap();
+        assert_eq!(fg_empty, FullGameMarker::default());
+
+        // BoardPlayer & Scoreboard
+        let bp_raw = r#"{"name":"Me","tag":"EUW","champion":"Ahri","champion_id":"Ahri","team":"ORDER","position":"MIDDLE","level":14,"bot":false,"k":6,"d":1,"a":4,"cs":160,"wards":15,"items":[3089,3020,null,null,null,null,3340],"spells":["SummonerFlash",null],"keystone":8112,"secondary":8200,"me":true,"legacy_row":true}"#;
+        let bp: BoardPlayer = serde_json::from_str(bp_raw).unwrap();
+        assert_eq!(serde_json::to_string(&bp).unwrap(), bp_raw);
+        assert_eq!(serde_json::to_value(&bp).unwrap(), serde_json::from_str::<Value>(bp_raw).unwrap());
+
+        let sb_val = json!({"players": [serde_json::from_str::<Value>(bp_raw).unwrap()], "teams": {"ORDER": {"kills": 10}}});
+        let sb: Scoreboard = serde_json::from_value(sb_val.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&sb).unwrap(), sb_val);
     }
 }

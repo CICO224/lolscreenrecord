@@ -2,12 +2,253 @@
 //! as the Python app, so both read and write one library.
 
 use parking_lot::Mutex;
-use serde_json::{json, Map, Value};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{json, Map, Number, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 pub const SIDECAR: &str = ".clipco.json";
+
+fn zero_num() -> Number { Number::from(0) }
+fn default_clipco() -> u32 { 1 }
+pub(crate) fn num_f64(v: f64) -> Number { Number::from_f64(v).unwrap_or_else(|| Number::from(0)) }
+
+pub(crate) fn de_opt_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::String(s) => Some(s), _ => None })
+}
+pub(crate) fn de_opt_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::Bool(b) => Some(b), _ => None })
+}
+pub(crate) fn de_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    Ok(Value::deserialize(d)?.as_i64())
+}
+pub(crate) fn de_opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Number>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::Number(n) => Some(n), _ => None })
+}
+pub(crate) fn de_opt_opt_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::String(s) => Some(Some(s)), _ => Some(None) })
+}
+pub(crate) fn de_opt_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Ok(Some(Value::deserialize(d)?.as_i64()))
+}
+pub(crate) fn de_opt_opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Number>>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::Number(n) => Some(Some(n)), _ => Some(None) })
+}
+pub(crate) fn de_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(a) => a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect(),
+        _ => vec![],
+    })
+}
+pub(crate) fn de_opt_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(a) => Some(a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect()),
+        _ => None,
+    })
+}
+
+/// A highlight marker saved on a full-game record (editor & Smart clipper).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SavedMoment {
+    #[serde(default)]
+    pub id: String,
+    pub start: f64,
+    pub end: f64,
+    pub key: f64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, deserialize_with = "de_string_vec")]
+    pub kinds: Vec<String>,
+    #[serde(default, deserialize_with = "de_opt_number")]
+    pub score: Option<Number>,
+    #[serde(default, deserialize_with = "de_string_vec")]
+    pub tags: Vec<String>,
+    #[serde(default, deserialize_with = "de_opt_number")]
+    pub game_time: Option<Number>,
+    #[serde(default)]
+    pub picked: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One KDA/CS point on a match's timeline chart.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct TimelinePoint {
+    pub t: Number,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub k: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub d: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub a: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub cs: Option<Option<i64>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One item in the player's build on a match record.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PlayerItem {
+    #[serde(default, deserialize_with = "de_opt_i64")]
+    pub id: Option<i64>,
+    #[serde(default, deserialize_with = "de_opt_string")]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_i64")]
+    pub slot: Option<i64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Per-video metadata stored in `.library.json`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ClipMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
+    pub created: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub champion: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
+    pub duration: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_number")]
+    pub score: Option<Option<Number>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string_vec")]
+    pub tags: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_bool")]
+    pub fav: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub game: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_number")]
+    pub game_time: Option<Option<Number>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub made: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub share_url: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// One video entry returned by `Library::items()` and `/api/clips`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ClipItem {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    #[serde(default, deserialize_with = "de_opt_string")]
+    pub champion: Option<String>,
+    #[serde(default = "zero_num")]
+    pub duration: Number,
+    #[serde(default, deserialize_with = "de_opt_number")]
+    pub score: Option<Number>,
+    #[serde(default, deserialize_with = "de_string_vec")]
+    pub tags: Vec<String>,
+    #[serde(default = "zero_num")]
+    pub created: Number,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub thumb: bool,
+    #[serde(default)]
+    pub fav: bool,
+    #[serde(default, deserialize_with = "de_opt_string")]
+    pub game: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_number")]
+    pub game_time: Option<Number>,
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub made: String,
+    #[serde(default, deserialize_with = "de_opt_number")]
+    pub match_started: Option<Number>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Match metadata stored under `_games[key]` in `.library.json` and in `.clipco.json` sidecars.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct GameRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
+    pub started: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub champion: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub champion_id: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub player: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub mode: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub result: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
+    pub game_seconds: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    pub kills: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    pub deaths: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    pub assists: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    pub cs: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_i64")]
+    pub wards: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub level: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<PlayerItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    pub skin_id: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_bool")]
+    pub skin_chosen: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Vec<TimelinePoint>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events_client: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
+    pub clock0: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dead: Option<Vec<[f64; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    pub video: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_number")]
+    pub video_t0: Option<Option<Number>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moments: Option<Vec<SavedMoment>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_bool")]
+    pub pending: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_bool")]
+    pub discarded: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_of: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of_game: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
+    pub title: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Sidecar file (`<video>.clipco.json`) stored alongside a full-game recording.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Sidecar {
+    #[serde(default = "default_clipco")]
+    pub clipco: u32,
+    pub key: String,
+    pub game: GameRecord,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
 
 pub struct Library {
     pub folder: PathBuf,
@@ -56,35 +297,37 @@ impl Library {
     }
 
     /// Every video with what the index knows about it, newest first.
-    pub fn items(&self) -> Vec<Value> {
+    pub fn items(&self) -> Vec<ClipItem> {
         let _g = self.lock.lock();
         let data = self.load();
         let games = data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
-        let mut out: Vec<Value> = self.videos().into_iter().map(|p| {
+        let mut out: Vec<ClipItem> = self.videos().into_iter().map(|p| {
             let name = p.file_name().unwrap().to_string_lossy().into_owned();
-            let m = data.get(&name).and_then(Value::as_object).cloned().unwrap_or_default();
-            let g = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);
-            let game_key = m.get("game").and_then(Value::as_str).unwrap_or("");
-            json!({
-                "id": name,
-                "title": m.get("title").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(stem(&name)),
-                "kind": m.get("kind").and_then(Value::as_str).unwrap_or("clip"),
-                "champion": g("champion"),
-                "duration": m.get("duration").cloned().unwrap_or(json!(0)),
-                "score": g("score"),
-                "tags": m.get("tags").cloned().unwrap_or(json!([])),
-                "created": m.get("created").cloned().unwrap_or(json!(mtime(&p))),
-                "size": p.metadata().map(|m| m.len()).unwrap_or(0),
-                "thumb": self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
-                "fav": m.get("fav").and_then(Value::as_bool).unwrap_or(false),
-                "game": g("game"),
-                "game_time": g("game_time"),
-                "folder": m.get("folder").and_then(Value::as_str).unwrap_or(""),
-                "made": m.get("made").and_then(Value::as_str).unwrap_or(""),
-                "match_started": games.get(game_key).and_then(|x| x.get("started")).cloned().unwrap_or(Value::Null),
-            })
+            let m: ClipMeta = data.get(&name).cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            let game = m.game.flatten();
+            let match_started = game.as_deref().and_then(|k| games.get(k)).and_then(|x| x.get("started"))
+                .and_then(|v| match v { Value::Number(n) => Some(n.clone()), _ => None });
+            ClipItem {
+                title: m.title.filter(|s| !s.is_empty()).unwrap_or_else(|| stem(&name).to_string()),
+                kind: m.kind.unwrap_or_else(|| "clip".into()),
+                champion: m.champion.flatten(),
+                duration: m.duration.unwrap_or_else(zero_num),
+                score: m.score.flatten(),
+                tags: m.tags.unwrap_or_default(),
+                created: m.created.unwrap_or_else(|| num_f64(mtime(&p))),
+                size: p.metadata().map(|m| m.len()).unwrap_or(0),
+                thumb: self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
+                fav: m.fav.unwrap_or(false),
+                game,
+                game_time: m.game_time.flatten(),
+                folder: m.folder.unwrap_or_default(),
+                made: m.made.unwrap_or_default(),
+                match_started,
+                id: name,
+                extra: Map::new(),
+            }
         }).collect();
-        out.sort_by(|a, b| b["created"].as_f64().unwrap_or(0.0).total_cmp(&a["created"].as_f64().unwrap_or(0.0)));
+        out.sort_by(|a, b| b.created.as_f64().unwrap_or(0.0).total_cmp(&a.created.as_f64().unwrap_or(0.0)));
         out
     }
 
@@ -121,7 +364,7 @@ impl Library {
     }
 
     /// A KDA/CS sample on a match's timeline (Matches' trend chart).
-    pub fn add_game_point(&self, key: &str, point: Value) {
+    pub fn add_game_point(&self, key: &str, point: TimelinePoint) {
         let _g = self.lock.lock();
         let mut data = self.load();
         let games = data.entry("_games").or_insert_with(|| json!({}));
@@ -129,7 +372,9 @@ impl Library {
         let Some(g) = g.as_object_mut() else { return };
         let tl = g.entry("timeline").or_insert_with(|| json!([]));
         if let Some(a) = tl.as_array_mut() {
-            if a.last().map_or(true, |l| l["t"] != point["t"]) { a.push(point); }
+            if a.last().map_or(true, |l| l["t"] != Value::Number(point.t.clone())) {
+                if let Ok(v) = serde_json::to_value(point) { a.push(v); }
+            }
         }
         self.save(&data);
     }
@@ -312,9 +557,12 @@ impl Library {
     fn write_sidecar(&self, key: &str, game: &Value) {
         let Some(video) = game.get("video").and_then(Value::as_str) else { return };
         let path = self.folder.join(format!("{}{SIDECAR}", stem(video)));
-        let body = json!({"clipco": 1, "key": key, "game": game});
+        let body = match serde_json::from_value::<GameRecord>(game.clone()) {
+            Ok(g) => serde_json::to_string_pretty(&Sidecar { clipco: 1, key: key.to_string(), game: g, extra: Map::new() }).unwrap_or_default(),
+            Err(_) => serde_json::to_string_pretty(&json!({"clipco": 1, "key": key, "game": game})).unwrap_or_default(),
+        };
         let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, serde_json::to_string_pretty(&body).unwrap_or_default()).is_ok() {
+        if std::fs::write(&tmp, body).is_ok() {
             let _ = std::fs::rename(&tmp, &path);
         }
     }
@@ -326,17 +574,27 @@ impl Library {
         let mut added = 0;
         for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             if !e.file_name().to_string_lossy().ends_with(SIDECAR) { continue; }
-            let Some(side) = std::fs::read_to_string(e.path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { continue };
-            let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else { continue };
+            let Some(raw) = std::fs::read_to_string(e.path()).ok() else { continue };
+            let (key, game_val, video, started, champion) = if let Ok(side) = serde_json::from_str::<Sidecar>(&raw) {
+                let video = side.game.video.as_ref().and_then(|v| v.clone());
+                let started = side.game.started.clone().map(Value::Number);
+                let champion = side.game.champion.as_ref().and_then(|c| c.clone()).map(Value::String);
+                let Ok(gv) = serde_json::to_value(&side.game) else { continue };
+                (side.key, gv, video, started, champion)
+            } else {
+                let Some(side) = serde_json::from_str::<Value>(&raw).ok() else { continue };
+                let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else { continue };
+                let video = game.get("video").and_then(Value::as_str).map(String::from);
+                (key.to_string(), Value::Object(game.clone()), video, game.get("started").cloned(), game.get("champion").cloned())
+            };
             let games = data.entry("_games").or_insert_with(|| json!({}));
-            if games.get(key).is_some() { continue; }
-            let video = game.get("video").and_then(Value::as_str).map(String::from);
+            if games.get(&key).is_some() { continue; }
             if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) { continue; }
-            games.as_object_mut().unwrap().insert(key.into(), Value::Object(game.clone()));
+            games.as_object_mut().unwrap().insert(key.clone(), game_val);
             if let Some(v) = video {
                 if !data.contains_key(&v) {
-                    data.insert(v, json!({"created": game.get("started").cloned().unwrap_or(json!(crate::capture::now())), "title": "Full game",
-                                          "kind": "game", "champion": game.get("champion"), "game": key}));
+                    data.insert(v, json!({"created": started.unwrap_or(json!(crate::capture::now())), "title": "Full game",
+                                          "kind": "game", "champion": champion, "game": key}));
                 }
             }
             added += 1;
@@ -366,7 +624,7 @@ impl Library {
             let Some(info) = info.as_object() else { continue };
             let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client")
                 .map(|(k, v)| (k.clone(), v.clone())).collect();
-            let ids: Vec<Value> = clips.iter().filter(|c| c["game"].as_str() == Some(key.as_str())).map(|c| c["id"].clone()).collect();
+            let ids: Vec<String> = clips.iter().filter(|c| c.game.as_deref() == Some(key.as_str())).map(|c| c.id.clone()).collect();
             if info.get("edit_of").map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!("")) {
                 if info.get("video").and_then(Value::as_str).map_or(false, |v| self.folder.join(v).exists()) {
                     info.insert("key".into(), json!(key)); info.insert("clips".into(), json!([]));
@@ -412,12 +670,12 @@ mod tests {
         l.rename("a.mp4", "  Pentakill  ");
         let it = l.items();
         assert_eq!(it.len(), 1);
-        assert_eq!(it[0]["title"], "Pentakill");
+        assert_eq!(it[0].title, "Pentakill");
         assert!(l.edit_folder("add", "Best", ""));
         assert!(!l.edit_folder("add", "best", ""));
         assert!(l.set_folder(&["a.mp4".into()], "Best"));
         assert!(l.edit_folder("rename", "Best", "Top"));
-        assert_eq!(l.items()[0]["folder"], "Top");
+        assert_eq!(l.items()[0].folder, "Top");
         let mut g = Map::new(); g.insert("kills".into(), json!(3)); g.insert("events".into(), json!([1, 2]));
         l.set_game("20261202-201500", g);
         let games = l.games();
@@ -577,12 +835,91 @@ mod tests {
         assert!(l.set_folder(&["a.mp4".into()], "Clutch"));
         assert!(!l.set_folder(&["a.mp4".into()], "Missing"));
         assert!(l.edit_folder("delete", "Clutch", ""));
-        assert_eq!(l.items()[0]["folder"], "");
+        assert_eq!(l.items()[0].folder, "");
 
-        l.add_game_point("g1", json!({"t": 60, "k": 1}));
-        l.add_game_point("g1", json!({"t": 60, "k": 2})); // duplicate timestamp ignored
-        l.add_game_point("g1", json!({"t": 90, "k": 3}));
+        l.add_game_point("g1", TimelinePoint { t: Number::from(60), k: Some(Some(1)), d: None, a: None, cs: None, extra: Map::new() });
+        l.add_game_point("g1", TimelinePoint { t: Number::from(60), k: Some(Some(2)), d: None, a: None, cs: None, extra: Map::new() }); // duplicate timestamp ignored
+        l.add_game_point("g1", TimelinePoint { t: Number::from(90), k: Some(Some(3)), d: None, a: None, cs: None, extra: Map::new() });
         let g = l.game("g1").unwrap();
         assert_eq!(g["timeline"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn saved_moment_timeline_and_player_item_round_trip() {
+        let m_raw = r#"{"id":"a1b2c3d4e5","start":100.5,"end":120.5,"key":115.0,"title":"Solo kill on Zed","kind":"kill","kinds":["kill"],"score":4.0,"tags":["Solo kill on Zed"],"game_time":312.5,"picked":true}"#;
+        let m: SavedMoment = serde_json::from_str(m_raw).unwrap();
+        assert_eq!(serde_json::to_string(&m).unwrap(), m_raw);
+        assert_eq!(serde_json::to_value(&m).unwrap(), serde_json::from_str::<Value>(m_raw).unwrap());
+
+        let m_old = r#"{"start":5.0,"end":15.0,"key":10.0,"score":5,"game_time":null,"legacy":"keep"}"#;
+        let mo: SavedMoment = serde_json::from_str(m_old).unwrap();
+        assert_eq!(mo.extra.get("legacy"), Some(&json!("keep")));
+        let mo_val = serde_json::to_value(&mo).unwrap();
+        assert_eq!(mo_val["score"], json!(5));
+        assert_eq!(mo_val["game_time"], Value::Null);
+        assert_eq!(mo_val["legacy"], json!("keep"));
+
+        for raw in [
+            r#"{"t":60.0,"k":2,"d":1,"a":3,"cs":45}"#,
+            r#"{"t":60,"k":1}"#,
+            r#"{"t":120.0,"k":null,"d":0,"extra_stat":99}"#,
+        ] {
+            let tp: TimelinePoint = serde_json::from_str(raw).unwrap();
+            assert_eq!(serde_json::to_string(&tp).unwrap(), raw);
+            assert_eq!(serde_json::to_value(&tp).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+        }
+
+        let item_raw = r#"{"id":3089,"name":"Rabadon's Deathcap","slot":0}"#;
+        let item: PlayerItem = serde_json::from_str(item_raw).unwrap();
+        assert_eq!(serde_json::to_string(&item).unwrap(), item_raw);
+        let item_old = r#"{"id":1056,"extra":true}"#;
+        let io: PlayerItem = serde_json::from_str(item_old).unwrap();
+        assert_eq!(io.id, Some(1056));
+        assert_eq!(io.name, None);
+        assert_eq!(io.extra.get("extra"), Some(&json!(true)));
+    }
+
+    #[test]
+    fn clip_meta_and_clip_item_round_trip() {
+        let meta_raw = r#"{"created":1700000000.5,"title":"Solo kill on Zed","kind":"kill","champion":"Ahri","duration":18.5,"score":4.0,"tags":["Solo kill on Zed"],"fav":true,"game":"20261202-201500","game_time":310.2,"folder":"Top","made":"smart","share_url":"https://example.com/c","legacy_flag":1}"#;
+        let cm: ClipMeta = serde_json::from_str(meta_raw).unwrap();
+        assert_eq!(serde_json::to_string(&cm).unwrap(), meta_raw);
+        assert_eq!(serde_json::to_value(&cm).unwrap(), serde_json::from_str::<Value>(meta_raw).unwrap());
+
+        let meta_nulls = r#"{"champion":null,"score":null,"game":null,"game_time":null}"#;
+        let cn: ClipMeta = serde_json::from_str(meta_nulls).unwrap();
+        assert_eq!(serde_json::to_string(&cn).unwrap(), meta_nulls);
+
+        // Old/corrupt file with wrong types still loads cleanly
+        let bad_old = r#"{"fav":"yes","duration":"bad","tags":123,"unknown_field":42}"#;
+        let cb: ClipMeta = serde_json::from_str(bad_old).unwrap();
+        assert_eq!(cb.fav, None);
+        assert_eq!(cb.duration, None);
+        assert_eq!(cb.tags, None);
+        assert_eq!(cb.extra.get("unknown_field"), Some(&json!(42)));
+
+        let item_raw = r#"{"id":"clip.mp4","title":"Solo kill","kind":"kill","champion":"Ahri","duration":0,"score":null,"tags":["Solo kill"],"created":1700000000.25,"size":1048576,"thumb":true,"fav":false,"game":"20261202-201500","game_time":null,"folder":"","made":"","match_started":1700000000.0}"#;
+        let ci: ClipItem = serde_json::from_str(item_raw).unwrap();
+        assert_eq!(serde_json::to_string(&ci).unwrap(), item_raw);
+        assert_eq!(serde_json::to_value(&ci).unwrap(), serde_json::from_str::<Value>(item_raw).unwrap());
+    }
+
+    #[test]
+    fn game_record_and_sidecar_round_trip() {
+        let game_raw = r#"{"started":1700000000.0,"champion":"Ahri","player":"Me","mode":"CLASSIC","result":"win","kills":8,"deaths":2,"assists":6,"cs":210,"wards":24,"level":18,"items":[{"id":3089,"name":"Rabadon's Deathcap","slot":0}],"skin_id":0,"skin_chosen":true,"timeline":[{"t":60.0,"k":1,"d":0,"a":0,"cs":12}],"clock0":1699999900.25,"dead":[[100.0,120.0]],"video":"match.mp4","video_t0":0,"moments":[{"id":"m1","start":10.0,"end":25.0,"key":18.0,"title":"Kill","kind":"kill","kinds":["kill"],"score":4.0,"tags":["Kill"],"game_time":120.0,"picked":true}],"pending":false,"discarded":false,"queue":420,"queue_name":"Ranked Solo"}"#;
+        let gr: GameRecord = serde_json::from_str(game_raw).unwrap();
+        assert_eq!(serde_json::to_string(&gr).unwrap(), game_raw);
+        assert_eq!(serde_json::to_value(&gr).unwrap(), serde_json::from_str::<Value>(game_raw).unwrap());
+
+        let side_raw = r#"{"clipco":1,"key":"20261202-201500","game":{"champion":"Ahri","kills":7,"video":"match.mp4","legacy_flag":true}}"#;
+        let side: Sidecar = serde_json::from_str(side_raw).unwrap();
+        assert_eq!(serde_json::to_string(&side).unwrap(), side_raw);
+        assert_eq!(serde_json::to_value(&side).unwrap(), serde_json::from_str::<Value>(side_raw).unwrap());
+
+        let old_side = r#"{"key":"20261201-000000","game":{"video":null},"extra_top":"ok"}"#;
+        let os: Sidecar = serde_json::from_str(old_side).unwrap();
+        assert_eq!(os.clipco, 1);
+        assert_eq!(os.game.video, Some(None));
+        assert_eq!(os.extra.get("extra_top"), Some(&json!("ok")));
     }
 }

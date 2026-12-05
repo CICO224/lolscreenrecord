@@ -9,6 +9,8 @@ use axum::Router;
 use percent_encoding::percent_decode_str;
 use regex::Regex;
 use rust_embed::RustEmbed;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 use std::io::SeekFrom;
 use std::path::PathBuf;
@@ -16,7 +18,7 @@ use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::core::App;
-use crate::library::plain_name;
+use crate::library::{plain_name, SavedMoment};
 use crate::settings::VERSION;
 use crate::winutil;
 
@@ -201,9 +203,139 @@ async fn file(path: PathBuf, headers: &HeaderMap, cache: bool) -> Response {
     b.body(Body::from_stream(stream)).unwrap_or_else(|_| not_found())
 }
 
-fn s(body: &Map<String, Value>, k: &str) -> String {
-    match body.get(k) { Some(Value::String(v)) => v.clone(), Some(Value::Null) | None => String::new(), Some(v) => v.to_string() }
+fn value_to_string(v: Value) -> String {
+    match v { Value::String(s) => s, Value::Null => String::new(), other => other.to_string() }
 }
+#[cfg(test)]
+fn s(body: &Map<String, Value>, k: &str) -> String {
+    body.get(k).cloned().map(value_to_string).unwrap_or_default()
+}
+fn de_string<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(value_to_string(Value::deserialize(d)?))
+}
+fn de_bool<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(Value::deserialize(d)?.as_bool().unwrap_or(false))
+}
+fn de_opt_f64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    Ok(Value::deserialize(d)?.as_f64())
+}
+fn de_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    Ok(Value::deserialize(d)?.as_i64())
+}
+fn de_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(a) => a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect(),
+        _ => vec![],
+    })
+}
+fn de_value_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Value>, D::Error> {
+    Ok(match Value::deserialize(d)? { Value::Array(a) => a, _ => vec![] })
+}
+fn de_batch<'de, D: Deserializer<'de>>(d: D) -> Result<Option<(i64, i64)>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(v.as_array().and_then(|b| {
+        let (i, n) = (b.first()?.as_i64()?, b.get(1)?.as_i64()?);
+        (b.len() == 2 && 1 <= i && i <= n && n <= 500).then_some((i, n))
+    }))
+}
+fn req<T: DeserializeOwned + Default>(body: Map<String, Value>) -> T {
+    serde_json::from_value(Value::Object(body)).unwrap_or_default()
+}
+
+#[derive(Default, Deserialize)]
+struct OpenLinkReq { #[serde(default, deserialize_with = "de_string")] which: String }
+#[derive(Default, Deserialize)]
+struct FoldersReq {
+    #[serde(default, deserialize_with = "de_string")] action: String,
+    #[serde(default, deserialize_with = "de_string")] name: String,
+    #[serde(default, deserialize_with = "de_string")] new: String,
+}
+#[derive(Default, Deserialize)]
+struct ClipFolderReq {
+    #[serde(default, deserialize_with = "de_string_vec")] ids: Vec<String>,
+    #[serde(default, deserialize_with = "de_string")] folder: String,
+}
+#[derive(Default, Deserialize)]
+struct ClipFavoriteReq {
+    #[serde(default, deserialize_with = "de_string")] id: String,
+    #[serde(default, deserialize_with = "de_bool")] fav: bool,
+}
+#[derive(Default, Deserialize)]
+struct ClipRenameReq {
+    #[serde(default, deserialize_with = "de_string")] id: String,
+    #[serde(default, deserialize_with = "de_string")] title: String,
+}
+#[derive(Default, Deserialize)]
+struct IdReq { #[serde(default, deserialize_with = "de_string")] id: String }
+#[derive(Default, Deserialize)]
+struct ClipTrimReq {
+    #[serde(default, deserialize_with = "de_string")] id: String,
+    #[serde(default, deserialize_with = "de_opt_f64")] start: Option<f64>,
+    #[serde(default, deserialize_with = "de_opt_f64")] end: Option<f64>,
+}
+#[derive(Default, Deserialize)]
+struct ClipExportReq {
+    #[serde(default, deserialize_with = "de_string")] id: String,
+    #[serde(default, deserialize_with = "de_string")] preset: String,
+    #[serde(default, deserialize_with = "de_opt_f64")] focus: Option<f64>,
+}
+#[derive(Default, Deserialize)]
+struct ReelReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_string_vec")] ids: Vec<String>,
+    #[serde(default, deserialize_with = "de_bool")] intro: bool,
+}
+#[derive(Default, Deserialize)]
+struct HighlightsReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_value_vec")] ranges: Vec<Value>,
+    #[serde(default, deserialize_with = "de_bool")] intro: bool,
+    #[serde(default, deserialize_with = "de_string")] title: String,
+    #[serde(default)] music: Value,
+    #[serde(default, deserialize_with = "de_opt_f64")] vertical: Option<f64>,
+    #[serde(default, deserialize_with = "de_string")] mode: String,
+    #[serde(default, deserialize_with = "de_bool")] rank: bool,
+    #[serde(default, deserialize_with = "de_batch")] batch: Option<(i64, i64)>,
+}
+#[derive(Default, Deserialize)]
+struct GameReq { #[serde(default, deserialize_with = "de_string")] game: String }
+#[derive(Default, Deserialize)]
+struct LoudnessReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_value_vec")] ranges: Vec<Value>,
+}
+#[derive(Default, Deserialize)]
+struct OpenProfileReq {
+    #[serde(default, deserialize_with = "de_string")] region: String,
+    #[serde(default, deserialize_with = "de_string")] name: String,
+    #[serde(default, deserialize_with = "de_string")] tag: String,
+}
+#[derive(Default, Deserialize)]
+struct KeepGameReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_bool")] keep: bool,
+}
+#[derive(Default, Deserialize)]
+struct CleanStorageReq { #[serde(default, deserialize_with = "de_string")] what: String }
+#[derive(Default, Deserialize)]
+struct OutputFolderReq {
+    #[serde(default, deserialize_with = "de_string")] path: String,
+    #[serde(default, rename = "move", deserialize_with = "de_bool")] mv: bool,
+}
+#[derive(Default, Deserialize)]
+struct GameSkinReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_opt_i64")] skin: Option<i64>,
+}
+#[derive(Default, Deserialize)]
+struct MomentsReq {
+    #[serde(default, deserialize_with = "de_string")] game: String,
+    #[serde(default, deserialize_with = "de_value_vec")] moments: Vec<Value>,
+}
+#[derive(Default, Deserialize)]
+struct HotkeyPauseReq { #[serde(default, deserialize_with = "de_bool")] paused: bool }
+#[derive(Default, Deserialize)]
+struct NavigateReq { #[serde(default, deserialize_with = "de_string")] page: String }
 
 async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
     let app = cx.app.clone();
@@ -214,8 +346,9 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             json_resp(json!({"applied": applied, "settings": app.settings.all(), "options": app.options()}))
         }
         "/api/open-link" => {
+            let r: OpenLinkReq = req(body);
             let base = format!("https://github.com/{}", crate::UPDATE_REPO);
-            let url = match s(&body, "which").as_str() {
+            let url = match r.which.as_str() {
                 "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
                 "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), "donate" => Some(crate::supporters::DONATE_URL.to_string()), _ => None,
             };
@@ -223,52 +356,48 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             ok(url.is_some())
         }
         "/api/folders" => {
-            let done = app.library().edit_folder(&s(&body, "action"), &s(&body, "name"), &s(&body, "new"));
+            let r: FoldersReq = req(body);
+            let done = app.library().edit_folder(&r.action, &r.name, &r.new);
             json_resp(json!({"ok": done, "folders": app.library().folders()}))
         }
         "/api/clip/folder" => {
-            let ids: Vec<String> = body.get("ids").and_then(Value::as_array).into_iter().flatten()
-                .filter_map(|v| v.as_str().map(String::from)).take(500).collect();
-            ok(app.library().set_folder(&ids, &s(&body, "folder")))
+            let mut r: ClipFolderReq = req(body);
+            r.ids.truncate(500);
+            ok(app.library().set_folder(&r.ids, &r.folder))
         }
-        "/api/clip/favorite" => { app.set_favorite(&s(&body, "id"), body.get("fav").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
-        "/api/clip/rename" => { app.library().rename(&s(&body, "id"), &s(&body, "title")); ok(true) }
-        "/api/clip/delete" => { app.delete_clip(&s(&body, "id")); ok(true) }
+        "/api/clip/favorite" => { let r: ClipFavoriteReq = req(body); app.set_favorite(&r.id, r.fav); ok(true) }
+        "/api/clip/rename" => { let r: ClipRenameReq = req(body); app.library().rename(&r.id, &r.title); ok(true) }
+        "/api/clip/delete" => { let r: IdReq = req(body); app.delete_clip(&r.id); ok(true) }
         "/api/clip/edit" => {
-            let id = s(&body, "id");
-            let key = blocking(move || app.clip_project(&id)).await;
+            let r: IdReq = req(body);
+            let key = blocking(move || app.clip_project(&r.id)).await;
             json_resp(json!({"ok": key.is_some(), "game": key}))
         }
         "/api/clip/trim" => {
-            let (a, b) = (body.get("start").and_then(Value::as_f64), body.get("end").and_then(Value::as_f64));
-            ok(match (a, b) { (Some(a), Some(b)) => app.trim_clip(&s(&body, "id"), a, b), _ => false })
+            let r: ClipTrimReq = req(body);
+            ok(match (r.start, r.end) { (Some(a), Some(b)) => app.trim_clip(&r.id, a, b), _ => false })
         }
         "/api/clip/export" => {
-            let focus = body.get("focus").and_then(Value::as_f64).filter(|f| f.is_finite()).unwrap_or(0.5);
-            let (id, preset) = (s(&body, "id"), s(&body, "preset"));
-            ok(blocking(move || app.export_clip(&id, &preset, focus)).await)
+            let r: ClipExportReq = req(body);
+            let focus = r.focus.filter(|f| f.is_finite()).unwrap_or(0.5);
+            ok(blocking(move || app.export_clip(&r.id, &r.preset, focus)).await)
         }
-        "/api/clip/upload" => ok(app.upload_clip(&s(&body, "id"))),
+        "/api/clip/upload" => { let r: IdReq = req(body); ok(app.upload_clip(&r.id)) }
         "/api/reel" => {
-            let ids: Vec<String> = body.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
-            ok(app.custom_reel(&s(&body, "game"), &ids, body.get("intro").and_then(Value::as_bool).unwrap_or(false)))
+            let r: ReelReq = req(body);
+            ok(app.custom_reel(&r.game, &r.ids, r.intro))
         }
         "/api/highlights" => {
-            let ranges = body.get("ranges").and_then(Value::as_array).cloned().unwrap_or_default();
-            let vertical = body.get("vertical").and_then(Value::as_f64).filter(|v| v.is_finite());
-            let batch = body.get("batch").and_then(Value::as_array).and_then(|b| {
-                let (i, n) = (b.first()?.as_i64()?, b.get(1)?.as_i64()?);
-                (b.len() == 2 && 1 <= i && i <= n && n <= 500).then_some((i, n))
-            });
-            let ok_ = blocking(move || app.export_highlights(&s(&body, "game"), &ranges, body.get("intro").and_then(Value::as_bool).unwrap_or(false),
-                &s(&body, "title"), body.get("music").unwrap_or(&Value::Null), vertical, &s(&body, "mode"), body.get("rank").and_then(Value::as_bool).unwrap_or(false), batch)).await;
+            let r: HighlightsReq = req(body);
+            let vertical = r.vertical.filter(|v| v.is_finite());
+            let ok_ = blocking(move || app.export_highlights(&r.game, &r.ranges, r.intro,
+                &r.title, &r.music, vertical, &r.mode, r.rank, r.batch)).await;
             ok(ok_)
         }
-        "/api/rank" => { let g = s(&body, "game"); json_resp(json!({"rank": blocking(move || app.rank(&g)).await})) }
+        "/api/rank" => { let r: GameReq = req(body); json_resp(json!({"rank": blocking(move || app.rank(&r.game)).await})) }
         "/api/loudness" => {
-            let ranges = body.get("ranges").and_then(Value::as_array).cloned().unwrap_or_default();
-            let g = s(&body, "game");
-            json_resp(json!({"db": blocking(move || app.loudness(&g, &ranges)).await}))
+            let r: LoudnessReq = req(body);
+            json_resp(json!({"db": blocking(move || app.loudness(&r.game, &r.ranges)).await}))
         }
         "/api/music/add" => {
             let picked = blocking(|| rfd::FileDialog::new().set_title("Choose a song for your highlight videos")
@@ -276,16 +405,17 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let added = picked.as_ref().and_then(|p| app.add_music(p));
             json_resp(json!({"ok": added.is_some(), "id": added, "cancelled": picked.is_none(), "music": app.music()}))
         }
-        "/api/music/remove" => json_resp(json!({"ok": app.remove_music(&s(&body, "id")), "music": app.music()})),
+        "/api/music/remove" => { let r: IdReq = req(body); json_resp(json!({"ok": app.remove_music(&r.id), "music": app.music()})) }
         "/api/open-profile" => {
-            let region = Some(s(&body, "region")).filter(|r| !r.is_empty()).unwrap_or_else(|| app.region());
-            let url = crate::lcu::opgg_url(&region, &s(&body, "name"), &s(&body, "tag"));
+            let r: OpenProfileReq = req(body);
+            let region = Some(r.region).filter(|s| !s.is_empty()).unwrap_or_else(|| app.region());
+            let url = crate::lcu::opgg_url(&region, &r.name, &r.tag);
             if let Some(u) = &url { winutil::open_url(u); }
             ok(url.is_some())
         }
-        "/api/game/keep" => ok(app.keep_game(&s(&body, "game"), body.get("keep").and_then(Value::as_bool).unwrap_or(false))),
-        "/api/storage/clean" => { let w = s(&body, "what"); json_resp(json!({"removed": blocking(move || app.clean(&w)).await})) }
-        "/api/smart/make" => ok(app.smart_video_now(&s(&body, "game"))),
+        "/api/game/keep" => { let r: KeepGameReq = req(body); ok(app.keep_game(&r.game, r.keep)) }
+        "/api/storage/clean" => { let r: CleanStorageReq = req(body); json_resp(json!({"removed": blocking(move || app.clean(&r.what)).await})) }
+        "/api/smart/make" => { let r: GameReq = req(body); ok(app.smart_video_now(&r.game)) }
         "/api/weekly" => ok(blocking(move || app.make_weekly(None, None)).await),
         "/api/taste/reset" => { app.taste.reset(); ok(true) }
         "/api/pick-folder" => {
@@ -295,35 +425,36 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             json_resp(json!({"chosen": chosen.map(|p| p.display().to_string()), "current": cur}))
         }
         "/api/output-folder" => {
-            let (p, mv) = (s(&body, "path"), body.get("move").and_then(Value::as_bool).unwrap_or(false));
+            let r: OutputFolderReq = req(body);
             let a = app.clone();
-            let done = blocking(move || a.change_output(&p, mv)).await;
+            let done = blocking(move || a.change_output(&r.path, r.mv)).await;
             json_resp(json!({"ok": done, "settings": app.settings.all()}))
         }
         "/api/game/skin" => {
-            let key = s(&body, "game");
-            let Some(skin) = body.get("skin").and_then(Value::as_i64) else { return ok(false) };
+            let r: GameSkinReq = req(body);
+            let Some(skin) = r.skin else { return ok(false) };
             let lib = app.library();
-            let known = lib.game(&key).is_some();
-            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&key, m); }
+            let known = lib.game(&r.game).is_some();
+            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&r.game, m); }
             ok(known)
         }
         "/api/moments" => {
-            let clean: Vec<Value> = body.get("moments").and_then(Value::as_array).into_iter().flatten().take(500)
+            let r: MomentsReq = req(body);
+            let clean: Vec<SavedMoment> = r.moments.iter().take(500)
                 .filter_map(|m| clean_moment(m.as_object()?)).collect();
             let mut m = Map::new(); m.insert("moments".into(), json!(clean));
-            app.library().set_game(&s(&body, "game"), m); ok(true)
+            app.library().set_game(&r.game, m); ok(true)
         }
         "/api/reveal" => {
             let lib = app.library();
-            let id = s(&body, "id");
-            let p = if id.is_empty() { None } else { lib.path(&id) };
+            let r: IdReq = req(body);
+            let p = if r.id.is_empty() { None } else { lib.path(&r.id) };
             let _ = std::fs::create_dir_all(&lib.folder);
             winutil::reveal(&lib.folder, p.as_deref()); ok(true)
         }
         "/api/clip/save" => { let a = app.clone(); ok(blocking(move || a.save_manual()).await) }
-        "/api/hotkey/pause" => { app.pause_hotkey(body.get("paused").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
-        "/api/navigate" => { app.navigate(&s(&body, "page")); ok(true) }
+        "/api/hotkey/pause" => { let r: HotkeyPauseReq = req(body); app.pause_hotkey(r.paused); ok(true) }
+        "/api/navigate" => { let r: NavigateReq = req(body); app.navigate(&r.page); ok(true) }
         "/api/update/check" => { let a = app.clone(); json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true})) }
         "/api/update/install" => ok(app.install_update()),
         "/api/quit" => { let q = cx.quit.clone(); tokio::spawn(async move { q() }); ok(true) }
@@ -333,7 +464,7 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
 }
 
 /// An edited moment from the editor, kept to known fields and sane sizes.
-fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
+fn clean_moment(m: &Map<String, Value>) -> Option<SavedMoment> {
     let num = |k: &str| m.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()));
     let (start, end) = (num("start")?, num("end")?);
     if end - start < 0.5 { return None; }
@@ -344,10 +475,21 @@ fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
         m.get(k).and_then(Value::as_array).into_iter().flatten().take(n)
             .map(|v| match v { Value::String(s) => s.chars().take(len).collect(), v => v.to_string() }).collect()
     };
-    Some(json!({"id": txt("id", "", 16), "start": start, "end": end, "key": num("key").unwrap_or(start),
-                "title": txt("title", "Moment", 120), "kind": txt("kind", "manual", 20), "score": m.get("score").cloned().unwrap_or(Value::Null),
-                "kinds": list("kinds", 10, 20), "tags": list("tags", 10, 60), "game_time": m.get("game_time").cloned().unwrap_or(Value::Null),
-                "picked": m.get("picked").and_then(Value::as_bool).unwrap_or(false)}))
+    let opt_num = |k: &str| m.get(k).and_then(|v| match v { Value::Number(n) => Some(n.clone()), _ => None });
+    Some(SavedMoment {
+        id: txt("id", "", 16),
+        start,
+        end,
+        key: num("key").unwrap_or(start),
+        title: txt("title", "Moment", 120),
+        kind: txt("kind", "manual", 20),
+        kinds: list("kinds", 10, 20),
+        score: opt_num("score"),
+        tags: list("tags", 10, 60),
+        game_time: opt_num("game_time"),
+        picked: m.get("picked").and_then(Value::as_bool).unwrap_or(false),
+        extra: Map::new(),
+    })
 }
 
 #[cfg(test)]
@@ -412,12 +554,79 @@ mod tests {
             "picked": true
         }).as_object().unwrap().clone();
         let cleaned = clean_moment(&raw).unwrap();
-        assert_eq!(cleaned["id"].as_str().unwrap().len(), 16);
-        assert_eq!(cleaned["title"].as_str().unwrap().len(), 120);
-        assert_eq!(cleaned["start"], json!(5.5));
-        assert_eq!(cleaned["key"], json!(5.5));
-        assert_eq!(cleaned["kind"], json!("manual"));
-        assert_eq!(cleaned["picked"], json!(true));
-        assert_eq!(cleaned["tags"].as_array().unwrap().len(), 10);
+        assert_eq!(cleaned.id.len(), 16);
+        assert_eq!(cleaned.title.len(), 120);
+        assert_eq!(cleaned.start, 5.5);
+        assert_eq!(cleaned.key, 5.5);
+        assert_eq!(cleaned.kind, "manual");
+        assert!(cleaned.picked);
+        assert_eq!(cleaned.tags.len(), 10);
+
+        let with_nums = json!({"start": 1.0, "end": 5.0, "score": 5, "game_time": 120.5}).as_object().unwrap().clone();
+        let cn = clean_moment(&with_nums).unwrap();
+        let cnv = serde_json::to_value(&cn).unwrap();
+        assert_eq!(cnv["score"], json!(5));
+        assert_eq!(cnv["game_time"], json!(120.5));
+    }
+
+    #[test]
+    fn typed_requests_lenient_parsing() {
+        let map = |v: Value| v.as_object().unwrap().clone();
+
+        // Number where string is expected, null, and missing
+        let r: ClipRenameReq = req(map(json!({"id": 12345, "title": null})));
+        assert_eq!(r.id, "12345");
+        assert_eq!(r.title, "");
+
+        let r: FoldersReq = req(map(json!({"action": "rename", "name": 42})));
+        assert_eq!(r.action, "rename");
+        assert_eq!(r.name, "42");
+        assert_eq!(r.new, "");
+
+        // Wrong type on one field does not drop sibling fields
+        let r: ClipFavoriteReq = req(map(json!({"id": "clip.mp4", "fav": "yes"})));
+        assert_eq!(r.id, "clip.mp4");
+        assert!(!r.fav);
+
+        let r: ClipTrimReq = req(map(json!({"id": "clip.mp4", "start": "bad", "end": 10.5})));
+        assert_eq!(r.id, "clip.mp4");
+        assert_eq!(r.start, None);
+        assert_eq!(r.end, Some(10.5));
+
+        // Array skips non-strings, folder accepts number
+        let r: ClipFolderReq = req(map(json!({"ids": ["a.mp4", 42, null, "b.mp4"], "folder": 7})));
+        assert_eq!(r.ids, vec!["a.mp4", "b.mp4"]);
+        assert_eq!(r.folder, "7");
+
+        // Renamed field "move"
+        let r: OutputFolderReq = req(map(json!({"path": r"D:\Clips", "move": true})));
+        assert_eq!(r.path, r"D:\Clips");
+        assert!(r.mv);
+
+        // Highlights batch bounds, music passthrough, vertical leniency
+        let r: HighlightsReq = req(map(json!({
+            "game": 20261202, "ranges": [{"start": 1, "end": 5}], "intro": true,
+            "title": "My Reel", "music": {"id": "rise"}, "vertical": 0.5, "mode": "ranked", "rank": true, "batch": [1, 3]
+        })));
+        assert_eq!(r.game, "20261202");
+        assert_eq!(r.ranges.len(), 1);
+        assert!(r.intro);
+        assert_eq!(r.music, json!({"id": "rise"}));
+        assert_eq!(r.vertical, Some(0.5));
+        assert!(r.rank);
+        assert_eq!(r.batch, Some((1, 3)));
+
+        for bad_batch in [json!([0, 3]), json!([4, 3]), json!([1, 501]), json!([1]), json!("bad"), Value::Null] {
+            let r: HighlightsReq = req(map(json!({"batch": bad_batch})));
+            assert_eq!(r.batch, None);
+        }
+
+        // GameSkinReq
+        let r: GameSkinReq = req(map(json!({"game": 99, "skin": 3})));
+        assert_eq!(r.game, "99");
+        assert_eq!(r.skin, Some(3));
+        let r: GameSkinReq = req(map(json!({"game": "g1", "skin": "3"})));
+        assert_eq!(r.game, "g1");
+        assert_eq!(r.skin, None);
     }
 }

@@ -7,7 +7,8 @@
 //! close escape 3, victory 3.
 
 use parking_lot::Mutex;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -191,10 +192,27 @@ impl Detector {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct HighlightMeta {
+    pub title: String,
+    pub kind: String,
+    #[serde(default)]
+    pub kinds: Vec<String>,
+    #[serde(default)]
+    pub score: Option<f64>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub force: bool,
+    pub key_at: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 // -- grouping moments into windows -------------------------------------------------------------
 struct Window { moments: Vec<Moment>, first: f64, last: f64 }
 
-pub type SaveFn = Box<dyn Fn(f64, f64, Value) + Send + Sync>;
+pub type SaveFn = Box<dyn Fn(f64, f64, HighlightMeta) + Send + Sync>;
 
 struct State {
     recent: VecDeque<Moment>,
@@ -279,7 +297,7 @@ impl Collector {
         for w in due { self.finish(w); }
     }
 
-    fn summarize(&self, w: &Window) -> Value {
+    fn summarize(&self, w: &Window) -> HighlightMeta {
         let ms = &w.moments;
         let mut score: f64 = ms.iter().map(|m| m.score).sum();
         let mut tags: Vec<(i32, String, &str)> = ms.iter().flat_map(|m| m.tags.clone()).collect();
@@ -304,13 +322,21 @@ impl Collector {
         kinds.sort(); kinds.dedup();
         let mut seen = vec![];
         for t in &tags { if !seen.contains(&t.1) { seen.push(t.1.clone()); } }
-        json!({"title": title, "kind": kind, "kinds": kinds, "score": (score * 10.0).round() / 10.0,
-               "tags": seen, "force": ms.iter().any(|m| m.force), "key_at": best})
+        HighlightMeta {
+            title,
+            kind: kind.into(),
+            kinds: kinds.into_iter().map(String::from).collect(),
+            score: Some((score * 10.0).round() / 10.0),
+            tags: seen,
+            force: ms.iter().any(|m| m.force),
+            key_at: best,
+            extra: Map::new(),
+        }
     }
 
     fn finish(&self, w: Window) {
         let meta = self.summarize(&w);
-        if meta["score"].as_f64().unwrap_or(0.0) < self.threshold && meta["force"] != true { return; }
+        if meta.score.unwrap_or(0.0) < self.threshold && !meta.force { return; }
         let end = w.last + self.post;
         let start = (w.first - self.pre).max(end - self.max_seconds);
         (self.save)(start, end, meta);
@@ -339,6 +365,7 @@ fn absorb(w: &mut Window, m: Moment) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     fn opts() -> Opts { ["clip_kills", "clip_fights", "clip_objectives", "clip_escapes"].iter().map(|k| (k.to_string(), true)).collect() }
     fn players() -> Vec<Value> {
         vec![json!({"riotId": "Me#EUW", "championName": "Ahri", "team": "ORDER"}),
@@ -376,7 +403,7 @@ mod tests {
         c.flush();
         let s = saved.lock();
         assert_eq!(s.len(), 1);
-        assert_eq!(s[0].2["title"], "Solo kill on Zed");
+        assert_eq!(s[0].2.title, "Solo kill on Zed");
         assert_eq!((s[0].0, s[0].1), (85.0, 108.0));
     }
 
@@ -398,7 +425,7 @@ mod tests {
     struct Scenario {
         det: Detector,
         col: Arc<Collector>,
-        saved: Arc<Mutex<Vec<(f64, f64, Value)>>>,
+        saved: Arc<Mutex<Vec<(f64, f64, HighlightMeta)>>>,
         t: f64,
     }
 
@@ -424,7 +451,7 @@ mod tests {
             self.t += dt;
             if let Some(m) = self.det.on_health(Some(ratio), self.t) { self.col.add(m); }
         }
-        fn done(&self) -> Vec<Value> {
+        fn done(&self) -> Vec<HighlightMeta> {
             self.col.flush();
             self.saved.lock().iter().map(|(_, _, m)| m.clone()).collect()
         }
@@ -434,7 +461,7 @@ mod tests {
     fn solo_kill() {
         let mut s = Scenario::new("balanced", false);
         s.ev(kill("Me", "Zed", &[]), 1.0);
-        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        let titles: Vec<_> = s.done().into_iter().map(|c| c.title).collect();
         assert_eq!(titles, vec!["Solo kill on Zed"]);
     }
 
@@ -464,9 +491,9 @@ mod tests {
         s.ev(json!({"EventName": "Ace", "Acer": "Me", "AcingTeam": "ORDER"}), 0.05);
         let clips = s.done();
         assert_eq!(clips.len(), 1);
-        assert_eq!(clips[0]["title"], "Double kill · Teamfight won 3–1");
-        assert!(clips[0]["tags"].as_array().unwrap().contains(&json!("Ace")));
-        assert!(clips[0]["score"].as_f64().unwrap() >= 15.0);
+        assert_eq!(clips[0].title, "Double kill · Teamfight won 3–1");
+        assert!(clips[0].tags.contains(&"Ace".to_string()));
+        assert!(clips[0].score.unwrap() >= 15.0);
     }
 
     #[test]
@@ -480,11 +507,8 @@ mod tests {
         s.ev(json!({"EventName": "Ace", "Acer": "Ally", "AcingTeam": "ORDER"}), 0.05);
         let clips = s.done();
         assert_eq!(clips.len(), 1);
-        assert!(!clips[0]["kinds"].as_array().unwrap().contains(&json!("fight")));
-        assert!(!clips[0]["tags"].as_array().unwrap().iter().any(|t| {
-            let t = t.as_str().unwrap_or("");
-            t.contains("Teamfight") || t == "Ace"
-        }));
+        assert!(!clips[0].kinds.contains(&"fight".to_string()));
+        assert!(!clips[0].tags.iter().any(|t| t.contains("Teamfight") || t == "Ace"));
     }
 
     #[test]
@@ -496,8 +520,8 @@ mod tests {
         s.col.flush();
         let mut clips = s.saved.lock().clone();
         clips.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let kinds: Vec<_> = clips.iter().map(|c| c.2["kinds"].clone()).collect();
-        assert_eq!(kinds, vec![json!(["fight", "kill"]), json!(["death"])]);
+        let kinds: Vec<_> = clips.iter().map(|c| c.2.kinds.clone()).collect();
+        assert_eq!(kinds, vec![vec!["fight".to_string(), "kill".to_string()], vec!["death".to_string()]]);
         assert!(clips[0].0 < clips[1].0);
     }
 
@@ -512,9 +536,9 @@ mod tests {
         s.col.flush();
         let mut clips = s.saved.lock().clone();
         clips.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let kinds: Vec<_> = clips.iter().map(|c| c.2["kinds"].clone()).collect();
-        assert!(kinds.contains(&json!(["death"])));
-        assert!(!kinds.iter().any(|k| *k != json!(["death"]) && k.as_array().unwrap().contains(&json!("death"))));
+        let kinds: Vec<_> = clips.iter().map(|c| c.2.kinds.clone()).collect();
+        assert!(kinds.contains(&vec!["death".to_string()]));
+        assert!(!kinds.iter().any(|k| k != &vec!["death".to_string()] && k.contains(&"death".to_string())));
     }
 
     #[test]
@@ -522,7 +546,7 @@ mod tests {
         let mut s = Scenario::new("best", false);
         s.det.prime(&[kill("Zed", "Ally", &[]), kill("Zed", "Ally2", &[]), kill("Zed", "Ally", &[])]);
         s.ev(kill("Me", "Zed", &["Ally"]), 1.0);
-        assert_eq!(s.done()[0]["title"], "Shutdown on Zed");
+        assert_eq!(s.done()[0].title, "Shutdown on Zed");
     }
 
     #[test]
@@ -531,7 +555,7 @@ mod tests {
         s.hp(0.9, 0.5);
         s.hp(0.12, 0.5);
         s.ev(kill("Me", "Zed", &["Ally"]), 0.5);
-        assert!(s.done()[0]["title"].as_str().unwrap().starts_with("Outplay on Zed"));
+        assert!(s.done()[0].title.starts_with("Outplay on Zed"));
     }
 
     #[test]
@@ -540,7 +564,7 @@ mod tests {
         s.hp(0.8, 0.5);
         s.hp(0.1, 0.5);
         for _ in 0..9 { s.hp(0.1, 0.5); }
-        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        let titles: Vec<_> = s.done().into_iter().map(|c| c.title).collect();
         assert_eq!(titles, vec!["Close escape"]);
     }
 
@@ -563,7 +587,7 @@ mod tests {
         s.hp(0.8, 1.0);
         s.hp(0.1, 0.5);
         for _ in 0..9 { s.hp(0.1, 0.5); }
-        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        let titles: Vec<_> = s.done().into_iter().map(|c| c.title).collect();
         assert_eq!(titles, vec!["Double kill · Solo kill on Zed", "Close escape"]);
     }
 
@@ -571,7 +595,7 @@ mod tests {
     fn dragon_steal() {
         let mut s = Scenario::new("best", false);
         s.ev(json!({"EventName": "DragonKill", "KillerName": "Me", "Stolen": "True", "Assisters": []}), 1.0);
-        assert_eq!(s.done()[0]["title"], "Dragon steal");
+        assert_eq!(s.done()[0].title, "Dragon steal");
     }
 
     #[test]
@@ -580,6 +604,24 @@ mod tests {
         assert!(!s_off.ev(kill("Zed", "Me", &[]), 1.0).unwrap().involved);
         let mut s_on = Scenario::new("balanced", true);
         s_on.ev(kill("Zed", "Me", &[]), 1.0);
-        assert_eq!(s_on.done()[0]["kind"], "death");
+        assert_eq!(s_on.done()[0].kind, "death");
+    }
+
+    #[test]
+    fn highlight_meta_round_trip() {
+        let raw = r#"{"title":"Double kill · Teamfight won 3–1","kind":"kill","kinds":["fight","kill"],"score":15.5,"tags":["Double kill","Teamfight won 3–1","Ace"],"force":false,"key_at":1000.15}"#;
+        let parsed: HighlightMeta = serde_json::from_str(raw).unwrap();
+        assert_eq!(serde_json::to_string(&parsed).unwrap(), raw);
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+
+        let old = r#"{"title":"Saved moment","kind":"manual","score":null,"key_at":42.5,"legacy_note":"from python"}"#;
+        let parsed_old: HighlightMeta = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed_old.score, None);
+        assert!(parsed_old.kinds.is_empty());
+        assert!(!parsed_old.force);
+        assert_eq!(parsed_old.extra.get("legacy_note"), Some(&json!("from python")));
+        let out = serde_json::to_value(&parsed_old).unwrap();
+        assert_eq!(out["score"], Value::Null);
+        assert_eq!(out["legacy_note"], json!("from python"));
     }
 }
