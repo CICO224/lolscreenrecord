@@ -13,14 +13,16 @@ use std::time::Duration;
 
 use crate::capture::{self, find_game, make_thumbnail, now, probe_duration, CaptureConfig, CaptureSession};
 use crate::core::App;
-use crate::highlights::{threshold, Collector, Detector, HighlightMeta, Moment};
 #[allow(unused_imports)]
 use crate::exports;
+use crate::highlights::{threshold, Collector, Detector, HighlightMeta, Moment};
 use crate::library::{de_opt_opt_string, de_opt_string, num_f64, PlayerItem, SavedMoment, TimelinePoint};
 use crate::live::{self, name_key, same_player, Feed};
 use crate::settings::data_dir;
 
-fn is_false(b: &bool) -> bool { !*b }
+fn is_false(b: &bool) -> bool {
+    !*b
+}
 
 /// One logged kill or objective event for the editor and Review timelines.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -33,7 +35,11 @@ pub struct GameEvent {
     pub killer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub victim: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_string"
+    )]
     pub vteam: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assists: Option<Vec<String>>,
@@ -41,7 +47,11 @@ pub struct GameEvent {
     pub stolen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_string"
+    )]
     pub me: Option<Option<String>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -122,9 +132,24 @@ pub struct Scoreboard {
 
 pub const RING_SECONDS: u32 = 180; // the replay buffer; bounds the longest automatic clip
 #[allow(dead_code)]
-const CLIP_KINDS: [(&str, &str); 6] = [("kill", "clip_kills"), ("fight", "clip_fights"), ("objective", "clip_objectives"),
-    ("escape", "clip_escapes"), ("assist", "clip_assists"), ("death", "clip_deaths")];
-const OBJ_KEYS: [&str; 8] = ["kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors"];
+const CLIP_KINDS: [(&str, &str); 6] = [
+    ("kill", "clip_kills"),
+    ("fight", "clip_fights"),
+    ("objective", "clip_objectives"),
+    ("escape", "clip_escapes"),
+    ("assist", "clip_assists"),
+    ("death", "clip_deaths"),
+];
+const OBJ_KEYS: [&str; 8] = [
+    "kills",
+    "dragons",
+    "barons",
+    "heralds",
+    "grubs",
+    "atakhan",
+    "towers",
+    "inhibitors",
+];
 
 /// What's going on in the current game (behind App::rec).
 #[derive(Default)]
@@ -146,48 +171,100 @@ pub struct Rec {
     dead_times: Vec<(f64, f64)>,
     dead_since: Option<f64>,
     smart_parts: Vec<(f64, PathBuf, PartMeta)>, // highlights kept aside for the Smart clipper (no Full game)
-    game_clips: Vec<GameClipSummary>,            // this game's highlights, for the post-game notification
+    game_clips: Vec<GameClipSummary>,           // this game's highlights, for the post-game notification
     force_screen: bool,
     restarts: u32,
     pub skipped: Option<String>, // this game's mode is off in Settings › Recording: its name, and nothing is recorded
 }
 
 impl Rec {
-    pub fn champion(&self) -> Option<String> { self.champ(self.player.as_deref()) }
-    fn champ(&self, name: Option<&str>) -> Option<String> { self.champions.get(&name_key(name?)).cloned() }
+    pub fn champion(&self) -> Option<String> {
+        self.champ(self.player.as_deref())
+    }
+    fn champ(&self, name: Option<&str>) -> Option<String> {
+        self.champions.get(&name_key(name?)).cloned()
+    }
     fn who(&self, name: Option<&str>) -> String {
         match name {
             None | Some("") => "?".into(),
-            Some(n) if n.starts_with("Minion_") || n.starts_with("SRU_") || n.contains("Turret") =>
-                if n.starts_with("Minion") { "Minion".into() } else if n.contains("Turret") { "Turret".into() } else { "Monster".into() },
-            Some(n) => self.champ(Some(n)).unwrap_or_else(|| n.split('#').next().unwrap_or(n).to_string()),
+            Some(n) if n.starts_with("Minion_") || n.starts_with("SRU_") || n.contains("Turret") => {
+                if n.starts_with("Minion") {
+                    "Minion".into()
+                } else if n.contains("Turret") {
+                    "Turret".into()
+                } else {
+                    "Monster".into()
+                }
+            }
+            Some(n) => self
+                .champ(Some(n))
+                .unwrap_or_else(|| n.split('#').next().unwrap_or(n).to_string()),
         }
     }
-    fn team_of(&self, name: Option<&str>) -> Option<String> { self.teams.get(&name_key(name?)).cloned() }
-    pub fn game_clock(&self, wall: f64) -> Option<f64> { self.clock.map(|(w, g)| (g + wall - w).max(0.0)) }
+    fn team_of(&self, name: Option<&str>) -> Option<String> {
+        self.teams.get(&name_key(name?)).cloned()
+    }
+    pub fn game_clock(&self, wall: f64) -> Option<f64> {
+        self.clock.map(|(w, g)| (g + wall - w).max(0.0))
+    }
 
     /// What an event scores ("kills", "dragons", "towers"...) and for which team.
     fn credit(&self, ev: &Value) -> (Option<&'static str>, Option<String>) {
         let name = ev["EventName"].as_str().unwrap_or("");
-        let key = match name { "ChampionKill" => "kills", "DragonKill" => "dragons", "BaronKill" => "barons", "HeraldKill" => "heralds",
-            "HordeKill" => "grubs", "AtakhanKill" => "atakhan", "TurretKilled" => "towers", "InhibKilled" => "inhibitors", _ => return (None, None) };
-        let other = |t: &str| if t == "ORDER" { "CHAOS".to_string() } else { "ORDER".to_string() };
+        let key = match name {
+            "ChampionKill" => "kills",
+            "DragonKill" => "dragons",
+            "BaronKill" => "barons",
+            "HeraldKill" => "heralds",
+            "HordeKill" => "grubs",
+            "AtakhanKill" => "atakhan",
+            "TurretKilled" => "towers",
+            "InhibKilled" => "inhibitors",
+            _ => return (None, None),
+        };
+        let other = |t: &str| {
+            if t == "ORDER" {
+                "CHAOS".to_string()
+            } else {
+                "ORDER".to_string()
+            }
+        };
         let killer = ev["KillerName"].as_str();
         let team = if name == "TurretKilled" || name == "InhibKilled" {
             // "Turret_T1_L_03_A" / "Barracks_T1_L1": a T1 (blue) structure fell, so red scored
             let tag = ev["TurretKilled"].as_str().or(ev["InhibKilled"].as_str()).unwrap_or("");
-            let owner = if tag.contains("_T1_") { Some("ORDER") } else if tag.contains("_T2_") { Some("CHAOS") } else { None };
-            owner.map(other).or_else(|| self.team_of(killer)).or_else(|| killer.and_then(|k|
-                if k.contains("T100") { Some("ORDER".into()) } else if k.contains("T200") { Some("CHAOS".into()) } else { None }))
+            let owner = if tag.contains("_T1_") {
+                Some("ORDER")
+            } else if tag.contains("_T2_") {
+                Some("CHAOS")
+            } else {
+                None
+            };
+            owner.map(other).or_else(|| self.team_of(killer)).or_else(|| {
+                killer.and_then(|k| {
+                    if k.contains("T100") {
+                        Some("ORDER".into())
+                    } else if k.contains("T200") {
+                        Some("CHAOS".into())
+                    } else {
+                        None
+                    }
+                })
+            })
         } else if name == "ChampionKill" {
-            self.team_of(killer).or_else(|| self.team_of(ev["VictimName"].as_str()).map(|t| other(&t)))
-        } else { self.team_of(killer) };
+            self.team_of(killer)
+                .or_else(|| self.team_of(ev["VictimName"].as_str()).map(|t| other(&t)))
+        } else {
+            self.team_of(killer)
+        };
         (Some(key), team)
     }
 
     fn count_objective(&mut self, ev: &Value) {
         if let (Some(key), Some(team)) = self.credit(ev) {
-            if let Some(t) = self.objectives.get_mut(&team) { *t.entry(key.into()).or_insert(0) += 1; }
+            if let Some(t) = self.objectives.get_mut(&team) {
+                *t.entry(key.into()).or_insert(0) += 1;
+            }
         }
     }
 
@@ -195,8 +272,16 @@ impl Rec {
     fn log_event(&mut self, ev: &Value) {
         let (Some(key), team) = self.credit(ev) else { return };
         let Some(t) = ev["EventTime"].as_f64() else { return };
-        let typ = match key { "kills" => "kill", "dragons" => "dragon", "barons" => "baron", "heralds" => "herald",
-            "grubs" => "grubs", "atakhan" => "atakhan", "towers" => "tower", _ => "inhib" };
+        let typ = match key {
+            "kills" => "kill",
+            "dragons" => "dragon",
+            "barons" => "baron",
+            "heralds" => "herald",
+            "grubs" => "grubs",
+            "atakhan" => "atakhan",
+            "towers" => "tower",
+            _ => "inhib",
+        };
         let killer = ev["KillerName"].as_str();
         let me = self.player.clone();
         let mut e = GameEvent {
@@ -214,18 +299,40 @@ impl Rec {
         };
         if key == "kills" {
             let victim = ev["VictimName"].as_str();
-            let assists: Vec<&str> = ev["Assisters"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let assists: Vec<&str> = ev["Assisters"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
             e.victim = Some(self.who(victim));
             e.vteam = Some(self.team_of(victim));
-            if !assists.is_empty() { e.assists = Some(assists.iter().map(|a| self.who(Some(a))).collect()); }
-            e.me = Some(if same_player(killer, me.as_deref()) { Some("kill".into()) } else if same_player(victim, me.as_deref()) { Some("death".into()) }
-                        else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) { Some("assist".into()) } else { None });
+            if !assists.is_empty() {
+                e.assists = Some(assists.iter().map(|a| self.who(Some(a))).collect());
+            }
+            e.me = Some(if same_player(killer, me.as_deref()) {
+                Some("kill".into())
+            } else if same_player(victim, me.as_deref()) {
+                Some("death".into())
+            } else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) {
+                Some("assist".into())
+            } else {
+                None
+            });
         } else {
-            if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) { e.stolen = Some(true); }
-            if let Some(d) = ev["DragonType"].as_str() { e.sub = Some(d.into()); }
-            if same_player(killer, me.as_deref()) { e.me = Some(Some("kill".into())); }
+            if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) {
+                e.stolen = Some(true);
+            }
+            if let Some(d) = ev["DragonType"].as_str() {
+                e.sub = Some(d.into());
+            }
+            if same_player(killer, me.as_deref()) {
+                e.me = Some(Some("kill".into()));
+            }
         }
-        if let Some(evs) = self.events.as_mut() { evs.push(e); }
+        if let Some(evs) = self.events.as_mut() {
+            evs.push(e);
+        }
     }
 
     fn reset_for_game(
@@ -244,17 +351,27 @@ impl Rec {
         for p in players {
             for k in ["riotId", "riotIdGameName", "summonerName"] {
                 if let Some(n) = p[k].as_str().filter(|n| !n.is_empty()) {
-                    if let Some(c) = p["championName"].as_str() { self.champions.insert(name_key(n), c.into()); }
-                    if let Some(t) = p["team"].as_str() { self.teams.insert(name_key(n), t.into()); }
+                    if let Some(c) = p["championName"].as_str() {
+                        self.champions.insert(name_key(n), c.into());
+                    }
+                    if let Some(t) = p["team"].as_str() {
+                        self.teams.insert(name_key(n), t.into());
+                    }
                 }
             }
         }
         let mut det = Detector::new(player, players, opts);
         det.prime(backlog);
         self.detector = Some(det);
-        self.objectives = ["ORDER", "CHAOS"].iter().map(|t| (t.to_string(), OBJ_KEYS.iter().map(|k| (k.to_string(), 0)).collect())).collect();
+        self.objectives = ["ORDER", "CHAOS"]
+            .iter()
+            .map(|t| (t.to_string(), OBJ_KEYS.iter().map(|k| (k.to_string(), 0)).collect()))
+            .collect();
         self.events = Some(vec![]);
-        for ev in backlog { self.count_objective(ev); self.log_event(ev); }
+        for ev in backlog {
+            self.count_objective(ev);
+            self.log_event(ev);
+        }
         self.game_started = Some(now());
         self.moments.clear();
         self.smart_parts.clear();
@@ -269,54 +386,95 @@ impl Rec {
     }
 }
 
-fn safe(name: &str) -> String { name.chars().filter(|c| !r#"<>:"/\|?*"#.contains(*c)).collect::<String>().trim().to_string() }
-fn local_stamp(t: Option<f64>, fmt: &str) -> String {
-    match t.and_then(|t| Local.timestamp_opt(t as i64, 0).single()) { Some(d) => d.format(fmt).to_string(), None => Local::now().format(fmt).to_string() }
+fn safe(name: &str) -> String {
+    name.chars()
+        .filter(|c| !r#"<>:"/\|?*"#.contains(*c))
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
-fn obj(v: Value) -> Map<String, Value> { match v { Value::Object(m) => m, _ => Map::new() } }
+fn local_stamp(t: Option<f64>, fmt: &str) -> String {
+    match t.and_then(|t| Local.timestamp_opt(t as i64, 0).single()) {
+        Some(d) => d.format(fmt).to_string(),
+        None => Local::now().format(fmt).to_string(),
+    }
+}
+fn obj(v: Value) -> Map<String, Value> {
+    match v {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    }
+}
 
 impl App {
-    fn me(&self) -> Arc<App> { self.this.get().and_then(|w| w.upgrade()).expect("app") }
+    fn me(&self) -> Arc<App> {
+        self.this.get().and_then(|w| w.upgrade()).expect("app")
+    }
 
     /// Get ready (encoders, microphones, the shortcut), then watch for games forever.
     pub fn start(self: &Arc<Self>) {
         let app = self.clone();
-        std::thread::Builder::new().name("engine".into()).spawn(move || {
-            app.recover_buffers();
-            app.library().import_sidecars(); // matches whose index entry is gone come back from their JSON files
-            match &app.ffmpeg {
-                Some(f) => {
-                    *app.encoders.write() = capture::detect_encoders(f);
-                    *app.microphones.write() = capture::list_microphones(f);
+        std::thread::Builder::new()
+            .name("engine".into())
+            .spawn(move || {
+                app.recover_buffers();
+                app.library().import_sidecars(); // matches whose index entry is gone come back from their JSON files
+                match &app.ffmpeg {
+                    Some(f) => {
+                        *app.encoders.write() = capture::detect_encoders(f);
+                        *app.microphones.write() = capture::list_microphones(f);
+                    }
+                    None => {
+                        *app.error.lock() = Some("FFmpeg not found. Install it with: winget install Gyan.FFmpeg".into())
+                    }
                 }
-                None => *app.error.lock() = Some("FFmpeg not found. Install it with: winget install Gyan.FFmpeg".into()),
-            }
-            app.set_hotkey();
-            app.ready.store(true, Ordering::SeqCst);
-            let a = app.clone();
-            std::thread::spawn(move || { a.cleanup(); a.backfill_queues(None); std::thread::sleep(Duration::from_secs(60)); a.weekly_check(); });
-            let w = app.clone();
-            std::thread::spawn(move || w.watchdog());
-            if app.settings.bool("vision") && !crate::vision::ready() { app.vision_changed(); } // turned on, but the files are gone
-            if app.settings.bool("voice_clip") && !crate::voice::ready() { app.voice_changed(); }
-            let u = app.clone();
-            std::thread::spawn(move || u.update_loop());
-            let client = live::LiveClient::new();
-            live::watch(&client, |f| app.handle(&client, f));
-        }).expect("engine thread");
+                app.set_hotkey();
+                app.ready.store(true, Ordering::SeqCst);
+                let a = app.clone();
+                std::thread::spawn(move || {
+                    a.cleanup();
+                    a.backfill_queues(None);
+                    std::thread::sleep(Duration::from_secs(60));
+                    a.weekly_check();
+                });
+                let w = app.clone();
+                std::thread::spawn(move || w.watchdog());
+                if app.settings.bool("vision") && !crate::vision::ready() {
+                    app.vision_changed();
+                } // turned on, but the files are gone
+                if app.settings.bool("voice_clip") && !crate::voice::ready() {
+                    app.voice_changed();
+                }
+                let u = app.clone();
+                std::thread::spawn(move || u.update_loop());
+                let client = live::LiveClient::new();
+                live::watch(&client, |f| app.handle(&client, f));
+            })
+            .expect("engine thread");
     }
 
     pub fn set_hotkey(&self) {
         let combo = self.settings.str("hotkey");
         let app = self.me();
-        let ok = self.hotkey.lock().set(&combo, Arc::new(move || { app.save_manual(); }));
-        if !ok && !combo.is_empty() { eprintln!("hotkey {combo} unavailable"); }
+        let ok = self.hotkey.lock().set(
+            &combo,
+            Arc::new(move || {
+                app.save_manual();
+            }),
+        );
+        if !ok && !combo.is_empty() {
+            eprintln!("hotkey {combo} unavailable");
+        }
     }
 
     pub fn encoder(&self) -> String {
         let want = self.settings.str("encoder");
         let encs = self.encoders.read();
-        if encs.contains(&want) { want } else { encs.first().cloned().unwrap_or_else(|| "libx264".into()) }
+        if encs.contains(&want) {
+            want
+        } else {
+            encs.first().cloned().unwrap_or_else(|| "libx264".into())
+        }
     }
 
     pub fn feed(&self, text: &str, kind: &str, game_time: Option<f64>) {
@@ -339,9 +497,15 @@ impl App {
 
     fn handle(&self, client: &live::LiveClient, feed: Feed) {
         let skipped = self.rec.lock().skipped.is_some();
-        if skipped { // a game mode you don't record: wait for it to end, touching nothing
+        if skipped {
+            // a game mode you don't record: wait for it to end, touching nothing
             if matches!(feed, Feed::Disconnected) {
-                { let mut r = self.rec.lock(); r.skipped = None; r.in_game = false; r.game_started = None; }
+                {
+                    let mut r = self.rec.lock();
+                    r.skipped = None;
+                    r.in_game = false;
+                    r.game_started = None;
+                }
                 self.feed("Game ended", "info", None);
             }
             return;
@@ -357,19 +521,39 @@ impl App {
         // Settings › Recording › Game modes: is this one recorded?
         let queue = crate::lcu::current_queue();
         let mode = client.game_mode();
-        let Some(g) = crate::lcu::record_group(queue.as_ref().and_then(|q| q["queue"].as_i64()), mode.as_deref()) else {
+        let Some(g) = crate::lcu::record_group(queue.as_ref().and_then(|q| q["queue"].as_i64()), mode.as_deref())
+        else {
             return false;
         };
-        if self.settings.bool(&format!("rec_q_{g}")) { return false; }
-        let name = queue.as_ref().and_then(|q| q["queue_name"].as_str().map(String::from))
-            .or_else(|| crate::lcu::RECORD_GROUPS.iter().find(|(k, _)| *k == g).map(|(_, n)| n.to_string())).unwrap_or_default();
+        if self.settings.bool(&format!("rec_q_{g}")) {
+            return false;
+        }
+        let name = queue
+            .as_ref()
+            .and_then(|q| q["queue_name"].as_str().map(String::from))
+            .or_else(|| {
+                crate::lcu::RECORD_GROUPS
+                    .iter()
+                    .find(|(k, _)| *k == g)
+                    .map(|(_, n)| n.to_string())
+            })
+            .unwrap_or_default();
         {
             let mut r = self.rec.lock();
-            r.in_game = true; r.player = player.clone(); r.game_started = Some(now()); r.game_key = None;
-            r.detector = None; r.events = None; r.skipped = Some(name.clone());
+            r.in_game = true;
+            r.player = player.clone();
+            r.game_started = Some(now());
+            r.game_key = None;
+            r.detector = None;
+            r.events = None;
+            r.skipped = Some(name.clone());
         }
         self.feed.lock().clear();
-        self.feed(&format!("Not recording this game: {name} is off in Settings › Recording"), "info", None);
+        self.feed(
+            &format!("Not recording this game: {name} is off in Settings › Recording"),
+            "info",
+            None,
+        );
         eprintln!("game mode {g} ({name}) is off: not recording");
         true
     }
@@ -377,10 +561,14 @@ impl App {
     fn detector_options(&self) -> HashMap<String, bool> {
         let s = &self.settings;
         // the editor marks every kind of moment (you filter there); otherwise what Clips or the Smart clipper wants
-        CLIP_KINDS.iter().map(|(k, c)| {
-            let on = s.bool("rec_full") || s.bool(c) || s.bool(&format!("smart_{}", c.trim_start_matches("clip_")));
-            let _ = k; (c.to_string(), on)
-        }).collect()
+        CLIP_KINDS
+            .iter()
+            .map(|(k, c)| {
+                let on = s.bool("rec_full") || s.bool(c) || s.bool(&format!("smart_{}", c.trim_start_matches("clip_")));
+                let _ = k;
+                (c.to_string(), on)
+            })
+            .collect()
     }
 
     fn spawn_game_watchers(&self, gid: u64, key: String) {
@@ -389,18 +577,28 @@ impl App {
         let (app, k) = (self.me(), key.clone());
         std::thread::spawn(move || app.label_game(&k)); // queue and rank, from the League client
         let app = self.me();
-        std::thread::spawn(move || { // the mode can take a moment to show up
+        std::thread::spawn(move || {
+            // the mode can take a moment to show up
             let c = live::LiveClient::new();
             for _ in 0..30 {
-                if let Some(m) = c.game_mode() { let mut i = Map::new(); i.insert("mode".into(), json!(m)); app.library().set_game(&key, i); return; }
+                if let Some(m) = c.game_mode() {
+                    let mut i = Map::new();
+                    i.insert("mode".into(), json!(m));
+                    app.library().set_game(&key, i);
+                    return;
+                }
                 std::thread::sleep(Duration::from_secs(2));
             }
         });
     }
 
     fn game_started(&self, client: &live::LiveClient, player: Option<String>, backlog: &[Value]) {
-        if self.quitting.load(Ordering::SeqCst) { return; } // closing (an update): the next CLIPCO records it from the start
-        if self.skip_disabled_mode(client, &player) { return; }
+        if self.quitting.load(Ordering::SeqCst) {
+            return;
+        } // closing (an update): the next CLIPCO records it from the start
+        if self.skip_disabled_mode(client, &player) {
+            return;
+        }
         let players = client.players();
         let opts = self.detector_options();
         let key = Local::now().format("%Y%m%d-%H%M%S").to_string();
@@ -411,13 +609,19 @@ impl App {
         let mut info = Map::new();
         info.insert("started".into(), json!(now()));
         info.insert("champion".into(), json!(champion));
-        info.insert("player".into(), json!(player.as_deref().map(|p| p.split('#').next().unwrap_or(p))));
+        info.insert(
+            "player".into(),
+            json!(player.as_deref().map(|p| p.split('#').next().unwrap_or(p))),
+        );
         info.insert("mode".into(), json!(client.game_mode()));
         self.library().set_game(&key, info);
         self.feed.lock().clear();
         self.feed("Game started", "info", None);
-        if self.settings.bool("close_in_game") { // frees the window's memory while you play; recording goes on
-            if let Some(f) = self.close_window_hook.get() { f(); }
+        if self.settings.bool("close_in_game") {
+            // frees the window's memory while you play; recording goes on
+            if let Some(f) = self.close_window_hook.get() {
+                f();
+            }
         }
         self.snapshot_scores(client);
         {
@@ -436,7 +640,10 @@ impl App {
             let key = self.rec.lock().game_key.clone();
             if let Some(key) = key {
                 let mut i = Map::new();
-                i.insert("result".into(), json!(ev["Result"].as_str().unwrap_or("").to_lowercase()));
+                i.insert(
+                    "result".into(),
+                    json!(ev["Result"].as_str().unwrap_or("").to_lowercase()),
+                );
                 i.insert("game_seconds".into(), ev["EventTime"].clone());
                 self.library().set_game(&key, i);
                 self.snapshot_scores(&live::LiveClient::new());
@@ -450,7 +657,9 @@ impl App {
             let m = r.detector.as_mut().and_then(|d| d.on_event(ev, at));
             (m, r.collector.clone())
         };
-        if let (Some(m), Some(c)) = (moment.clone(), collector) { c.add(m); }
+        if let (Some(m), Some(c)) = (moment.clone(), collector) {
+            c.add(m);
+        }
         self.feed_event(ev, moment.as_ref());
     }
 
@@ -459,47 +668,107 @@ impl App {
         let name = ev["EventName"].as_str().unwrap_or("");
         let t = ev["EventTime"].as_f64();
         let me = r.player.clone();
-        let note = moment.and_then(|m| { let mut tags = m.tags.clone(); tags.sort_by(|a, b| b.0.cmp(&a.0));
-            tags.into_iter().find(|t| t.0 >= 40).map(|t| format!(" — {}", t.1.split(" on ").next().unwrap_or(""))) }).unwrap_or_default();
+        let note = moment
+            .and_then(|m| {
+                let mut tags = m.tags.clone();
+                tags.sort_by(|a, b| b.0.cmp(&a.0));
+                tags.into_iter()
+                    .find(|t| t.0 >= 40)
+                    .map(|t| format!(" — {}", t.1.split(" on ").next().unwrap_or("")))
+            })
+            .unwrap_or_default();
         let (killer, victim) = (ev["KillerName"].as_str(), ev["VictimName"].as_str());
         let line = match name {
             "ChampionKill" => {
-                let assists: Vec<&str> = ev["Assisters"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                let kind = if same_player(killer, me.as_deref()) { "kill" } else if same_player(victim, me.as_deref()) { "death" }
-                           else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) { "assist" } else { "other" };
+                let assists: Vec<&str> = ev["Assisters"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let kind = if same_player(killer, me.as_deref()) {
+                    "kill"
+                } else if same_player(victim, me.as_deref()) {
+                    "death"
+                } else if assists.iter().any(|a| same_player(Some(a), me.as_deref())) {
+                    "assist"
+                } else {
+                    "other"
+                };
                 Some((format!("{} killed {}{note}", r.who(killer), r.who(victim)), kind))
             }
             "Multikill" => {
-                let n = match ev["KillStreak"].as_i64().unwrap_or(2) { 2 => "Double", 3 => "Triple", 4 => "Quadra", _ => "Penta" };
-                Some((format!("{} — {n} Kill", r.who(killer)), if same_player(killer, me.as_deref()) { "kill" } else { "other" }))
+                let n = match ev["KillStreak"].as_i64().unwrap_or(2) {
+                    2 => "Double",
+                    3 => "Triple",
+                    4 => "Quadra",
+                    _ => "Penta",
+                };
+                Some((
+                    format!("{} — {n} Kill", r.who(killer)),
+                    if same_player(killer, me.as_deref()) {
+                        "kill"
+                    } else {
+                        "other"
+                    },
+                ))
             }
             "DragonKill" | "BaronKill" | "HeraldKill" | "HordeKill" | "AtakhanKill" => {
-                let label = match name { "HordeKill" => "Void Grubs", "HeraldKill" => "Rift Herald", n => n.trim_end_matches("Kill") };
-                let verb = if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) { "STOLE" } else { "took" };
+                let label = match name {
+                    "HordeKill" => "Void Grubs",
+                    "HeraldKill" => "Rift Herald",
+                    n => n.trim_end_matches("Kill"),
+                };
+                let verb = if ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) {
+                    "STOLE"
+                } else {
+                    "took"
+                };
                 Some((format!("{} {verb} {label}", r.who(killer)), "objective"))
             }
             "FirstBlood" => Some((format!("First blood: {}", r.who(ev["Recipient"].as_str())), "info")),
             "Ace" => Some((format!("Ace by {}", r.who(ev["Acer"].as_str())), "info")),
             "InhibKilled" => Some(("Inhibitor destroyed".into(), "info")),
-            "GameEnd" => Some((if ev["Result"].as_str().unwrap_or("").eq_ignore_ascii_case("win") { "Victory" } else { "Defeat" }.into(), "info")),
+            "GameEnd" => Some((
+                if ev["Result"].as_str().unwrap_or("").eq_ignore_ascii_case("win") {
+                    "Victory"
+                } else {
+                    "Defeat"
+                }
+                .into(),
+                "info",
+            )),
             _ => None,
         };
         drop(r);
-        if let Some((text, kind)) = line { self.feed(&text, kind, t); }
+        if let Some((text, kind)) = line {
+            self.feed(&text, kind, t);
+        }
     }
 
     fn game_ended(&self) {
         let collector = self.rec.lock().collector.clone();
-        if let Some(c) = collector { c.flush(); }
+        if let Some(c) = collector {
+            c.flush();
+        }
         self.save_events();
         let (key, full, clips, kept) = {
             let mut r = self.rec.lock();
             let full = r.session.as_ref().map_or(false, |s| s.mode == "editor");
             let key = r.game_key.clone();
-            if self.settings.bool("rec_auto") && full { if let Some(k) = &key { self.smart_after.lock().insert(k.clone()); } } // made once the full game is saved
+            if self.settings.bool("rec_auto") && full {
+                if let Some(k) = &key {
+                    self.smart_after.lock().insert(k.clone());
+                }
+            } // made once the full game is saved
             self.stop_capture(&mut r, true);
             r.in_game = false;
-            (key, full, std::mem::take(&mut r.game_clips), std::mem::take(&mut r.smart_parts))
+            (
+                key,
+                full,
+                std::mem::take(&mut r.game_clips),
+                std::mem::take(&mut r.smart_parts),
+            )
         };
         self.feed("Game ended", "info", None);
         if self.settings.bool("rec_auto") && !full && !kept.is_empty() {
@@ -510,18 +779,32 @@ impl App {
         let app = self.me();
         std::thread::spawn(move || app.cleanup());
         let app = self.me();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(120)); app.weekly_check(); });
-        if let Some(k) = key.clone() { let app = self.me(); std::thread::spawn(move || app.backfill_queues(Some(&k))); }
-        if self.settings.str("keep_games") == "ask" { if let Some(k) = &key { self.library().set_game(k, obj(json!({"pending": true}))); } }
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(120));
+            app.weekly_check();
+        });
+        if let Some(k) = key.clone() {
+            let app = self.me();
+            std::thread::spawn(move || app.backfill_queues(Some(&k)));
+        }
+        if self.settings.str("keep_games") == "ask" {
+            if let Some(k) = &key {
+                self.library().set_game(k, obj(json!({"pending": true})));
+            }
+        }
         self.session_summary(key.as_deref(), &clips);
     }
 
     fn save_events(&self) {
         let r = self.rec.lock();
-        let (Some(key), Some(evs)) = (r.game_key.clone(), r.events.clone()) else { return };
+        let (Some(key), Some(evs)) = (r.game_key.clone(), r.events.clone()) else {
+            return;
+        };
         let mut i = Map::new();
         i.insert("events".into(), json!(evs));
-        if let Some((w, g)) = r.clock { i.insert("clock0".into(), json!(((w - g) * 100.0).round() / 100.0)); }
+        if let Some((w, g)) = r.clock {
+            i.insert("clock0".into(), json!(((w - g) * 100.0).round() / 100.0));
+        }
         drop(r);
         self.library().set_game(&key, i);
     }
@@ -531,53 +814,105 @@ impl App {
         let players = client.players();
         let (key, me, teams) = {
             let mut r = self.rec.lock();
-            if let Some(g) = client.game_time() { r.clock = Some((now(), g)); }
+            if let Some(g) = client.game_time() {
+                r.clock = Some((now(), g));
+            }
             (r.game_key.clone(), r.player.clone(), r.objectives.clone())
         };
         let Some(key) = key else { return };
-        if players.is_empty() { return; }
-        let spell = |s: &Value| s["rawDisplayName"].as_str().and_then(|r| r.split('_').find(|p| p.starts_with("Summoner")).map(String::from));
-        let raw_id = |p: &Value| p["rawChampionName"].as_str().filter(|r| r.starts_with("game_character")).and_then(|r| r.rsplit('_').next().map(String::from));
-        let rows: Vec<BoardPlayer> = players.iter().map(|p| {
-            let sc = &p["scores"];
-            let items: Vec<Option<i64>> = (0..7).map(|slot| p["items"].as_array().into_iter().flatten()
-                .find(|it| it["slot"].as_i64() == Some(slot)).and_then(|it| it["itemID"].as_i64())).collect();
-            BoardPlayer {
-                name: p["riotIdGameName"].as_str().or(p["summonerName"].as_str()).unwrap_or("").split('#').next().unwrap_or("").into(),
-                tag: p["riotIdTagLine"].as_str().unwrap_or("").into(),
-                champion: p["championName"].as_str().map(String::from),
-                champion_id: raw_id(p),
-                team: p["team"].as_str().map(String::from),
-                position: p["position"].as_str().unwrap_or("").into(),
-                level: p["level"].as_i64(),
-                bot: p["isBot"].as_bool().unwrap_or(false),
-                k: sc["kills"].as_i64().unwrap_or(0),
-                d: sc["deaths"].as_i64().unwrap_or(0),
-                a: sc["assists"].as_i64().unwrap_or(0),
-                cs: sc["creepScore"].as_i64().unwrap_or(0),
-                wards: sc["wardScore"].as_f64().unwrap_or(0.0).round() as i64,
-                items,
-                spells: [spell(&p["summonerSpells"]["summonerSpellOne"]), spell(&p["summonerSpells"]["summonerSpellTwo"])],
-                keystone: p["runes"]["keystone"]["id"].as_i64(),
-                secondary: p["runes"]["secondaryRuneTree"]["id"].as_i64(),
-                me: same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref()),
-                extra: Map::new(),
-            }
-        }).collect();
+        if players.is_empty() {
+            return;
+        }
+        let spell = |s: &Value| {
+            s["rawDisplayName"]
+                .as_str()
+                .and_then(|r| r.split('_').find(|p| p.starts_with("Summoner")).map(String::from))
+        };
+        let raw_id = |p: &Value| {
+            p["rawChampionName"]
+                .as_str()
+                .filter(|r| r.starts_with("game_character"))
+                .and_then(|r| r.rsplit('_').next().map(String::from))
+        };
+        let rows: Vec<BoardPlayer> = players
+            .iter()
+            .map(|p| {
+                let sc = &p["scores"];
+                let items: Vec<Option<i64>> = (0..7)
+                    .map(|slot| {
+                        p["items"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .find(|it| it["slot"].as_i64() == Some(slot))
+                            .and_then(|it| it["itemID"].as_i64())
+                    })
+                    .collect();
+                BoardPlayer {
+                    name: p["riotIdGameName"]
+                        .as_str()
+                        .or(p["summonerName"].as_str())
+                        .unwrap_or("")
+                        .split('#')
+                        .next()
+                        .unwrap_or("")
+                        .into(),
+                    tag: p["riotIdTagLine"].as_str().unwrap_or("").into(),
+                    champion: p["championName"].as_str().map(String::from),
+                    champion_id: raw_id(p),
+                    team: p["team"].as_str().map(String::from),
+                    position: p["position"].as_str().unwrap_or("").into(),
+                    level: p["level"].as_i64(),
+                    bot: p["isBot"].as_bool().unwrap_or(false),
+                    k: sc["kills"].as_i64().unwrap_or(0),
+                    d: sc["deaths"].as_i64().unwrap_or(0),
+                    a: sc["assists"].as_i64().unwrap_or(0),
+                    cs: sc["creepScore"].as_i64().unwrap_or(0),
+                    wards: sc["wardScore"].as_f64().unwrap_or(0.0).round() as i64,
+                    items,
+                    spells: [
+                        spell(&p["summonerSpells"]["summonerSpellOne"]),
+                        spell(&p["summonerSpells"]["summonerSpellTwo"]),
+                    ],
+                    keystone: p["runes"]["keystone"]["id"].as_i64(),
+                    secondary: p["runes"]["secondaryRuneTree"]["id"].as_i64(),
+                    me: same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref()),
+                    extra: Map::new(),
+                }
+            })
+            .collect();
         let mut i = Map::new();
-        i.insert("board".into(), json!(Scoreboard { players: rows, teams, extra: Map::new() }));
+        i.insert(
+            "board".into(),
+            json!(Scoreboard {
+                players: rows,
+                teams,
+                extra: Map::new()
+            }),
+        );
         let lib = self.library();
         lib.set_game(&key, i);
-        if let Some(p) = players.iter().find(|p| same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref())) {
+        if let Some(p) = players
+            .iter()
+            .find(|p| same_player(p["riotId"].as_str().or(p["summonerName"].as_str()), me.as_deref()))
+        {
             let sc = &p["scores"];
-            let mut items: Vec<&Value> = p["items"].as_array().into_iter().flatten().filter(|it| it["itemID"].as_i64().is_some()).collect();
+            let mut items: Vec<&Value> = p["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|it| it["itemID"].as_i64().is_some())
+                .collect();
             items.sort_by_key(|it| it["slot"].as_i64().unwrap_or(0));
-            let typed_items: Vec<PlayerItem> = items.iter().map(|it| PlayerItem {
-                id: it["itemID"].as_i64(),
-                name: it["displayName"].as_str().map(String::from),
-                slot: it["slot"].as_i64(),
-                extra: Map::new(),
-            }).collect();
+            let typed_items: Vec<PlayerItem> = items
+                .iter()
+                .map(|it| PlayerItem {
+                    id: it["itemID"].as_i64(),
+                    name: it["displayName"].as_str().map(String::from),
+                    slot: it["slot"].as_i64(),
+                    extra: Map::new(),
+                })
+                .collect();
             let mut i = obj(json!({
                 "kills": sc["kills"].as_i64().unwrap_or(0), "deaths": sc["deaths"].as_i64().unwrap_or(0),
                 "assists": sc["assists"].as_i64().unwrap_or(0), "cs": sc["creepScore"].as_i64().unwrap_or(0),
@@ -589,14 +924,17 @@ impl App {
             lib.set_game(&key, i);
             let gt = self.rec.lock().game_clock(now());
             if let Some(gt) = gt {
-                lib.add_game_point(&key, TimelinePoint {
-                    t: num_f64(gt.round()),
-                    k: Some(sc["kills"].as_i64()),
-                    d: Some(sc["deaths"].as_i64()),
-                    a: Some(sc["assists"].as_i64()),
-                    cs: Some(sc["creepScore"].as_i64()),
-                    extra: Map::new(),
-                });
+                lib.add_game_point(
+                    &key,
+                    TimelinePoint {
+                        t: num_f64(gt.round()),
+                        k: Some(sc["kills"].as_i64()),
+                        d: Some(sc["deaths"].as_i64()),
+                        a: Some(sc["assists"].as_i64()),
+                        cs: Some(sc["creepScore"].as_i64()),
+                        extra: Map::new(),
+                    },
+                );
             }
         }
     }
@@ -607,29 +945,53 @@ impl App {
         let client = live::LiveClient::new();
         let mut last = now();
         loop {
-            { let r = self.rec.lock(); if !r.in_game || r.game_id != game_id { return; } }
-            if now() - last > 30.0 { last = now(); self.snapshot_scores(&client); self.save_events(); }
+            {
+                let r = self.rec.lock();
+                if !r.in_game || r.game_id != game_id {
+                    return;
+                }
+            }
+            if now() - last > 30.0 {
+                last = now();
+                self.snapshot_scores(&client);
+                self.save_events();
+            }
             let ratio = client.health_ratio();
             let (moment, collector) = {
                 let mut r = self.rec.lock();
                 let t = now();
                 let dead = ratio.map_or(false, |x| x <= 0.0);
-                if dead && r.dead_since.is_none() { r.dead_since = Some(t); }
-                else if !dead && r.dead_since.is_some() {
+                if dead && r.dead_since.is_none() {
+                    r.dead_since = Some(t);
+                } else if !dead && r.dead_since.is_some() {
                     let since = r.dead_since.take().unwrap();
                     r.dead_times.push((since, t));
                     if let Some(k) = r.game_key.clone() {
                         let mut i = Map::new();
-                        let list: Vec<Value> = r.dead_times.iter().rev().take(200).rev().map(|(a, b)| json!([a, b])).collect();
+                        let list: Vec<Value> = r
+                            .dead_times
+                            .iter()
+                            .rev()
+                            .take(200)
+                            .rev()
+                            .map(|(a, b)| json!([a, b]))
+                            .collect();
                         i.insert("dead".into(), json!(list));
                         self.library().set_game(&k, i);
                     }
                 }
                 let escapes = self.settings.bool("clip_escapes") || self.settings.bool("clip_kills");
-                let m = if r.collector.is_some() && escapes { r.detector.as_mut().and_then(|d| d.on_health(ratio, t)) } else { None };
+                let m = if r.collector.is_some() && escapes {
+                    r.detector.as_mut().and_then(|d| d.on_health(ratio, t))
+                } else {
+                    None
+                };
                 (m, r.collector.clone())
             };
-            if let (Some(m), Some(c)) = (moment, collector) { c.add(m); self.feed("Close escape", "escape", None); }
+            if let (Some(m), Some(c)) = (moment, collector) {
+                c.add(m);
+                self.feed("Close escape", "escape", None);
+            }
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -638,19 +1000,38 @@ impl App {
     fn start_capture(&self, r: &mut Rec) {
         let s = &self.settings;
         let Some(ffmpeg) = self.ffmpeg.clone() else { return };
-        if !s.bool("enabled") || r.session.is_some() { return; }
+        if !s.bool("enabled") || r.session.is_some() {
+            return;
+        }
         let (mut hwnd, mut pid) = (None, None);
         if s.str("capture_target") == "game" || s.str("audio_source") == "game" {
-            for _ in 0..6 { // the window can appear a moment after the API
+            for _ in 0..6 {
+                // the window can appear a moment after the API
                 (hwnd, pid) = find_game();
-                if hwnd.is_some() { break; }
+                if hwnd.is_some() {
+                    break;
+                }
                 std::thread::sleep(Duration::from_millis(500));
             }
         }
-        let window = if s.str("capture_target") == "game" && !r.force_screen { hwnd } else { None };
-        let cfg = CaptureConfig { ffmpeg, encoder: self.encoder(), fps: s.int("fps") as u32, quality: s.str("quality"),
-            monitor: s.int("monitor") as u32, keyframe_seconds: 2, cursor: s.bool("show_cursor"), window };
-        let work = data_dir().join("buffer").join(Local::now().format("%Y%m%d_%H%M%S").to_string());
+        let window = if s.str("capture_target") == "game" && !r.force_screen {
+            hwnd
+        } else {
+            None
+        };
+        let cfg = CaptureConfig {
+            ffmpeg,
+            encoder: self.encoder(),
+            fps: s.int("fps") as u32,
+            quality: s.str("quality"),
+            monitor: s.int("monitor") as u32,
+            keyframe_seconds: 2,
+            cursor: s.bool("show_cursor"),
+            window,
+        };
+        let work = data_dir()
+            .join("buffer")
+            .join(Local::now().format("%Y%m%d_%H%M%S").to_string());
         let full = s.bool("rec_full");
         let mut session = CaptureSession::new(cfg, work.clone(), if full { None } else { Some(RING_SECONDS) });
         session.game_audio = s.bool("game_audio");
@@ -658,18 +1039,41 @@ impl App {
         session.audio_pid = if s.str("audio_source") == "game" { pid } else { None };
         session.game_volume = s.int("game_volume") as u32;
         session.mode = if full { "editor" } else { "clips" };
-        if let Err(e) = session.start() { *self.error.lock() = Some(format!("Couldn't start recording: {e}")); return; }
-        if full { // a note so the game can be recovered after a crash
-            let marker = FullGameMarker { champion: r.champion(), game: r.game_key.clone(), started: Some(now()), extra: Map::new() };
-            let _ = std::fs::write(work.join("full.json"), serde_json::to_string(&marker).unwrap_or_default());
+        if let Err(e) = session.start() {
+            *self.error.lock() = Some(format!("Couldn't start recording: {e}"));
+            return;
         }
-        let level = if full { 0.5 } else { threshold(&s.str("sensitivity")).min(threshold(&s.str("smart_sensitivity"))) };
+        if full {
+            // a note so the game can be recovered after a crash
+            let marker = FullGameMarker {
+                champion: r.champion(),
+                game: r.game_key.clone(),
+                started: Some(now()),
+                extra: Map::new(),
+            };
+            let _ = std::fs::write(
+                work.join("full.json"),
+                serde_json::to_string(&marker).unwrap_or_default(),
+            );
+        }
+        let level = if full {
+            0.5
+        } else {
+            threshold(&s.str("sensitivity")).min(threshold(&s.str("smart_sensitivity")))
+        };
         let app = self.me();
-        r.collector = Some(Collector::new(Box::new(move |a, b, meta| app.on_window(a, b, meta)),
-            s.int("pre_seconds") as f64, s.int("post_seconds") as f64, level, RING_SECONDS as f64 - 10.0,
-            s.bool("clip_fights") || s.bool("smart_fights") || full));
+        r.collector = Some(Collector::new(
+            Box::new(move |a, b, meta| app.on_window(a, b, meta)),
+            s.int("pre_seconds") as f64,
+            s.int("post_seconds") as f64,
+            level,
+            RING_SECONDS as f64 - 10.0,
+            s.bool("clip_fights") || s.bool("smart_fights") || full,
+        ));
         let mut err = session.audio_note.clone();
-        if s.str("capture_target") == "game" && window.is_none() { err = Some("League window not found — recording the whole screen".into()); }
+        if s.str("capture_target") == "game" && window.is_none() {
+            err = Some("League window not found — recording the whole screen".into());
+        }
         *self.error.lock() = err;
         r.session = Some(session);
         r.restarts = 0;
@@ -691,28 +1095,65 @@ impl App {
     }
 
     /// Join a finished full game into one video, add it to the library and link it to its match.
-    fn assemble(&self, work: &Path, champ: Option<String>, game_key: Option<String>, title: &str, started: Option<f64>) {
+    fn assemble(
+        &self,
+        work: &Path,
+        champ: Option<String>,
+        game_key: Option<String>,
+        title: &str,
+        started: Option<f64>,
+    ) {
         let Some(ffmpeg) = self.ffmpeg.clone() else { return };
         self.task("Saving full game…", || {
             let stamp = local_stamp(started, "%Y-%m-%d %H.%M");
             let lib = self.library();
-            let out = lib.folder.join(safe(&format!("{stamp} Game{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
+            let out = lib.folder.join(safe(&format!(
+                "{stamp} Game{}.mp4",
+                champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()
+            )));
             let _ = std::fs::create_dir_all(&lib.folder);
             let segs = capture::segments_in(work);
             // the wall-clock time of the video's first frame: the first segment's end minus its length
             let video_t0 = segs.first().map(|(t, p)| t - probe_duration(&ffmpeg, p));
             if capture::save_full(&ffmpeg, work, &out) {
                 if let Some(k) = &game_key {
-                    if lib.game(k).map_or(false, |g| g["discarded"] == true) { let _ = std::fs::remove_file(&out); let _ = std::fs::remove_dir_all(work); return; }
-                    let mut i = Map::new(); i.insert("video".into(), json!(out.file_name().unwrap().to_string_lossy())); i.insert("video_t0".into(), json!(video_t0));
+                    if lib.game(k).map_or(false, |g| g["discarded"] == true) {
+                        let _ = std::fs::remove_file(&out);
+                        let _ = std::fs::remove_dir_all(work);
+                        return;
+                    }
+                    let mut i = Map::new();
+                    i.insert("video".into(), json!(out.file_name().unwrap().to_string_lossy()));
+                    i.insert("video_t0".into(), json!(video_t0));
                     lib.set_game(k, i);
                 }
                 let dur = probe_duration(&ffmpeg, &out);
-                make_thumbnail(&ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())), (dur / 2.0).min(60.0));
-                lib.add(&out, obj(json!({"title": title, "kind": "game", "champion": champ, "duration": dur, "game": game_key})));
-                self.notify(&format!("Saved {} ({}:{:02})", title.to_lowercase(), (dur / 60.0) as u64, (dur % 60.0) as u64), false);
+                make_thumbnail(
+                    &ffmpeg,
+                    &out,
+                    &lib.thumbs()
+                        .join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
+                    (dur / 2.0).min(60.0),
+                );
+                lib.add(
+                    &out,
+                    obj(json!({"title": title, "kind": "game", "champion": champ, "duration": dur, "game": game_key})),
+                );
+                self.notify(
+                    &format!(
+                        "Saved {} ({}:{:02})",
+                        title.to_lowercase(),
+                        (dur / 60.0) as u64,
+                        (dur % 60.0) as u64
+                    ),
+                    false,
+                );
                 self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
-                if let Some(k) = &game_key { if self.smart_after.lock().remove(k) { self.smart_video(k); } }
+                if let Some(k) = &game_key {
+                    if self.smart_after.lock().remove(k) {
+                        self.smart_video(k);
+                    }
+                }
             } else {
                 self.notify("Couldn't save the full game", true);
             }
@@ -728,10 +1169,15 @@ impl App {
         dirs.sort();
         for d in dirs {
             let segs = capture::segments_in(&d);
-            if segs.last().map_or(false, |(t, _)| now() - t < 15.0) { continue; } // something is still writing here
+            if segs.last().map_or(false, |(t, _)| now() - t < 15.0) {
+                continue;
+            } // something is still writing here
             let marker = d.join("full.json");
             if self.ffmpeg.is_some() && marker.exists() && !segs.is_empty() {
-                let info: FullGameMarker = std::fs::read_to_string(&marker).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+                let info: FullGameMarker = std::fs::read_to_string(&marker)
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default();
                 let app = self.me();
                 std::thread::spawn(move || app.assemble(&d, info.champion, info.game, "Recovered game", info.started));
             } else {
@@ -746,18 +1192,36 @@ impl App {
         self.hotkey.lock().stop();
         self.voice_stop();
         let collector = self.rec.lock().collector.clone();
-        if let Some(c) = collector { c.flush(); }
+        if let Some(c) = collector {
+            c.flush();
+        }
         let (work, champ, key) = {
             let mut r = self.rec.lock();
             r.collector = None;
             match r.session.take() {
-                Some(mut s) => { s.stop(); (if s.mode == "editor" { Some(s.work_dir.clone()) } else { let _ = std::fs::remove_dir_all(&s.work_dir); None }, r.champion(), r.game_key.clone()) }
+                Some(mut s) => {
+                    s.stop();
+                    (
+                        if s.mode == "editor" {
+                            Some(s.work_dir.clone())
+                        } else {
+                            let _ = std::fs::remove_dir_all(&s.work_dir);
+                            None
+                        },
+                        r.champion(),
+                        r.game_key.clone(),
+                    )
+                }
                 None => (None, None, None),
             }
         };
-        if let Some(w) = work { self.assemble(&w, champ, key, "Full game", None); }
+        if let Some(w) = work {
+            self.assemble(&w, champ, key, "Full game", None);
+        }
         let until = std::time::Instant::now() + Duration::from_secs(600); // never cut off a full game or video that's still saving
-        while !self.tasks.lock().is_empty() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(250)); }
+        while !self.tasks.lock().is_empty() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
 
     /// ffmpeg stopped mid-game: restart it (up to 3 times; window capture falls back to the screen).
@@ -766,14 +1230,27 @@ impl App {
             std::thread::sleep(Duration::from_secs(5));
             let mut r = self.rec.lock();
             let stopped = r.in_game && r.session.as_mut().map_or(false, |s| !s.running());
-            if !stopped { continue; }
-            let (last, windowed) = r.session.as_ref().map(|s| (s.last_error(), s.cfg.window.is_some())).unwrap_or_default();
-            let msg = format!("Capture stopped: {}", Some(last).filter(|e| !e.is_empty()).unwrap_or_else(|| "unknown error".into()));
+            if !stopped {
+                continue;
+            }
+            let (last, windowed) = r
+                .session
+                .as_ref()
+                .map(|s| (s.last_error(), s.cfg.window.is_some()))
+                .unwrap_or_default();
+            let msg = format!(
+                "Capture stopped: {}",
+                Some(last)
+                    .filter(|e| !e.is_empty())
+                    .unwrap_or_else(|| "unknown error".into())
+            );
             eprintln!("{msg}");
             *self.error.lock() = Some(msg);
             if r.restarts < 3 {
                 let restarts = r.restarts + 1;
-                if windowed { r.force_screen = true; }
+                if windowed {
+                    r.force_screen = true;
+                }
                 self.stop_capture(&mut r, true);
                 self.start_capture(&mut r);
                 r.restarts = restarts;
@@ -788,12 +1265,29 @@ impl App {
     /// - Smart clipper without Full game: the clip (or, without Clips, a copy kept aside) goes into the
     ///   video it makes after the game. With Full game it picks from the markers once the game is saved.
     fn on_window(&self, start: f64, end: f64, meta: HighlightMeta) {
-        let full = { let r = self.rec.lock(); match &r.session { Some(s) => s.mode == "editor", None => return } };
-        if full { self.add_moment(start, end, &meta); }
+        let full = {
+            let r = self.rec.lock();
+            match &r.session {
+                Some(s) => s.mode == "editor",
+                None => return,
+            }
+        };
+        if full {
+            self.add_moment(start, end, &meta);
+        }
         let meta_val = serde_json::to_value(&meta).unwrap_or_default();
         let to_video = self.settings.bool("rec_auto") && !full && self.wants_scored(&meta_val, "smart");
         if self.settings.bool("rec_clips") && self.wants_scored(&meta_val, "clips") {
-            self.save_clip(start, end, &meta.title, &meta.kind, meta.key_at, meta.score, meta.tags, to_video);
+            self.save_clip(
+                start,
+                end,
+                &meta.title,
+                &meta.kind,
+                meta.key_at,
+                meta.score,
+                meta.tags,
+                to_video,
+            );
         } else if to_video {
             self.smart_keep(start, end, &meta);
         }
@@ -804,7 +1298,11 @@ impl App {
             key: (meta.key_at - clip_start).max(0.0),
             score: meta.score.unwrap_or(0.0),
             kind: meta.kind.clone(),
-            kinds: if meta.kinds.is_empty() { vec![meta.kind.clone()] } else { meta.kinds.clone() },
+            kinds: if meta.kinds.is_empty() {
+                vec![meta.kind.clone()]
+            } else {
+                meta.kinds.clone()
+            },
             manual: meta.kind == "manual",
             extra: Map::new(),
         }
@@ -815,7 +1313,13 @@ impl App {
         let (ffmpeg, work, seg, key, n) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
-            (s.cfg.ffmpeg.clone(), s.work_dir.clone(), s.seg_seconds(), r.game_key.clone(), r.smart_parts.len())
+            (
+                s.cfg.ffmpeg.clone(),
+                s.work_dir.clone(),
+                s.seg_seconds(),
+                r.game_key.clone(),
+                r.smart_parts.len(),
+            )
         };
         let d = data_dir().join("smart").join(safe(key.as_deref().unwrap_or("game")));
         let _ = std::fs::create_dir_all(&d);
@@ -823,8 +1327,14 @@ impl App {
         if let Some(cs) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) {
             let mut r = self.rec.lock();
             r.smart_parts.push((start, out, Self::part_meta(meta, cs)));
-            r.game_clips.push(GameClipSummary { marker: false, title: meta.title.clone(), kind: meta.kind.clone(),
-                score: meta.score.unwrap_or(5.0), at: Some(start), extra: Map::new() });
+            r.game_clips.push(GameClipSummary {
+                marker: false,
+                title: meta.title.clone(),
+                kind: meta.kind.clone(),
+                score: meta.score.unwrap_or(5.0),
+                at: Some(start),
+                extra: Map::new(),
+            });
             drop(r);
             self.notify(&format!("Highlight: {}", meta.title), false);
         }
@@ -836,12 +1346,18 @@ impl App {
         let score = meta.score;
         let meta_val = serde_json::to_value(meta).unwrap_or_default();
         // pre-pick what clears your "What to keep" level; deaths and assists are there to filter
-        let picked = kind == "manual" || (kind != "death" && kind != "assist"
-            && score.unwrap_or(0.0) * self.likes(&meta_val) >= threshold(&self.settings.str("smart_sensitivity")));
+        let picked = kind == "manual"
+            || (kind != "death"
+                && kind != "assist"
+                && score.unwrap_or(0.0) * self.likes(&meta_val) >= threshold(&self.settings.str("smart_sensitivity")));
         let mut r = self.rec.lock();
         let Some(key) = r.game_key.clone() else { return };
         let key_at = meta.key_at;
-        let id: String = format!("{:x}", (now() * 1e6) as u64 ^ (std::process::id() as u64) << 20).chars().rev().take(10).collect();
+        let id: String = format!("{:x}", (now() * 1e6) as u64 ^ (std::process::id() as u64) << 20)
+            .chars()
+            .rev()
+            .take(10)
+            .collect();
         let m = SavedMoment {
             id,
             start,
@@ -849,7 +1365,11 @@ impl App {
             key: key_at,
             title: meta.title.clone(),
             kind: kind.into(),
-            kinds: if meta.kinds.is_empty() { vec![kind.into()] } else { meta.kinds.clone() },
+            kinds: if meta.kinds.is_empty() {
+                vec![kind.into()]
+            } else {
+                meta.kinds.clone()
+            },
             score: score.and_then(serde_json::Number::from_f64),
             tags: meta.tags.clone(),
             game_time: r.game_clock(key_at).and_then(serde_json::Number::from_f64),
@@ -857,9 +1377,16 @@ impl App {
             extra: Map::new(),
         };
         r.moments.push(m);
-        r.game_clips.push(GameClipSummary { marker: true, title: meta.title.clone(), kind: kind.into(),
-            score: score.unwrap_or(5.0), at: None, extra: Map::new() });
-        let mut i = Map::new(); i.insert("moments".into(), json!(r.moments));
+        r.game_clips.push(GameClipSummary {
+            marker: true,
+            title: meta.title.clone(),
+            kind: kind.into(),
+            score: score.unwrap_or(5.0),
+            at: None,
+            extra: Map::new(),
+        });
+        let mut i = Map::new();
+        i.insert("moments".into(), json!(r.moments));
         drop(r);
         self.library().set_game(&key, i);
         self.notify(&format!("Key moment: {}", meta.title), false);
@@ -867,27 +1394,56 @@ impl App {
 
     /// The save-clip shortcut (or "clip that").
     pub fn save_manual(&self) -> bool {
-        let (has_session, full_key) = { let r = self.rec.lock();
-            (r.session.is_some(), r.session.as_ref().filter(|s| s.ring_seconds.is_none()).and(r.game_key.clone())) };
+        let (has_session, full_key) = {
+            let r = self.rec.lock();
+            (
+                r.session.is_some(),
+                r.session
+                    .as_ref()
+                    .filter(|s| s.ring_seconds.is_none())
+                    .and(r.game_key.clone()),
+            )
+        };
         if !has_session {
             let skipped = self.rec.lock().skipped.clone();
-            self.notify(&match skipped { Some(n) => format!("Not recording — {n} is off in Settings › Recording"), None => "Not recording — clips are available during a game".into() }, true);
+            self.notify(
+                &match skipped {
+                    Some(n) => format!("Not recording — {n} is off in Settings › Recording"),
+                    None => "Not recording — clips are available during a game".into(),
+                },
+                true,
+            );
             return false;
         }
-        if self.settings.bool("sound_on_save") { crate::winutil::play_saved_sound(); }
+        if self.settings.bool("sound_on_save") {
+            crate::winutil::play_saved_sound();
+        }
         let t = now();
         let secs = self.settings.int("manual_seconds") as f64;
-        let manual = HighlightMeta { title: "Saved moment".into(), kind: "manual".into(), kinds: vec!["manual".into()],
-            score: None, tags: vec![], force: false, key_at: t - 2.0, extra: Map::new() };
+        let manual = HighlightMeta {
+            title: "Saved moment".into(),
+            kind: "manual".into(),
+            kinds: vec!["manual".into()],
+            score: None,
+            tags: vec![],
+            force: false,
+            key_at: t - 2.0,
+            extra: Map::new(),
+        };
         let marked = full_key.is_some();
-        if marked { self.add_moment(t - secs, t, &manual); }
+        if marked {
+            self.add_moment(t - secs, t, &manual);
+        }
         if !self.settings.bool("rec_clips") {
-            if !marked && self.settings.bool("rec_auto") { // only the Smart clipper: it goes in its video
+            if !marked && self.settings.bool("rec_auto") {
+                // only the Smart clipper: it goes in its video
                 let app = self.me();
                 std::thread::spawn(move || app.smart_keep(t - secs, t, &manual));
                 return true;
             }
-            if !marked { self.notify("Shortcut clips are off. Turn on Clips in Settings", true); }
+            if !marked {
+                self.notify("Shortcut clips are off. Turn on Clips in Settings", true);
+            }
             return marked;
         }
         let app = self.me();
@@ -896,28 +1452,82 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Vec<String>, smart: bool) {
+    fn save_clip(
+        &self,
+        start: f64,
+        end: f64,
+        title: &str,
+        kind: &str,
+        key_at: f64,
+        score: Option<f64>,
+        tags: Vec<String>,
+        smart: bool,
+    ) {
         let (ffmpeg, work, seg, champ, key, game_time, editor) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
-            (s.cfg.ffmpeg.clone(), s.work_dir.clone(), s.seg_seconds(), r.champion(), r.game_key.clone(), r.game_clock(key_at), s.mode == "editor")
+            (
+                s.cfg.ffmpeg.clone(),
+                s.work_dir.clone(),
+                s.seg_seconds(),
+                r.champion(),
+                r.game_key.clone(),
+                r.game_clock(key_at),
+                s.mode == "editor",
+            )
         };
         let lib = self.library();
         let stamp = Local::now().format("%Y-%m-%d %H.%M.%S");
-        let out = lib.folder.join(safe(&format!("{stamp} {title}{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
+        let out = lib.folder.join(safe(&format!(
+            "{stamp} {title}{}.mp4",
+            champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()
+        )));
         let _ = std::fs::create_dir_all(&lib.folder);
-        let Some(clip_start) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) else { self.notify("Couldn't save clip", true); return };
-        let dur = Some(probe_duration(&ffmpeg, &out)).filter(|d| *d > 0.0).unwrap_or(end - start);
-        make_thumbnail(&ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
-                       (key_at - clip_start).max(0.5).min(dur - 0.2));
-        lib.add(&out, obj(json!({"title": title, "kind": kind, "champion": champ, "duration": dur, "score": score,
-            "tags": tags, "game": key, "game_time": game_time})));
+        let Some(clip_start) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) else {
+            self.notify("Couldn't save clip", true);
+            return;
+        };
+        let dur = Some(probe_duration(&ffmpeg, &out))
+            .filter(|d| *d > 0.0)
+            .unwrap_or(end - start);
+        make_thumbnail(
+            &ffmpeg,
+            &out,
+            &lib.thumbs()
+                .join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
+            (key_at - clip_start).max(0.5).min(dur - 0.2),
+        );
+        lib.add(
+            &out,
+            obj(
+                json!({"title": title, "kind": kind, "champion": champ, "duration": dur, "score": score,
+            "tags": tags, "game": key, "game_time": game_time}),
+            ),
+        );
         {
             let mut r = self.rec.lock();
-            r.game_clips.push(GameClipSummary { marker: false, title: title.into(), kind: kind.into(), score: score.unwrap_or(5.0), at: Some(start), extra: Map::new() });
-            if smart || (kind == "manual" && !editor && self.settings.bool("rec_auto")) { // also goes in the Smart clipper's video
-                let hm = HighlightMeta { title: title.into(), kind: kind.into(), kinds: vec![kind.into()], score, tags: vec![], force: false, key_at, extra: Map::new() };
-                r.smart_parts.push((start, out.clone(), Self::part_meta(&hm, clip_start)));
+            r.game_clips.push(GameClipSummary {
+                marker: false,
+                title: title.into(),
+                kind: kind.into(),
+                score: score.unwrap_or(5.0),
+                at: Some(start),
+                extra: Map::new(),
+            });
+            if smart || (kind == "manual" && !editor && self.settings.bool("rec_auto")) {
+                // also goes in the Smart clipper's video
+                let hm = HighlightMeta {
+                    title: title.into(),
+                    kind: kind.into(),
+                    kinds: vec![kind.into()],
+                    score,
+                    tags: vec![],
+                    force: false,
+                    key_at,
+                    extra: Map::new(),
+                };
+                r.smart_parts
+                    .push((start, out.clone(), Self::part_meta(&hm, clip_start)));
             }
         }
         self.enforce_storage(Some(&out.file_name().unwrap().to_string_lossy()));
@@ -928,9 +1538,19 @@ impl App {
     pub fn enabled_changed(&self) {
         let collector = self.rec.lock().collector.clone();
         let mut r = self.rec.lock();
-        if !r.in_game || r.skipped.is_some() { return; }
-        if self.settings.bool("enabled") { self.start_capture(&mut r); }
-        else { drop(r); if let Some(c) = collector { c.flush(); } let mut r = self.rec.lock(); self.stop_capture(&mut r, true); }
+        if !r.in_game || r.skipped.is_some() {
+            return;
+        }
+        if self.settings.bool("enabled") {
+            self.start_capture(&mut r);
+        } else {
+            drop(r);
+            if let Some(c) = collector {
+                c.flush();
+            }
+            let mut r = self.rec.lock();
+            self.stop_capture(&mut r, true);
+        }
     }
 }
 
@@ -963,7 +1583,12 @@ mod tests {
     fn helpers_safe_local_stamp_and_obj() {
         assert_eq!(safe("  Ahri: Pentakill? <2026>  "), "Ahri Pentakill 2026");
         let ts = 1_700_000_000.0;
-        let expected = Local.timestamp_opt(ts as i64, 0).single().unwrap().format("%Y-%m-%d").to_string();
+        let expected = Local
+            .timestamp_opt(ts as i64, 0)
+            .single()
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
         assert_eq!(local_stamp(Some(ts), "%Y-%m-%d"), expected);
         assert!(obj(json!(123)).is_empty());
         assert_eq!(obj(json!({"a": 1}))["a"], json!(1));
@@ -992,7 +1617,8 @@ mod tests {
         let mut r = sample_rec();
         r.events = Some(vec![]);
         for t in ["ORDER", "CHAOS"] {
-            r.objectives.insert(t.into(), OBJ_KEYS.iter().map(|k| ((*k).into(), 0)).collect());
+            r.objectives
+                .insert(t.into(), OBJ_KEYS.iter().map(|k| ((*k).into(), 0)).collect());
         }
 
         let kill = json!({"EventName": "ChampionKill", "EventTime": 61.26, "KillerName": "Me#NA1", "VictimName": "Foe#NA1", "Assisters": ["Ally#NA1"]});
@@ -1024,7 +1650,16 @@ mod tests {
 
     #[test]
     fn part_meta_and_app_encoder_feed() {
-        let meta = HighlightMeta { title: "Kill".into(), kind: "kill".into(), kinds: vec![], score: Some(8.5), tags: vec![], force: false, key_at: 12.0, extra: Map::new() };
+        let meta = HighlightMeta {
+            title: "Kill".into(),
+            kind: "kill".into(),
+            kinds: vec![],
+            score: Some(8.5),
+            tags: vec![],
+            force: false,
+            key_at: 12.0,
+            extra: Map::new(),
+        };
         let pm = App::part_meta(&meta, 10.0);
         assert_eq!(pm.key, 2.0);
         assert_eq!(pm.kinds, vec!["kill".to_string()]);
@@ -1039,7 +1674,9 @@ mod tests {
         app.settings.update(&obj(json!({"encoder": "libx264"})));
         assert_eq!(app.encoder(), "libx264");
 
-        for i in 0..45 { app.feed(&format!("ev-{i}"), "info", Some(i as f64)); }
+        for i in 0..45 {
+            app.feed(&format!("ev-{i}"), "info", Some(i as f64));
+        }
         let feed = app.feed.lock();
         assert_eq!(feed.len(), 40);
         assert_eq!(feed.front().unwrap()["text"], json!("ev-44"));
@@ -1056,14 +1693,20 @@ mod tests {
         ] {
             let ev: GameEvent = serde_json::from_str(raw).unwrap();
             assert_eq!(serde_json::to_string(&ev).unwrap(), raw);
-            assert_eq!(serde_json::to_value(&ev).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+            assert_eq!(
+                serde_json::to_value(&ev).unwrap(),
+                serde_json::from_str::<Value>(raw).unwrap()
+            );
         }
 
         // PartMeta
         let pm_raw = r#"{"key":2.0,"score":8.5,"kind":"kill","kinds":["kill"],"manual":false,"extra_k":1}"#;
         let pm: PartMeta = serde_json::from_str(pm_raw).unwrap();
         assert_eq!(serde_json::to_string(&pm).unwrap(), pm_raw);
-        assert_eq!(serde_json::to_value(&pm).unwrap(), serde_json::from_str::<Value>(pm_raw).unwrap());
+        assert_eq!(
+            serde_json::to_value(&pm).unwrap(),
+            serde_json::from_str::<Value>(pm_raw).unwrap()
+        );
 
         // GameClipSummary: clip (at present, marker omitted) and marker (marker true, at omitted)
         for raw in [
@@ -1072,7 +1715,10 @@ mod tests {
         ] {
             let gc: GameClipSummary = serde_json::from_str(raw).unwrap();
             assert_eq!(serde_json::to_string(&gc).unwrap(), raw);
-            assert_eq!(serde_json::to_value(&gc).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+            assert_eq!(
+                serde_json::to_value(&gc).unwrap(),
+                serde_json::from_str::<Value>(raw).unwrap()
+            );
         }
 
         // FullGameMarker
@@ -1086,9 +1732,13 @@ mod tests {
         let bp_raw = r#"{"name":"Me","tag":"EUW","champion":"Ahri","champion_id":"Ahri","team":"ORDER","position":"MIDDLE","level":14,"bot":false,"k":6,"d":1,"a":4,"cs":160,"wards":15,"items":[3089,3020,null,null,null,null,3340],"spells":["SummonerFlash",null],"keystone":8112,"secondary":8200,"me":true,"legacy_row":true}"#;
         let bp: BoardPlayer = serde_json::from_str(bp_raw).unwrap();
         assert_eq!(serde_json::to_string(&bp).unwrap(), bp_raw);
-        assert_eq!(serde_json::to_value(&bp).unwrap(), serde_json::from_str::<Value>(bp_raw).unwrap());
+        assert_eq!(
+            serde_json::to_value(&bp).unwrap(),
+            serde_json::from_str::<Value>(bp_raw).unwrap()
+        );
 
-        let sb_val = json!({"players": [serde_json::from_str::<Value>(bp_raw).unwrap()], "teams": {"ORDER": {"kills": 10}}});
+        let sb_val =
+            json!({"players": [serde_json::from_str::<Value>(bp_raw).unwrap()], "teams": {"ORDER": {"kills": 10}}});
         let sb: Scoreboard = serde_json::from_value(sb_val.clone()).unwrap();
         assert_eq!(serde_json::to_value(&sb).unwrap(), sb_val);
     }

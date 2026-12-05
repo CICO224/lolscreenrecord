@@ -10,39 +10,71 @@ use std::time::UNIX_EPOCH;
 
 pub const SIDECAR: &str = ".clipco.json";
 
-fn zero_num() -> Number { Number::from(0) }
-pub(crate) fn num_f64(v: f64) -> Number { Number::from_f64(v).unwrap_or_else(|| Number::from(0)) }
+fn zero_num() -> Number {
+    Number::from(0)
+}
+pub(crate) fn num_f64(v: f64) -> Number {
+    Number::from_f64(v).unwrap_or_else(|| Number::from(0))
+}
 
 pub(crate) fn de_opt_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::String(s) => Some(s), _ => None })
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => Some(s),
+        _ => None,
+    })
 }
 pub(crate) fn de_opt_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::Bool(b) => Some(b), _ => None })
+    Ok(match Value::deserialize(d)? {
+        Value::Bool(b) => Some(b),
+        _ => None,
+    })
 }
 pub(crate) fn de_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
     Ok(Value::deserialize(d)?.as_i64())
 }
 pub(crate) fn de_opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Number>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::Number(n) => Some(n), _ => None })
+    Ok(match Value::deserialize(d)? {
+        Value::Number(n) => Some(n),
+        _ => None,
+    })
 }
 pub(crate) fn de_opt_opt_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::String(s) => Some(Some(s)), _ => Some(None) })
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => Some(Some(s)),
+        _ => Some(None),
+    })
 }
 pub(crate) fn de_opt_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
     Ok(Some(Value::deserialize(d)?.as_i64()))
 }
 pub(crate) fn de_opt_opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Number>>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::Number(n) => Some(Some(n)), _ => Some(None) })
+    Ok(match Value::deserialize(d)? {
+        Value::Number(n) => Some(Some(n)),
+        _ => Some(None),
+    })
 }
 pub(crate) fn de_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     Ok(match Value::deserialize(d)? {
-        Value::Array(a) => a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect(),
+        Value::Array(a) => a
+            .into_iter()
+            .filter_map(|v| match v {
+                Value::String(s) => Some(s),
+                _ => None,
+            })
+            .collect(),
         _ => vec![],
     })
 }
 pub(crate) fn de_opt_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
     Ok(match Value::deserialize(d)? {
-        Value::Array(a) => Some(a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect()),
+        Value::Array(a) => Some(
+            a.into_iter()
+                .filter_map(|v| match v {
+                    Value::String(s) => Some(s),
+                    _ => None,
+                })
+                .collect(),
+        ),
         _ => None,
     })
 }
@@ -77,13 +109,29 @@ pub struct SavedMoment {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct TimelinePoint {
     pub t: Number,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_i64"
+    )]
     pub k: Option<Option<i64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_i64"
+    )]
     pub d: Option<Option<i64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_i64"
+    )]
     pub a: Option<Option<i64>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_i64")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_i64"
+    )]
     pub cs: Option<Option<i64>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -111,19 +159,39 @@ pub struct ClipMeta {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
     pub kind: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_string"
+    )]
     pub champion: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_number")]
     pub duration: Option<Number>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_number")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_number"
+    )]
     pub score: Option<Option<Number>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string_vec")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_string_vec"
+    )]
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_bool")]
     pub fav: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_string")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_string"
+    )]
     pub game: Option<Option<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_opt_number")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_opt_number"
+    )]
     pub game_time: Option<Option<Number>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_opt_string")]
     pub folder: Option<String>,
@@ -178,24 +246,46 @@ pub struct Library {
 }
 
 fn mtime(p: &Path) -> f64 {
-    p.metadata().and_then(|m| m.modified()).ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64())
+    p.metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0.0, |d| d.as_secs_f64())
 }
-fn stem(name: &str) -> &str { name.strip_suffix(".mp4").unwrap_or(name) }
+fn stem(name: &str) -> &str {
+    name.strip_suffix(".mp4").unwrap_or(name)
+}
 /// A plain file name: no folders, nothing outside the library.
 pub fn plain_name(name: &str) -> Option<String> {
     let n = name.rsplit(['/', '\\']).next().unwrap_or("");
-    if n.is_empty() || n == "." || n == ".." { None } else { Some(n.to_string()) }
+    if n.is_empty() || n == "." || n == ".." {
+        None
+    } else {
+        Some(n.to_string())
+    }
 }
 
 impl Library {
-    pub fn new(folder: PathBuf) -> Self { Library { folder, lock: Mutex::new(()), version: AtomicU64::new(0) } }
-    pub fn index_path(&self) -> PathBuf { self.folder.join(".library.json") }
-    pub fn thumbs(&self) -> PathBuf { self.folder.join(".thumbs") }
-    pub fn bump(&self) { self.version.fetch_add(1, Ordering::Relaxed); }
+    pub fn new(folder: PathBuf) -> Self {
+        Library {
+            folder,
+            lock: Mutex::new(()),
+            version: AtomicU64::new(0),
+        }
+    }
+    pub fn index_path(&self) -> PathBuf {
+        self.folder.join(".library.json")
+    }
+    pub fn thumbs(&self) -> PathBuf {
+        self.folder.join(".thumbs")
+    }
+    pub fn bump(&self) {
+        self.version.fetch_add(1, Ordering::Relaxed);
+    }
 
     fn load(&self) -> Map<String, Value> {
-        std::fs::read_to_string(self.index_path()).ok()
+        std::fs::read_to_string(self.index_path())
+            .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
             .unwrap_or_default()
@@ -210,10 +300,16 @@ impl Library {
     }
 
     fn videos(&self) -> Vec<PathBuf> {
-        let Ok(rd) = std::fs::read_dir(&self.folder) else { return vec![] };
-        rd.flatten().map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().map_or(false, |x| x.eq_ignore_ascii_case("mp4"))
-                && !p.to_string_lossy().ends_with(".part.mp4"))
+        let Ok(rd) = std::fs::read_dir(&self.folder) else {
+            return vec![];
+        };
+        rd.flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension().map_or(false, |x| x.eq_ignore_ascii_case("mp4"))
+                    && !p.to_string_lossy().ends_with(".part.mp4")
+            })
             .collect()
     }
 
@@ -221,34 +317,60 @@ impl Library {
     pub fn items(&self) -> Vec<ClipItem> {
         let _g = self.lock.lock();
         let data = self.load();
-        let games = data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
-        let mut out: Vec<ClipItem> = self.videos().into_iter().map(|p| {
-            let name = p.file_name().unwrap().to_string_lossy().into_owned();
-            let m: ClipMeta = data.get(&name).cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-            let game = m.game.flatten();
-            let match_started = game.as_deref().and_then(|k| games.get(k)).and_then(|x| x.get("started"))
-                .and_then(|v| match v { Value::Number(n) => Some(n.clone()), _ => None });
-            ClipItem {
-                title: m.title.filter(|s| !s.is_empty()).unwrap_or_else(|| stem(&name).to_string()),
-                kind: m.kind.unwrap_or_else(|| "clip".into()),
-                champion: m.champion.flatten(),
-                duration: m.duration.unwrap_or_else(zero_num),
-                score: m.score.flatten(),
-                tags: m.tags.unwrap_or_default(),
-                created: m.created.unwrap_or_else(|| num_f64(mtime(&p))),
-                size: p.metadata().map(|m| m.len()).unwrap_or(0),
-                thumb: self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
-                fav: m.fav.unwrap_or(false),
-                game,
-                game_time: m.game_time.flatten(),
-                folder: m.folder.unwrap_or_default(),
-                made: m.made.unwrap_or_default(),
-                match_started,
-                id: name,
-                extra: Map::new(),
-            }
-        }).collect();
-        out.sort_by(|a, b| b.created.as_f64().unwrap_or(0.0).total_cmp(&a.created.as_f64().unwrap_or(0.0)));
+        let games = data
+            .get("_games")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let mut out: Vec<ClipItem> = self
+            .videos()
+            .into_iter()
+            .map(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let m: ClipMeta = data
+                    .get(&name)
+                    .cloned()
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .unwrap_or_default();
+                let game = m.game.flatten();
+                let match_started = game
+                    .as_deref()
+                    .and_then(|k| games.get(k))
+                    .and_then(|x| x.get("started"))
+                    .and_then(|v| match v {
+                        Value::Number(n) => Some(n.clone()),
+                        _ => None,
+                    });
+                ClipItem {
+                    title: m
+                        .title
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| stem(&name).to_string()),
+                    kind: m.kind.unwrap_or_else(|| "clip".into()),
+                    champion: m.champion.flatten(),
+                    duration: m.duration.unwrap_or_else(zero_num),
+                    score: m.score.flatten(),
+                    tags: m.tags.unwrap_or_default(),
+                    created: m.created.unwrap_or_else(|| num_f64(mtime(&p))),
+                    size: p.metadata().map(|m| m.len()).unwrap_or(0),
+                    thumb: self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
+                    fav: m.fav.unwrap_or(false),
+                    game,
+                    game_time: m.game_time.flatten(),
+                    folder: m.folder.unwrap_or_default(),
+                    made: m.made.unwrap_or_default(),
+                    match_started,
+                    id: name,
+                    extra: Map::new(),
+                }
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.created
+                .as_f64()
+                .unwrap_or(0.0)
+                .total_cmp(&a.created.as_f64().unwrap_or(0.0))
+        });
         out
     }
 
@@ -260,7 +382,11 @@ impl Library {
 
     pub fn meta(&self, name: &str) -> Map<String, Value> {
         let _g = self.lock.lock();
-        self.load().get(name).and_then(Value::as_object).cloned().unwrap_or_default()
+        self.load()
+            .get(name)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn set_meta(&self, name: &str, changes: Map<String, Value>) {
@@ -268,13 +394,17 @@ impl Library {
         let _g = self.lock.lock();
         let mut data = self.load();
         let e = data.entry(n).or_insert_with(|| json!({}));
-        if let Some(o) = e.as_object_mut() { o.extend(changes); }
+        if let Some(o) = e.as_object_mut() {
+            o.extend(changes);
+        }
         self.save(&data);
     }
 
     /// A new video in the library, with what's known about it.
     pub fn add(&self, file: &Path, meta: Map<String, Value>) {
-        let Some(n) = file.file_name().map(|f| f.to_string_lossy().into_owned()) else { return };
+        let Some(n) = file.file_name().map(|f| f.to_string_lossy().into_owned()) else {
+            return;
+        };
         let _g = self.lock.lock();
         let mut data = self.load();
         let mut m = Map::new();
@@ -289,12 +419,18 @@ impl Library {
         let _g = self.lock.lock();
         let mut data = self.load();
         let games = data.entry("_games").or_insert_with(|| json!({}));
-        let g = games.as_object_mut().unwrap().entry(key.to_string()).or_insert_with(|| json!({}));
+        let g = games
+            .as_object_mut()
+            .unwrap()
+            .entry(key.to_string())
+            .or_insert_with(|| json!({}));
         let Some(g) = g.as_object_mut() else { return };
         let tl = g.entry("timeline").or_insert_with(|| json!([]));
         if let Some(a) = tl.as_array_mut() {
             if a.last().map_or(true, |l| l["t"] != Value::Number(point.t.clone())) {
-                if let Ok(v) = serde_json::to_value(point) { a.push(v); }
+                if let Ok(v) = serde_json::to_value(point) {
+                    a.push(v);
+                }
             }
         }
         self.save(&data);
@@ -302,7 +438,8 @@ impl Library {
 
     pub fn rename(&self, name: &str, title: &str) {
         let t: String = title.trim().chars().take(120).collect();
-        let mut m = Map::new(); m.insert("title".into(), json!(t));
+        let mut m = Map::new();
+        m.insert("title".into(), json!(t));
         self.set_meta(name, m);
     }
 
@@ -310,7 +447,9 @@ impl Library {
         let Some(n) = plain_name(name) else { return };
         let _g = self.lock.lock();
         let p = self.folder.join(&n);
-        if p.is_file() { let _ = std::fs::remove_file(&p); }
+        if p.is_file() {
+            let _ = std::fs::remove_file(&p);
+        }
         let _ = std::fs::remove_file(self.thumbs().join(format!("{}.jpg", stem(&n))));
         let _ = std::fs::remove_file(self.folder.join(format!("{}{SIDECAR}", stem(&n))));
         let mut data = self.load();
@@ -321,38 +460,71 @@ impl Library {
     // -- storage --
     fn favorites(&self) -> std::collections::HashSet<String> {
         let _g = self.lock.lock();
-        self.load().iter().filter(|(_, v)| v["fav"] == true).map(|(k, _)| k.clone()).collect()
+        self.load()
+            .iter()
+            .filter(|(_, v)| v["fav"] == true)
+            .map(|(k, _)| k.clone())
+            .collect()
     }
 
     /// Videos oldest first, with their sizes.
     fn sized(&self) -> Vec<(PathBuf, u64, f64)> {
-        let mut v: Vec<(PathBuf, u64, f64)> = self.videos().into_iter().map(|p| { let s = p.metadata().map(|m| m.len()).unwrap_or(0); let t = mtime(&p); (p, s, t) }).collect();
+        let mut v: Vec<(PathBuf, u64, f64)> = self
+            .videos()
+            .into_iter()
+            .map(|p| {
+                let s = p.metadata().map(|m| m.len()).unwrap_or(0);
+                let t = mtime(&p);
+                (p, s, t)
+            })
+            .collect();
         v.sort_by(|a, b| a.2.total_cmp(&b.2));
         v
     }
 
     /// How many bytes the videos are over the limit (0 when they fit or there's no limit).
     pub fn over_limit(&self, max: u64) -> u64 {
-        if max == 0 { return 0; }
+        if max == 0 {
+            return 0;
+        }
         self.sized().iter().map(|x| x.1).sum::<u64>().saturating_sub(max)
     }
 
     /// Delete non-favorite videos until the folder fits: oldest or biggest first, optionally only clips
     /// (never full games or reels); videos in `keep` stay. Returns how many bytes are still over.
     pub fn enforce_limit(&self, max: u64, order: &str, clips_only: bool, keep: &[String]) -> u64 {
-        if max == 0 { return 0; }
+        if max == 0 {
+            return 0;
+        }
         let favs = self.favorites();
         let files = self.sized();
         let mut total: u64 = files.iter().map(|x| x.1).sum();
-        let data = { let _g = self.lock.lock(); self.load() };
-        let kind = |n: &str| data.get(n).and_then(|m| m["kind"].as_str()).unwrap_or("clip").to_string();
-        let mut victims: Vec<&(PathBuf, u64, f64)> = files.iter().filter(|(p, _, _)| {
-            let n = p.file_name().unwrap().to_string_lossy().into_owned();
-            !favs.contains(&n) && !keep.contains(&n) && !(clips_only && matches!(kind(&n).as_str(), "game" | "reel"))
-        }).collect();
-        if order == "biggest" { victims.sort_by(|a, b| b.1.cmp(&a.1)); }
+        let data = {
+            let _g = self.lock.lock();
+            self.load()
+        };
+        let kind = |n: &str| {
+            data.get(n)
+                .and_then(|m| m["kind"].as_str())
+                .unwrap_or("clip")
+                .to_string()
+        };
+        let mut victims: Vec<&(PathBuf, u64, f64)> = files
+            .iter()
+            .filter(|(p, _, _)| {
+                let n = p.file_name().unwrap().to_string_lossy().into_owned();
+                !favs.contains(&n)
+                    && !keep.contains(&n)
+                    && !(clips_only && matches!(kind(&n).as_str(), "game" | "reel"))
+            })
+            .collect();
+        if order == "biggest" {
+            victims.sort_by(|a, b| b.1.cmp(&a.1));
+        }
         for (p, size, _) in victims {
-            if total <= max { break; }
+            if total <= max {
+                break;
+            }
             total -= size;
             self.delete(&p.file_name().unwrap().to_string_lossy());
         }
@@ -361,12 +533,21 @@ impl Library {
 
     /// Delete non-favorite videos older than `days`; returns how many.
     pub fn delete_older_than(&self, days: i64) -> usize {
-        if days <= 0 { return 0; }
+        if days <= 0 {
+            return 0;
+        }
         let cutoff = crate::capture::now() - days as f64 * 86400.0;
         let favs = self.favorites();
-        let old: Vec<String> = self.sized().into_iter().filter(|(_, _, t)| *t < cutoff).map(|(p, _, _)| p.file_name().unwrap().to_string_lossy().into_owned())
-            .filter(|n| !favs.contains(n)).collect();
-        for n in &old { self.delete(n); }
+        let old: Vec<String> = self
+            .sized()
+            .into_iter()
+            .filter(|(_, _, t)| *t < cutoff)
+            .map(|(p, _, _)| p.file_name().unwrap().to_string_lossy().into_owned())
+            .filter(|n| !favs.contains(n))
+            .collect();
+        for n in &old {
+            self.delete(n);
+        }
         old.len()
     }
 
@@ -375,30 +556,59 @@ impl Library {
         let _ = std::fs::create_dir_all(target);
         let _g = self.lock.lock();
         let data = self.load();
-        let other: Map<String, Value> = std::fs::read_to_string(target.join(".library.json")).ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let other: Map<String, Value> = std::fs::read_to_string(target.join(".library.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
         let mut merged = other.clone();
-        for (k, v) in &data { if k != "_games" { merged.insert(k.clone(), v.clone()); } }
-        let mut games = other.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
-        games.extend(data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default());
+        for (k, v) in &data {
+            if k != "_games" {
+                merged.insert(k.clone(), v.clone());
+            }
+        }
+        let mut games = other
+            .get("_games")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        games.extend(
+            data.get("_games")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default(),
+        );
         merged.insert("_games".into(), Value::Object(games));
         let mut moved = 0;
         for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.join(&n).exists() { continue; }
-            if std::fs::rename(e.path(), target.join(&n)).is_ok() || (std::fs::copy(e.path(), target.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok()) { moved += 1; }
+            if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.join(&n).exists() {
+                continue;
+            }
+            if std::fs::rename(e.path(), target.join(&n)).is_ok()
+                || (std::fs::copy(e.path(), target.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok())
+            {
+                moved += 1;
+            }
         }
         for sub in [".thumbs", "Exports"] {
             let src = self.folder.join(sub);
-            if !src.is_dir() { continue; }
+            if !src.is_dir() {
+                continue;
+            }
             let _ = std::fs::create_dir_all(target.join(sub));
             for e in std::fs::read_dir(&src).into_iter().flatten().flatten() {
                 let to = target.join(sub).join(e.file_name());
-                if !to.exists() && std::fs::rename(e.path(), &to).is_err() { let _ = std::fs::copy(e.path(), &to).map(|_| std::fs::remove_file(e.path())); }
+                if !to.exists() && std::fs::rename(e.path(), &to).is_err() {
+                    let _ = std::fs::copy(e.path(), &to).map(|_| std::fs::remove_file(e.path()));
+                }
             }
             let _ = std::fs::remove_dir(&src);
         }
-        let _ = std::fs::write(target.join(".library.json"), serde_json::to_string_pretty(&Value::Object(merged)).unwrap_or_default());
+        let _ = std::fs::write(
+            target.join(".library.json"),
+            serde_json::to_string_pretty(&Value::Object(merged)).unwrap_or_default(),
+        );
         let _ = std::fs::remove_file(self.index_path());
         moved
     }
@@ -406,8 +616,11 @@ impl Library {
     // -- folders (only in CLIPCO: the files stay where they are) --
     pub fn folders(&self) -> Vec<String> {
         let _g = self.lock.lock();
-        self.load().get("_folders").and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+        self.load()
+            .get("_folders")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default()
     }
 
     pub fn edit_folder(&self, action: &str, name: &str, new: &str) -> bool {
@@ -415,28 +628,53 @@ impl Library {
         let new: String = new.trim().chars().take(40).collect();
         let _g = self.lock.lock();
         let mut data = self.load();
-        let mut folders: Vec<String> = data.get("_folders").and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-        let taken = |fs: &[String], n: &str, except: &str| fs.iter().any(|f| f != except && f.to_lowercase() == n.to_lowercase());
+        let mut folders: Vec<String> = data
+            .get("_folders")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        let taken = |fs: &[String], n: &str, except: &str| {
+            fs.iter().any(|f| f != except && f.to_lowercase() == n.to_lowercase())
+        };
         let retag = |data: &mut Map<String, Value>, from: &str, to: Option<&str>| {
             for v in data.values_mut() {
                 if let Some(o) = v.as_object_mut() {
                     if o.get("folder").and_then(Value::as_str) == Some(from) {
-                        match to { Some(t) => { o.insert("folder".into(), json!(t)); } None => { o.remove("folder"); } }
+                        match to {
+                            Some(t) => {
+                                o.insert("folder".into(), json!(t));
+                            }
+                            None => {
+                                o.remove("folder");
+                            }
+                        }
                     }
                 }
             }
         };
         match action {
-            "add" => { if name.is_empty() || taken(&folders, &name, "") { return false; } folders.push(name); }
+            "add" => {
+                if name.is_empty() || taken(&folders, &name, "") {
+                    return false;
+                }
+                folders.push(name);
+            }
             "rename" => {
-                let Some(i) = folders.iter().position(|f| *f == name) else { return false };
-                if new.is_empty() || taken(&folders, &new, &name) { return false; }
-                folders[i] = new.clone(); retag(&mut data, &name, Some(&new));
+                let Some(i) = folders.iter().position(|f| *f == name) else {
+                    return false;
+                };
+                if new.is_empty() || taken(&folders, &new, &name) {
+                    return false;
+                }
+                folders[i] = new.clone();
+                retag(&mut data, &name, Some(&new));
             }
             "delete" => {
-                let Some(i) = folders.iter().position(|f| *f == name) else { return false };
-                folders.remove(i); retag(&mut data, &name, None);
+                let Some(i) = folders.iter().position(|f| *f == name) else {
+                    return false;
+                };
+                folders.remove(i);
+                retag(&mut data, &name, None);
             }
             _ => return false,
         }
@@ -448,15 +686,26 @@ impl Library {
     pub fn set_folder(&self, names: &[String], folder: &str) -> bool {
         let _g = self.lock.lock();
         let mut data = self.load();
-        let known = data.get("_folders").and_then(Value::as_array).map_or(false, |a| a.iter().any(|v| v.as_str() == Some(folder)));
-        if !folder.is_empty() && !known { return false; }
+        let known = data
+            .get("_folders")
+            .and_then(Value::as_array)
+            .map_or(false, |a| a.iter().any(|v| v.as_str() == Some(folder)));
+        if !folder.is_empty() && !known {
+            return false;
+        }
         for n in names {
             let Some(n) = plain_name(n) else { continue };
-            if !self.folder.join(&n).exists() { continue; }
+            if !self.folder.join(&n).exists() {
+                continue;
+            }
             if !folder.is_empty() {
                 let e = data.entry(n).or_insert_with(|| json!({}));
-                if let Some(o) = e.as_object_mut() { o.insert("folder".into(), json!(folder)); }
-            } else if let Some(o) = data.get_mut(&n).and_then(Value::as_object_mut) { o.remove("folder"); }
+                if let Some(o) = e.as_object_mut() {
+                    o.insert("folder".into(), json!(folder));
+                }
+            } else if let Some(o) = data.get_mut(&n).and_then(Value::as_object_mut) {
+                o.remove("folder");
+            }
         }
         self.save(&data);
         true
@@ -467,8 +716,14 @@ impl Library {
         let _g = self.lock.lock();
         let mut data = self.load();
         let games = data.entry("_games").or_insert_with(|| json!({}));
-        let game = games.as_object_mut().unwrap().entry(key.to_string()).or_insert_with(|| json!({}));
-        if let Some(o) = game.as_object_mut() { o.extend(info); }
+        let game = games
+            .as_object_mut()
+            .unwrap()
+            .entry(key.to_string())
+            .or_insert_with(|| json!({}));
+        if let Some(o) = game.as_object_mut() {
+            o.extend(info);
+        }
         let snapshot = game.clone();
         self.save(&data);
         self.write_sidecar(key, &snapshot);
@@ -476,7 +731,9 @@ impl Library {
 
     /// Each match (stats, scoreboard, moments) also lives in a JSON file next to its full-game video.
     fn write_sidecar(&self, key: &str, game: &Value) {
-        let Some(video) = game.get("video").and_then(Value::as_str) else { return };
+        let Some(video) = game.get("video").and_then(Value::as_str) else {
+            return;
+        };
         let path = self.folder.join(format!("{}{SIDECAR}", stem(video)));
         let body = json!({"clipco": 1, "key": key, "game": game});
         let tmp = path.with_extension("tmp");
@@ -491,14 +748,30 @@ impl Library {
         let mut data = self.load();
         let mut added = 0;
         for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
-            if !e.file_name().to_string_lossy().ends_with(SIDECAR) { continue; }
-            let Some(side) = std::fs::read_to_string(e.path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) else { continue };
-            let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else { continue };
+            if !e.file_name().to_string_lossy().ends_with(SIDECAR) {
+                continue;
+            }
+            let Some(side) = std::fs::read_to_string(e.path())
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            else {
+                continue;
+            };
+            let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else {
+                continue;
+            };
             let games = data.entry("_games").or_insert_with(|| json!({}));
-            if games.get(key).is_some() { continue; }
+            if games.get(key).is_some() {
+                continue;
+            }
             let video = game.get("video").and_then(Value::as_str).map(String::from);
-            if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) { continue; }
-            games.as_object_mut().unwrap().insert(key.into(), Value::Object(game.clone()));
+            if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) {
+                continue;
+            }
+            games
+                .as_object_mut()
+                .unwrap()
+                .insert(key.into(), Value::Object(game.clone()));
             if let Some(v) = video {
                 if !data.contains_key(&v) {
                     data.insert(v, json!({"created": game.get("started").cloned().unwrap_or(json!(crate::capture::now())), "title": "Full game",
@@ -507,16 +780,28 @@ impl Library {
             }
             added += 1;
         }
-        if added > 0 { self.save(&data); }
+        if added > 0 {
+            self.save(&data);
+        }
         added
     }
 
     pub fn games_all(&self) -> Vec<Value> {
         let _g = self.lock.lock();
-        self.load().get("_games").and_then(Value::as_object).map(|g| g.iter()
-            .filter(|(_, v)| v.is_object())
-            .map(|(k, v)| { let mut o = v.as_object().unwrap().clone(); o.insert("key".into(), json!(k)); Value::Object(o) })
-            .collect()).unwrap_or_default()
+        self.load()
+            .get("_games")
+            .and_then(Value::as_object)
+            .map(|g| {
+                g.iter()
+                    .filter(|(_, v)| v.is_object())
+                    .map(|(k, v)| {
+                        let mut o = v.as_object().unwrap().clone();
+                        o.insert("key".into(), json!(k));
+                        Value::Object(o)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn game(&self, key: &str) -> Option<Value> {
@@ -526,29 +811,62 @@ impl Library {
     /// Matches (newest first) with the ids of their clips; the event logs stay out (/api/review has them).
     pub fn games(&self) -> Vec<Value> {
         let clips = self.items();
-        let all = { let _g = self.lock.lock(); self.load().get("_games").and_then(Value::as_object).cloned().unwrap_or_default() };
+        let all = {
+            let _g = self.lock.lock();
+            self.load()
+                .get("_games")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default()
+        };
         let mut out = vec![];
         for (key, info) in all {
             let Some(info) = info.as_object() else { continue };
-            let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client")
-                .map(|(k, v)| (k.clone(), v.clone())).collect();
-            let ids: Vec<String> = clips.iter().filter(|c| c.game.as_deref() == Some(key.as_str())).map(|c| c.id.clone()).collect();
-            if info.get("edit_of").map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!("")) {
-                if info.get("video").and_then(Value::as_str).map_or(false, |v| self.folder.join(v).exists()) {
-                    info.insert("key".into(), json!(key)); info.insert("clips".into(), json!([]));
+            let mut info: Map<String, Value> = info
+                .iter()
+                .filter(|(k, _)| *k != "events" && *k != "events_client")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            let ids: Vec<String> = clips
+                .iter()
+                .filter(|c| c.game.as_deref() == Some(key.as_str()))
+                .map(|c| c.id.clone())
+                .collect();
+            if info
+                .get("edit_of")
+                .map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!(""))
+            {
+                if info
+                    .get("video")
+                    .and_then(Value::as_str)
+                    .map_or(false, |v| self.folder.join(v).exists())
+                {
+                    info.insert("key".into(), json!(key));
+                    info.insert("clips".into(), json!([]));
                     out.push(Value::Object(info));
                 }
                 continue;
             }
-            let has_stats = info.get("board").map_or(false, |b| !b.is_null()) || info.get("kills").map_or(false, |k| !k.is_null());
-            if ids.is_empty() && !has_stats { continue; }
-            if !info.contains_key("started") {
-                if let Some(t) = key_time(&key) { info.insert("started".into(), json!(t)); }
+            let has_stats =
+                info.get("board").map_or(false, |b| !b.is_null()) || info.get("kills").map_or(false, |k| !k.is_null());
+            if ids.is_empty() && !has_stats {
+                continue;
             }
-            info.insert("key".into(), json!(key)); info.insert("clips".into(), json!(ids));
+            if !info.contains_key("started") {
+                if let Some(t) = key_time(&key) {
+                    info.insert("started".into(), json!(t));
+                }
+            }
+            info.insert("key".into(), json!(key));
+            info.insert("clips".into(), json!(ids));
             out.push(Value::Object(info));
         }
-        out.sort_by(|a, b| b["started"].as_f64().unwrap_or(0.0).total_cmp(&a["started"].as_f64().unwrap_or(0.0)));
+        out.sort_by(|a, b| {
+            b["started"]
+                .as_f64()
+                .unwrap_or(0.0)
+                .total_cmp(&a["started"].as_f64().unwrap_or(0.0))
+        });
         out
     }
 }
@@ -564,8 +882,14 @@ fn key_time(key: &str) -> Option<f64> {
 mod tests {
     use super::*;
     fn lib() -> Library {
-        let d = std::env::temp_dir().join(format!("clipco-lib-{}-{}", std::process::id(),
-            std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        let d = std::env::temp_dir().join(format!(
+            "clipco-lib-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         std::fs::create_dir_all(&d).unwrap();
         Library::new(d)
     }
@@ -584,13 +908,15 @@ mod tests {
         assert!(l.set_folder(&["a.mp4".into()], "Best"));
         assert!(l.edit_folder("rename", "Best", "Top"));
         assert_eq!(l.items()[0].folder, "Top");
-        let mut g = Map::new(); g.insert("kills".into(), json!(3)); g.insert("events".into(), json!([1, 2]));
+        let mut g = Map::new();
+        g.insert("kills".into(), json!(3));
+        g.insert("events".into(), json!([1, 2]));
         l.set_game("20261202-201500", g);
         let games = l.games();
         assert_eq!(games.len(), 1);
         assert!(games[0].get("events").is_none());
         assert!(games[0]["started"].as_f64().unwrap() > 1.7e9);
-        assert!(l.path("../a.mp4").is_some());  // only the name counts
+        assert!(l.path("../a.mp4").is_some()); // only the name counts
         assert!(l.path("nope.mp4").is_none());
         l.delete("a.mp4");
         assert!(l.items().is_empty());
@@ -599,7 +925,10 @@ mod tests {
     const MB: u64 = 1_000_000;
 
     fn obj(v: Value) -> Map<String, Value> {
-        match v { Value::Object(m) => m, _ => Map::new() }
+        match v {
+            Value::Object(m) => m,
+            _ => Map::new(),
+        }
     }
 
     fn seeded_storage_lib() -> Library {
@@ -617,7 +946,8 @@ mod tests {
                 use std::io::Write;
                 let mut f = std::fs::File::create(&p).unwrap();
                 f.write_all(&vec![0u8; (mb * MB) as usize]).unwrap();
-                f.set_modified(now - std::time::Duration::from_secs(age_days * 86400)).unwrap();
+                f.set_modified(now - std::time::Duration::from_secs(age_days * 86400))
+                    .unwrap();
             }
             l.add(&p, obj(json!({"title": name, "kind": kind})));
         }
@@ -626,12 +956,15 @@ mod tests {
     }
 
     fn stems(l: &Library) -> Vec<String> {
-        let mut s: Vec<String> = std::fs::read_dir(&l.folder).unwrap().flatten()
+        let mut s: Vec<String> = std::fs::read_dir(&l.folder)
+            .unwrap()
+            .flatten()
             .filter_map(|e| {
                 let p = e.path();
                 (p.extension().and_then(|x| x.to_str()) == Some("mp4"))
                     .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
-            }).collect();
+            })
+            .collect();
         s.sort();
         s
     }
@@ -698,12 +1031,18 @@ mod tests {
     fn sidecars_restore_missing_index_entries() {
         let l = lib();
         std::fs::write(l.folder.join("match.mp4"), b"video").unwrap();
-        l.set_game("20261202-201500", obj(json!({"video": "match.mp4", "champion": "Ahri", "kills": 7})));
+        l.set_game(
+            "20261202-201500",
+            obj(json!({"video": "match.mp4", "champion": "Ahri", "kills": 7})),
+        );
         assert!(l.folder.join("match.clipco.json").is_file());
 
         // Missing video sidecar should not be imported
-        std::fs::write(l.folder.join("ghost.clipco.json"),
-                       json!({"clipco": 1, "key": "20261201-000000", "game": {"video": "ghost.mp4"}}).to_string()).unwrap();
+        std::fs::write(
+            l.folder.join("ghost.clipco.json"),
+            json!({"clipco": 1, "key": "20261201-000000", "game": {"video": "ghost.mp4"}}).to_string(),
+        )
+        .unwrap();
 
         std::fs::remove_file(l.index_path()).unwrap();
         assert_eq!(l.import_sidecars(), 1);
@@ -745,9 +1084,39 @@ mod tests {
         assert!(l.edit_folder("delete", "Clutch", ""));
         assert_eq!(l.items()[0].folder, "");
 
-        l.add_game_point("g1", TimelinePoint { t: Number::from(60), k: Some(Some(1)), d: None, a: None, cs: None, extra: Map::new() });
-        l.add_game_point("g1", TimelinePoint { t: Number::from(60), k: Some(Some(2)), d: None, a: None, cs: None, extra: Map::new() }); // duplicate timestamp ignored
-        l.add_game_point("g1", TimelinePoint { t: Number::from(90), k: Some(Some(3)), d: None, a: None, cs: None, extra: Map::new() });
+        l.add_game_point(
+            "g1",
+            TimelinePoint {
+                t: Number::from(60),
+                k: Some(Some(1)),
+                d: None,
+                a: None,
+                cs: None,
+                extra: Map::new(),
+            },
+        );
+        l.add_game_point(
+            "g1",
+            TimelinePoint {
+                t: Number::from(60),
+                k: Some(Some(2)),
+                d: None,
+                a: None,
+                cs: None,
+                extra: Map::new(),
+            },
+        ); // duplicate timestamp ignored
+        l.add_game_point(
+            "g1",
+            TimelinePoint {
+                t: Number::from(90),
+                k: Some(Some(3)),
+                d: None,
+                a: None,
+                cs: None,
+                extra: Map::new(),
+            },
+        );
         let g = l.game("g1").unwrap();
         assert_eq!(g["timeline"].as_array().unwrap().len(), 2);
     }
@@ -757,7 +1126,10 @@ mod tests {
         let m_raw = r#"{"id":"a1b2c3d4e5","start":100.5,"end":120.5,"key":115.0,"title":"Solo kill on Zed","kind":"kill","kinds":["kill"],"score":4.0,"tags":["Solo kill on Zed"],"game_time":312.5,"picked":true}"#;
         let m: SavedMoment = serde_json::from_str(m_raw).unwrap();
         assert_eq!(serde_json::to_string(&m).unwrap(), m_raw);
-        assert_eq!(serde_json::to_value(&m).unwrap(), serde_json::from_str::<Value>(m_raw).unwrap());
+        assert_eq!(
+            serde_json::to_value(&m).unwrap(),
+            serde_json::from_str::<Value>(m_raw).unwrap()
+        );
 
         let m_old = r#"{"start":5.0,"end":15.0,"key":10.0,"score":5,"game_time":null,"legacy":"keep"}"#;
         let mo: SavedMoment = serde_json::from_str(m_old).unwrap();
@@ -774,7 +1146,10 @@ mod tests {
         ] {
             let tp: TimelinePoint = serde_json::from_str(raw).unwrap();
             assert_eq!(serde_json::to_string(&tp).unwrap(), raw);
-            assert_eq!(serde_json::to_value(&tp).unwrap(), serde_json::from_str::<Value>(raw).unwrap());
+            assert_eq!(
+                serde_json::to_value(&tp).unwrap(),
+                serde_json::from_str::<Value>(raw).unwrap()
+            );
         }
 
         let item_raw = r#"{"id":3089,"name":"Rabadon's Deathcap","slot":0}"#;
@@ -792,7 +1167,10 @@ mod tests {
         let meta_raw = r#"{"created":1700000000.5,"title":"Solo kill on Zed","kind":"kill","champion":"Ahri","duration":18.5,"score":4.0,"tags":["Solo kill on Zed"],"fav":true,"game":"20261202-201500","game_time":310.2,"folder":"Top","made":"smart","share_url":"https://example.com/c","legacy_flag":1}"#;
         let cm: ClipMeta = serde_json::from_str(meta_raw).unwrap();
         assert_eq!(serde_json::to_string(&cm).unwrap(), meta_raw);
-        assert_eq!(serde_json::to_value(&cm).unwrap(), serde_json::from_str::<Value>(meta_raw).unwrap());
+        assert_eq!(
+            serde_json::to_value(&cm).unwrap(),
+            serde_json::from_str::<Value>(meta_raw).unwrap()
+        );
 
         let meta_nulls = r#"{"champion":null,"score":null,"game":null,"game_time":null}"#;
         let cn: ClipMeta = serde_json::from_str(meta_nulls).unwrap();
@@ -809,6 +1187,9 @@ mod tests {
         let item_raw = r#"{"id":"clip.mp4","title":"Solo kill","kind":"kill","champion":"Ahri","duration":0,"score":null,"tags":["Solo kill"],"created":1700000000.25,"size":1048576,"thumb":true,"fav":false,"game":"20261202-201500","game_time":null,"folder":"","made":"","match_started":1700000000.0}"#;
         let ci: ClipItem = serde_json::from_str(item_raw).unwrap();
         assert_eq!(serde_json::to_string(&ci).unwrap(), item_raw);
-        assert_eq!(serde_json::to_value(&ci).unwrap(), serde_json::from_str::<Value>(item_raw).unwrap());
+        assert_eq!(
+            serde_json::to_value(&ci).unwrap(),
+            serde_json::from_str::<Value>(item_raw).unwrap()
+        );
     }
 }

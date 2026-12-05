@@ -29,7 +29,11 @@ struct Ui;
 pub type QuitFn = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Clone)]
-struct Ctx { app: Arc<App>, port: u16, quit: QuitFn }
+struct Ctx {
+    app: Arc<App>,
+    port: u16,
+    quit: QuitFn,
+}
 
 pub async fn serve(app: Arc<App>, listener: std::net::TcpListener, quit: QuitFn) -> std::io::Result<()> {
     let port = listener.local_addr()?.port();
@@ -38,32 +42,59 @@ pub async fn serve(app: Arc<App>, listener: std::net::TcpListener, quit: QuitFn)
     axum::serve(listener, router).await
 }
 
-fn json_resp(v: Value) -> Response { json_status(StatusCode::OK, v) }
-fn json_status(code: StatusCode, v: Value) -> Response {
-    (code, [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string()).into_response()
+fn json_resp(v: Value) -> Response {
+    json_status(StatusCode::OK, v)
 }
-fn not_found() -> Response { json_status(StatusCode::NOT_FOUND, json!({"error": "not found"})) }
-fn forbidden() -> Response { json_status(StatusCode::FORBIDDEN, json!({"error": "forbidden"})) }
+fn json_status(code: StatusCode, v: Value) -> Response {
+    (
+        code,
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        v.to_string(),
+    )
+        .into_response()
+}
+fn not_found() -> Response {
+    json_status(StatusCode::NOT_FOUND, json!({"error": "not found"}))
+}
+fn forbidden() -> Response {
+    json_status(StatusCode::FORBIDDEN, json!({"error": "forbidden"}))
+}
 
 fn request_allowed(headers: &HeaderMap, port: u16) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") { return false; }
-    let site = headers.get("sec-fetch-site").and_then(|h| h.to_str().ok()).unwrap_or("none");
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+        return false;
+    }
+    let site = headers
+        .get("sec-fetch-site")
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("none");
     site == "same-origin" || site == "none"
 }
 
 async fn handle(State(cx): State<Ctx>, method: Method, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
     // Only this PC's own page: the right Host (blocks DNS rebinding) and no requests from other websites.
-    if !request_allowed(&headers, cx.port) { return forbidden(); }
+    if !request_allowed(&headers, cx.port) {
+        return forbidden();
+    }
     let path = percent_decode_str(uri.path()).decode_utf8_lossy().into_owned();
     match method {
         Method::GET => get(cx, &path, uri.query().unwrap_or(""), &headers).await,
         Method::POST => {
             // a custom header means other websites' requests need a preflight, which is never approved
-            if headers.get("x-lolrec").and_then(|h| h.to_str().ok()) != Some("1") { return forbidden(); }
-            if body.len() > 1_000_000 { return json_status(StatusCode::PAYLOAD_TOO_LARGE, json!({"error": "bad request"})); }
-            let body: Map<String, Value> = serde_json::from_slice::<Value>(&body).ok()
-                .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None }).unwrap_or_default();
+            if headers.get("x-lolrec").and_then(|h| h.to_str().ok()) != Some("1") {
+                return forbidden();
+            }
+            if body.len() > 1_000_000 {
+                return json_status(StatusCode::PAYLOAD_TOO_LARGE, json!({"error": "bad request"}));
+            }
+            let body: Map<String, Value> = serde_json::from_slice::<Value>(&body)
+                .ok()
+                .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
+                .unwrap_or_default();
             post(cx, &path, body).await
         }
         _ => not_found(),
@@ -89,8 +120,11 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
         "/api/storage" => return json_resp(blocking(move || app.storage()).await),
         "/api/settings" => return json_resp(json!({"settings": app.settings.all(), "options": app.options()})),
         "/api/review" => {
-            let game = query.split('&').find_map(|kv| kv.strip_prefix("game="))
-                .map(|v| percent_decode_str(v).decode_utf8_lossy().into_owned()).unwrap_or_default();
+            let game = query
+                .split('&')
+                .find_map(|kv| kv.strip_prefix("game="))
+                .map(|v| percent_decode_str(v).decode_utf8_lossy().into_owned())
+                .unwrap_or_default();
             return json_resp(blocking(move || app.review_full(&game)).await);
         }
         _ => {}
@@ -100,10 +134,16 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
         return ui_file(name);
     }
     if let Some(name) = path.strip_prefix("/media/") {
-        return match app.library().path(name) { Some(p) => file(p, headers, false).await, None => not_found() };
+        return match app.library().path(name) {
+            Some(p) => file(p, headers, false).await,
+            None => not_found(),
+        };
     }
     if let Some(id) = path.strip_prefix("/music/") {
-        return match app.music_path(id) { Some(p) => file(p, headers, false).await, None => not_found() };
+        return match app.music_path(id) {
+            Some(p) => file(p, headers, false).await,
+            None => not_found(),
+        };
     }
     if let Some(name) = path.strip_prefix("/thumb/") {
         let Some(n) = plain_name(name) else { return not_found() };
@@ -115,11 +155,17 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
     }
     let found: Option<PathBuf> = match parts.as_slice() {
         ["", "splash", champ, skin] => {
-            let (champ, skin) = (champ.to_string(), skin.trim_end_matches(".jpg").parse::<i64>().unwrap_or(0));
+            let (champ, skin) = (
+                champ.to_string(),
+                skin.trim_end_matches(".jpg").parse::<i64>().unwrap_or(0),
+            );
             blocking(move || app.ddragon.splash(&champ, skin)).await
         }
         ["", "frame", key, t] => {
-            let (key, t) = (key.to_string(), t.trim_end_matches(".jpg").parse::<f64>().unwrap_or(f64::NAN));
+            let (key, t) = (
+                key.to_string(),
+                t.trim_end_matches(".jpg").parse::<f64>().unwrap_or(f64::NAN),
+            );
             blocking(move || app.frame(&key, t)).await
         }
         ["", "ddragon", kind, key] => {
@@ -128,83 +174,152 @@ async fn get(cx: Ctx, path: &str, query: &str, headers: &HeaderMap) -> Response 
         }
         _ => return not_found(),
     };
-    match found { Some(p) => file(p, headers, true).await, None => not_found() }
+    match found {
+        Some(p) => file(p, headers, true).await,
+        None => not_found(),
+    }
 }
 
 /// index.html with the chosen theme and accent applied up front (no flash of the wrong colors).
 fn page(app: &App) -> Response {
-    let Some(f) = Ui::get("index.html") else { return not_found() };
+    let Some(f) = Ui::get("index.html") else {
+        return not_found();
+    };
     let mut html = String::from_utf8_lossy(&f.data).into_owned();
     let s = &app.settings;
     let mut attrs = String::new();
     let look = s.str("appearance");
-    if look == "light" || look == "dark" { attrs += &format!(" data-theme=\"{look}\""); }
+    if look == "light" || look == "dark" {
+        attrs += &format!(" data-theme=\"{look}\"");
+    }
     let accent = s.str("accent");
     if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) {
         let ch = |i: usize| u8::from_str_radix(&accent[i..i + 2], 16).unwrap_or(0) as f64;
         let dark_text = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5) > 165.0;
-        attrs += &format!(" data-accent=\"custom\" style=\"--accent:{accent};--on-accent:{}\"", if dark_text { "#1d1d1f" } else { "#ffffff" });
+        attrs += &format!(
+            " data-accent=\"custom\" style=\"--accent:{accent};--on-accent:{}\"",
+            if dark_text { "#1d1d1f" } else { "#ffffff" }
+        );
     } else if accent != "blue" {
         attrs += &format!(" data-accent=\"{accent}\"");
     }
-    if s.str("window_controls") == "windows" { attrs += " class=\"winctl\""; }
+    if s.str("window_controls") == "windows" {
+        attrs += " class=\"winctl\"";
+    }
     html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"en\"{attrs}>"), 1);
     static R: OnceLock<Regex> = OnceLock::new();
     let re = R.get_or_init(|| Regex::new(r#"(["'(])/ui/([\w.-]+)"#).unwrap());
-    html = re.replace_all(&html, |c: &regex::Captures| format!("{}/ui/{}?v={VERSION}", &c[1], &c[2])).into_owned();
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], html).into_response()
+    html = re
+        .replace_all(&html, |c: &regex::Captures| {
+            format!("{}/ui/{}?v={VERSION}", &c[1], &c[2])
+        })
+        .into_owned();
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        html,
+    )
+        .into_response()
 }
 
 /// A file of the page (e.g. the save sound), as bytes.
-pub fn ui_bytes(name: &str) -> Option<Vec<u8>> { Ui::get(name).map(|f| f.data.into_owned()) }
+pub fn ui_bytes(name: &str) -> Option<Vec<u8>> {
+    Ui::get(name).map(|f| f.data.into_owned())
+}
 
 fn ui_file(name: &str) -> Response {
     let Some(n) = plain_name(name) else { return not_found() };
     let Some(f) = Ui::get(&n) else { return not_found() };
-    ([(header::CONTENT_TYPE, ctype(&n)), (header::CACHE_CONTROL, "no-cache".to_string())], f.data.into_owned()).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, ctype(&n)),
+            (header::CACHE_CONTROL, "no-cache".to_string()),
+        ],
+        f.data.into_owned(),
+    )
+        .into_response()
 }
 
 fn ctype(name: &str) -> String {
     let lower = name.to_lowercase();
-    for (ext, t) in [(".js", "text/javascript; charset=utf-8"), (".css", "text/css; charset=utf-8"),
-                     (".html", "text/html; charset=utf-8"), (".svg", "image/svg+xml")] {
-        if lower.ends_with(ext) { return t.into(); }
+    for (ext, t) in [
+        (".js", "text/javascript; charset=utf-8"),
+        (".css", "text/css; charset=utf-8"),
+        (".html", "text/html; charset=utf-8"),
+        (".svg", "image/svg+xml"),
+    ] {
+        if lower.ends_with(ext) {
+            return t.into();
+        }
     }
     mime_guess::from_path(name).first_or_octet_stream().to_string()
 }
 
 /// A file, with Range support so videos can seek.
 async fn file(path: PathBuf, headers: &HeaderMap, cache: bool) -> Response {
-    let Ok(mut f) = tokio::fs::File::open(&path).await else { return not_found() };
-    let Ok(size) = f.metadata().await.map(|m| m.len()) else { return not_found() };
+    let Ok(mut f) = tokio::fs::File::open(&path).await else {
+        return not_found();
+    };
+    let Ok(size) = f.metadata().await.map(|m| m.len()) else {
+        return not_found();
+    };
     let (mut start, mut end, mut partial) = (0u64, size.saturating_sub(1), false);
-    if let Some(r) = headers.get(header::RANGE).and_then(|h| h.to_str().ok()).and_then(|r| r.strip_prefix("bytes=")) {
+    if let Some(r) = headers
+        .get(header::RANGE)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|r| r.strip_prefix("bytes="))
+    {
         let first = r.split(',').next().unwrap_or("");
         let (a, b) = first.split_once('-').unwrap_or((first, ""));
         partial = true;
         if !a.is_empty() {
-            if let Ok(a) = a.parse::<u64>() { start = a; }
-            if let Ok(b) = b.parse::<u64>() { end = b.min(size.saturating_sub(1)); }
-        } else if let Ok(b) = b.parse::<u64>() { start = size.saturating_sub(b); }
+            if let Ok(a) = a.parse::<u64>() {
+                start = a;
+            }
+            if let Ok(b) = b.parse::<u64>() {
+                end = b.min(size.saturating_sub(1));
+            }
+        } else if let Ok(b) = b.parse::<u64>() {
+            start = size.saturating_sub(b);
+        }
         if start > end || size == 0 {
-            return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{size}"))], "").into_response();
+            return (
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                [(header::CONTENT_RANGE, format!("bytes */{size}"))],
+                "",
+            )
+                .into_response();
         }
     }
-    if f.seek(SeekFrom::Start(start)).await.is_err() { return not_found(); }
+    if f.seek(SeekFrom::Start(start)).await.is_err() {
+        return not_found();
+    }
     let len = if size == 0 { 0 } else { end - start + 1 };
     let stream = tokio_util::io::ReaderStream::with_capacity(f.take(len), 256 * 1024);
     let mut b = Response::builder()
-        .status(if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK })
+        .status(if partial {
+            StatusCode::PARTIAL_CONTENT
+        } else {
+            StatusCode::OK
+        })
         .header(header::CONTENT_TYPE, ctype(&path.to_string_lossy()))
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CONTENT_LENGTH, len)
         .header(header::CACHE_CONTROL, if cache { "max-age=86400" } else { "no-cache" });
-    if partial { b = b.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}")); }
+    if partial {
+        b = b.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
+    }
     b.body(Body::from_stream(stream)).unwrap_or_else(|_| not_found())
 }
 
 fn value_to_string(v: Value) -> String {
-    match v { Value::String(s) => s, Value::Null => String::new(), other => other.to_string() }
+    match v {
+        Value::String(s) => s,
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 #[cfg(test)]
 fn s(body: &Map<String, Value>, k: &str) -> String {
@@ -224,12 +339,21 @@ fn de_opt_i64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> 
 }
 fn de_string_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     Ok(match Value::deserialize(d)? {
-        Value::Array(a) => a.into_iter().filter_map(|v| match v { Value::String(s) => Some(s), _ => None }).collect(),
+        Value::Array(a) => a
+            .into_iter()
+            .filter_map(|v| match v {
+                Value::String(s) => Some(s),
+                _ => None,
+            })
+            .collect(),
         _ => vec![],
     })
 }
 fn de_value_vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Value>, D::Error> {
-    Ok(match Value::deserialize(d)? { Value::Array(a) => a, _ => vec![] })
+    Ok(match Value::deserialize(d)? {
+        Value::Array(a) => a,
+        _ => vec![],
+    })
 }
 fn de_batch<'de, D: Deserializer<'de>>(d: D) -> Result<Option<(i64, i64)>, D::Error> {
     let v = Value::deserialize(d)?;
@@ -243,130 +367,200 @@ fn req<T: DeserializeOwned + Default>(body: Map<String, Value>) -> T {
 }
 
 #[derive(Default, Deserialize)]
-struct OpenLinkReq { #[serde(default, deserialize_with = "de_string")] which: String }
+struct OpenLinkReq {
+    #[serde(default, deserialize_with = "de_string")]
+    which: String,
+}
 #[derive(Default, Deserialize)]
 struct FoldersReq {
-    #[serde(default, deserialize_with = "de_string")] action: String,
-    #[serde(default, deserialize_with = "de_string")] name: String,
-    #[serde(default, deserialize_with = "de_string")] new: String,
+    #[serde(default, deserialize_with = "de_string")]
+    action: String,
+    #[serde(default, deserialize_with = "de_string")]
+    name: String,
+    #[serde(default, deserialize_with = "de_string")]
+    new: String,
 }
 #[derive(Default, Deserialize)]
 struct ClipFolderReq {
-    #[serde(default, deserialize_with = "de_string_vec")] ids: Vec<String>,
-    #[serde(default, deserialize_with = "de_string")] folder: String,
+    #[serde(default, deserialize_with = "de_string_vec")]
+    ids: Vec<String>,
+    #[serde(default, deserialize_with = "de_string")]
+    folder: String,
 }
 #[derive(Default, Deserialize)]
 struct ClipFavoriteReq {
-    #[serde(default, deserialize_with = "de_string")] id: String,
-    #[serde(default, deserialize_with = "de_bool")] fav: bool,
+    #[serde(default, deserialize_with = "de_string")]
+    id: String,
+    #[serde(default, deserialize_with = "de_bool")]
+    fav: bool,
 }
 #[derive(Default, Deserialize)]
 struct ClipRenameReq {
-    #[serde(default, deserialize_with = "de_string")] id: String,
-    #[serde(default, deserialize_with = "de_string")] title: String,
+    #[serde(default, deserialize_with = "de_string")]
+    id: String,
+    #[serde(default, deserialize_with = "de_string")]
+    title: String,
 }
 #[derive(Default, Deserialize)]
-struct IdReq { #[serde(default, deserialize_with = "de_string")] id: String }
+struct IdReq {
+    #[serde(default, deserialize_with = "de_string")]
+    id: String,
+}
 #[derive(Default, Deserialize)]
 struct ClipTrimReq {
-    #[serde(default, deserialize_with = "de_string")] id: String,
-    #[serde(default, deserialize_with = "de_opt_f64")] start: Option<f64>,
-    #[serde(default, deserialize_with = "de_opt_f64")] end: Option<f64>,
+    #[serde(default, deserialize_with = "de_string")]
+    id: String,
+    #[serde(default, deserialize_with = "de_opt_f64")]
+    start: Option<f64>,
+    #[serde(default, deserialize_with = "de_opt_f64")]
+    end: Option<f64>,
 }
 #[derive(Default, Deserialize)]
 struct ClipExportReq {
-    #[serde(default, deserialize_with = "de_string")] id: String,
-    #[serde(default, deserialize_with = "de_string")] preset: String,
-    #[serde(default, deserialize_with = "de_opt_f64")] focus: Option<f64>,
+    #[serde(default, deserialize_with = "de_string")]
+    id: String,
+    #[serde(default, deserialize_with = "de_string")]
+    preset: String,
+    #[serde(default, deserialize_with = "de_opt_f64")]
+    focus: Option<f64>,
 }
 #[derive(Default, Deserialize)]
 struct ReelReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_string_vec")] ids: Vec<String>,
-    #[serde(default, deserialize_with = "de_bool")] intro: bool,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_string_vec")]
+    ids: Vec<String>,
+    #[serde(default, deserialize_with = "de_bool")]
+    intro: bool,
 }
 #[derive(Default, Deserialize)]
 struct HighlightsReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_value_vec")] ranges: Vec<Value>,
-    #[serde(default, deserialize_with = "de_bool")] intro: bool,
-    #[serde(default, deserialize_with = "de_string")] title: String,
-    #[serde(default)] music: Value,
-    #[serde(default, deserialize_with = "de_opt_f64")] vertical: Option<f64>,
-    #[serde(default, deserialize_with = "de_string")] mode: String,
-    #[serde(default, deserialize_with = "de_bool")] rank: bool,
-    #[serde(default, deserialize_with = "de_batch")] batch: Option<(i64, i64)>,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_value_vec")]
+    ranges: Vec<Value>,
+    #[serde(default, deserialize_with = "de_bool")]
+    intro: bool,
+    #[serde(default, deserialize_with = "de_string")]
+    title: String,
+    #[serde(default)]
+    music: Value,
+    #[serde(default, deserialize_with = "de_opt_f64")]
+    vertical: Option<f64>,
+    #[serde(default, deserialize_with = "de_string")]
+    mode: String,
+    #[serde(default, deserialize_with = "de_bool")]
+    rank: bool,
+    #[serde(default, deserialize_with = "de_batch")]
+    batch: Option<(i64, i64)>,
 }
 #[derive(Default, Deserialize)]
-struct GameReq { #[serde(default, deserialize_with = "de_string")] game: String }
+struct GameReq {
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+}
 #[derive(Default, Deserialize)]
 struct LoudnessReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_value_vec")] ranges: Vec<Value>,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_value_vec")]
+    ranges: Vec<Value>,
 }
 #[derive(Default, Deserialize)]
 struct OpenProfileReq {
-    #[serde(default, deserialize_with = "de_string")] region: String,
-    #[serde(default, deserialize_with = "de_string")] name: String,
-    #[serde(default, deserialize_with = "de_string")] tag: String,
+    #[serde(default, deserialize_with = "de_string")]
+    region: String,
+    #[serde(default, deserialize_with = "de_string")]
+    name: String,
+    #[serde(default, deserialize_with = "de_string")]
+    tag: String,
 }
 #[derive(Default, Deserialize)]
 struct KeepGameReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_bool")] keep: bool,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_bool")]
+    keep: bool,
 }
 #[derive(Default, Deserialize)]
-struct CleanStorageReq { #[serde(default, deserialize_with = "de_string")] what: String }
+struct CleanStorageReq {
+    #[serde(default, deserialize_with = "de_string")]
+    what: String,
+}
 #[derive(Default, Deserialize)]
 struct OutputFolderReq {
-    #[serde(default, deserialize_with = "de_string")] path: String,
-    #[serde(default, rename = "move", deserialize_with = "de_bool")] mv: bool,
+    #[serde(default, deserialize_with = "de_string")]
+    path: String,
+    #[serde(default, rename = "move", deserialize_with = "de_bool")]
+    mv: bool,
 }
 #[derive(Default, Deserialize)]
 struct GameSkinReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_opt_i64")] skin: Option<i64>,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_opt_i64")]
+    skin: Option<i64>,
 }
 #[derive(Default, Deserialize)]
 struct MomentsReq {
-    #[serde(default, deserialize_with = "de_string")] game: String,
-    #[serde(default, deserialize_with = "de_value_vec")] moments: Vec<Value>,
+    #[serde(default, deserialize_with = "de_string")]
+    game: String,
+    #[serde(default, deserialize_with = "de_value_vec")]
+    moments: Vec<Value>,
 }
 #[derive(Default, Deserialize)]
-struct HotkeyPauseReq { #[serde(default, deserialize_with = "de_bool")] paused: bool }
+struct HotkeyPauseReq {
+    #[serde(default, deserialize_with = "de_bool")]
+    paused: bool,
+}
 #[derive(Default, Deserialize)]
-struct NavigateReq { #[serde(default, deserialize_with = "de_string")] page: String }
+struct NavigateReq {
+    #[serde(default, deserialize_with = "de_string")]
+    page: String,
+}
 
-fn ok_resp(b: bool) -> Response { json_resp(json!({"ok": b})) }
-fn not_yet() -> Response { json_resp(json!({"ok": false, "error": "not yet in the Rust version"})) }
+fn ok_resp(b: bool) -> Response {
+    json_resp(json!({"ok": b}))
+}
+fn not_yet() -> Response {
+    json_resp(json!({"ok": false, "error": "not yet in the Rust version"}))
+}
 
 async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
     let app = cx.app.clone();
     match path {
         "/api/settings" => post_settings(app, body).await,
-        "/api/clip/folder" | "/api/clip/favorite" | "/api/clip/rename" | "/api/clip/delete"
-        | "/api/clip/edit" | "/api/clip/trim" | "/api/clip/export" | "/api/clip/upload"
-        | "/api/clip/save" => post_clip(app, path, body).await,
-        "/api/reel" | "/api/highlights" | "/api/smart/make" | "/api/weekly" => {
-            post_video(app, path, body).await
+        "/api/clip/folder" | "/api/clip/favorite" | "/api/clip/rename" | "/api/clip/delete" | "/api/clip/edit"
+        | "/api/clip/trim" | "/api/clip/export" | "/api/clip/upload" | "/api/clip/save" => {
+            post_clip(app, path, body).await
         }
+        "/api/reel" | "/api/highlights" | "/api/smart/make" | "/api/weekly" => post_video(app, path, body).await,
         "/api/rank" | "/api/loudness" | "/api/game/keep" | "/api/game/skin" | "/api/moments" => {
             post_game(app, path, body).await
         }
         "/api/music/add" | "/api/music/remove" => post_music(app, path, body).await,
-        "/api/folders" | "/api/storage/clean" | "/api/pick-folder" | "/api/output-folder"
-        | "/api/taste/reset" => post_storage(app, path, body).await,
-        "/api/open-link" | "/api/open-profile" | "/api/reveal" | "/api/hotkey/pause"
-        | "/api/navigate" | "/api/update/check" | "/api/update/install" | "/api/quit" => {
-            post_app(cx, path, body).await
+        "/api/folders" | "/api/storage/clean" | "/api/pick-folder" | "/api/output-folder" | "/api/taste/reset" => {
+            post_storage(app, path, body).await
         }
+        "/api/open-link"
+        | "/api/open-profile"
+        | "/api/reveal"
+        | "/api/hotkey/pause"
+        | "/api/navigate"
+        | "/api/update/check"
+        | "/api/update/install"
+        | "/api/quit" => post_app(cx, path, body).await,
         // not in the Rust version yet (later stages): the page shows these as unavailable
         _ => not_yet(),
     }
 }
 
 async fn post_settings(app: Arc<App>, body: Map<String, Value>) -> Response {
-    let applied = blocking({ let app = app.clone(); move || app.apply_settings(&body) }).await;
+    let applied = blocking({
+        let app = app.clone();
+        move || app.apply_settings(&body)
+    })
+    .await;
     json_resp(json!({"applied": applied, "settings": app.settings.all(), "options": app.options()}))
 }
 
@@ -377,9 +571,21 @@ async fn post_clip(app: Arc<App>, path: &str, body: Map<String, Value>) -> Respo
             r.ids.truncate(500);
             ok_resp(app.library().set_folder(&r.ids, &r.folder))
         }
-        "/api/clip/favorite" => { let r: ClipFavoriteReq = req(body); app.set_favorite(&r.id, r.fav); ok_resp(true) }
-        "/api/clip/rename" => { let r: ClipRenameReq = req(body); app.library().rename(&r.id, &r.title); ok_resp(true) }
-        "/api/clip/delete" => { let r: IdReq = req(body); app.delete_clip(&r.id); ok_resp(true) }
+        "/api/clip/favorite" => {
+            let r: ClipFavoriteReq = req(body);
+            app.set_favorite(&r.id, r.fav);
+            ok_resp(true)
+        }
+        "/api/clip/rename" => {
+            let r: ClipRenameReq = req(body);
+            app.library().rename(&r.id, &r.title);
+            ok_resp(true)
+        }
+        "/api/clip/delete" => {
+            let r: IdReq = req(body);
+            app.delete_clip(&r.id);
+            ok_resp(true)
+        }
         "/api/clip/edit" => {
             let r: IdReq = req(body);
             let key = blocking(move || app.clip_project(&r.id)).await;
@@ -387,15 +593,24 @@ async fn post_clip(app: Arc<App>, path: &str, body: Map<String, Value>) -> Respo
         }
         "/api/clip/trim" => {
             let r: ClipTrimReq = req(body);
-            ok_resp(match (r.start, r.end) { (Some(a), Some(b)) => app.trim_clip(&r.id, a, b), _ => false })
+            ok_resp(match (r.start, r.end) {
+                (Some(a), Some(b)) => app.trim_clip(&r.id, a, b),
+                _ => false,
+            })
         }
         "/api/clip/export" => {
             let r: ClipExportReq = req(body);
             let focus = r.focus.filter(|f| f.is_finite()).unwrap_or(0.5);
             ok_resp(blocking(move || app.export_clip(&r.id, &r.preset, focus)).await)
         }
-        "/api/clip/upload" => { let r: IdReq = req(body); ok_resp(app.upload_clip(&r.id)) }
-        "/api/clip/save" => { let a = app.clone(); ok_resp(blocking(move || a.save_manual()).await) }
+        "/api/clip/upload" => {
+            let r: IdReq = req(body);
+            ok_resp(app.upload_clip(&r.id))
+        }
+        "/api/clip/save" => {
+            let a = app.clone();
+            ok_resp(blocking(move || a.save_manual()).await)
+        }
         _ => not_yet(),
     }
 }
@@ -409,11 +624,18 @@ async fn post_video(app: Arc<App>, path: &str, body: Map<String, Value>) -> Resp
         "/api/highlights" => {
             let r: HighlightsReq = req(body);
             let vertical = r.vertical.filter(|v| v.is_finite());
-            let ok_ = blocking(move || app.export_highlights(&r.game, &r.ranges, r.intro,
-                &r.title, &r.music, vertical, &r.mode, r.rank, r.batch)).await;
+            let ok_ = blocking(move || {
+                app.export_highlights(
+                    &r.game, &r.ranges, r.intro, &r.title, &r.music, vertical, &r.mode, r.rank, r.batch,
+                )
+            })
+            .await;
             ok_resp(ok_)
         }
-        "/api/smart/make" => { let r: GameReq = req(body); ok_resp(app.smart_video_now(&r.game)) }
+        "/api/smart/make" => {
+            let r: GameReq = req(body);
+            ok_resp(app.smart_video_now(&r.game))
+        }
         "/api/weekly" => ok_resp(blocking(move || app.make_weekly(None, None)).await),
         _ => not_yet(),
     }
@@ -421,26 +643,43 @@ async fn post_video(app: Arc<App>, path: &str, body: Map<String, Value>) -> Resp
 
 async fn post_game(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
     match path {
-        "/api/rank" => { let r: GameReq = req(body); json_resp(json!({"rank": blocking(move || app.rank(&r.game)).await})) }
+        "/api/rank" => {
+            let r: GameReq = req(body);
+            json_resp(json!({"rank": blocking(move || app.rank(&r.game)).await}))
+        }
         "/api/loudness" => {
             let r: LoudnessReq = req(body);
             json_resp(json!({"db": blocking(move || app.loudness(&r.game, &r.ranges)).await}))
         }
-        "/api/game/keep" => { let r: KeepGameReq = req(body); ok_resp(app.keep_game(&r.game, r.keep)) }
+        "/api/game/keep" => {
+            let r: KeepGameReq = req(body);
+            ok_resp(app.keep_game(&r.game, r.keep))
+        }
         "/api/game/skin" => {
             let r: GameSkinReq = req(body);
             let Some(skin) = r.skin else { return ok_resp(false) };
             let lib = app.library();
             let known = lib.game(&r.game).is_some();
-            if known { let mut m = Map::new(); m.insert("skin_id".into(), json!(skin.max(0))); m.insert("skin_chosen".into(), json!(true)); lib.set_game(&r.game, m); }
+            if known {
+                let mut m = Map::new();
+                m.insert("skin_id".into(), json!(skin.max(0)));
+                m.insert("skin_chosen".into(), json!(true));
+                lib.set_game(&r.game, m);
+            }
             ok_resp(known)
         }
         "/api/moments" => {
             let r: MomentsReq = req(body);
-            let clean: Vec<SavedMoment> = r.moments.iter().take(500)
-                .filter_map(|m| clean_moment(m.as_object()?)).collect();
-            let mut m = Map::new(); m.insert("moments".into(), json!(clean));
-            app.library().set_game(&r.game, m); ok_resp(true)
+            let clean: Vec<SavedMoment> = r
+                .moments
+                .iter()
+                .take(500)
+                .filter_map(|m| clean_moment(m.as_object()?))
+                .collect();
+            let mut m = Map::new();
+            m.insert("moments".into(), json!(clean));
+            app.library().set_game(&r.game, m);
+            ok_resp(true)
         }
         _ => not_yet(),
     }
@@ -449,12 +688,20 @@ async fn post_game(app: Arc<App>, path: &str, body: Map<String, Value>) -> Respo
 async fn post_music(app: Arc<App>, path: &str, body: Map<String, Value>) -> Response {
     match path {
         "/api/music/add" => {
-            let picked = blocking(|| rfd::FileDialog::new().set_title("Choose a song for your highlight videos")
-                .add_filter("Music", &["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"]).pick_file()).await;
+            let picked = blocking(|| {
+                rfd::FileDialog::new()
+                    .set_title("Choose a song for your highlight videos")
+                    .add_filter("Music", &["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"])
+                    .pick_file()
+            })
+            .await;
             let added = picked.as_ref().and_then(|p| app.add_music(p));
             json_resp(json!({"ok": added.is_some(), "id": added, "cancelled": picked.is_none(), "music": app.music()}))
         }
-        "/api/music/remove" => { let r: IdReq = req(body); json_resp(json!({"ok": app.remove_music(&r.id), "music": app.music()})) }
+        "/api/music/remove" => {
+            let r: IdReq = req(body);
+            json_resp(json!({"ok": app.remove_music(&r.id), "music": app.music()}))
+        }
         _ => not_yet(),
     }
 }
@@ -466,12 +713,24 @@ async fn post_storage(app: Arc<App>, path: &str, body: Map<String, Value>) -> Re
             let done = app.library().edit_folder(&r.action, &r.name, &r.new);
             json_resp(json!({"ok": done, "folders": app.library().folders()}))
         }
-        "/api/storage/clean" => { let r: CleanStorageReq = req(body); json_resp(json!({"removed": blocking(move || app.clean(&r.what)).await})) }
-        "/api/taste/reset" => { app.taste.reset(); ok_resp(true) }
+        "/api/storage/clean" => {
+            let r: CleanStorageReq = req(body);
+            json_resp(json!({"removed": blocking(move || app.clean(&r.what)).await}))
+        }
+        "/api/taste/reset" => {
+            app.taste.reset();
+            ok_resp(true)
+        }
         "/api/pick-folder" => {
             let cur = app.settings.str("output_dir");
             let c2 = cur.clone();
-            let chosen = blocking(move || rfd::FileDialog::new().set_title("Choose where CLIPCO saves your clips").set_directory(&c2).pick_folder()).await;
+            let chosen = blocking(move || {
+                rfd::FileDialog::new()
+                    .set_title("Choose where CLIPCO saves your clips")
+                    .set_directory(&c2)
+                    .pick_folder()
+            })
+            .await;
             json_resp(json!({"chosen": chosen.map(|p| p.display().to_string()), "current": cur}))
         }
         "/api/output-folder" => {
@@ -491,17 +750,25 @@ async fn post_app(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let r: OpenLinkReq = req(body);
             let base = format!("https://github.com/{}", crate::UPDATE_REPO);
             let url = match r.which.as_str() {
-                "repo" => Some(base.clone()), "releases" => Some(format!("{base}/releases")),
-                "issues" => Some(format!("{base}/issues")), "license" => Some(format!("{base}/blob/main/LICENSE")), "donate" => Some(crate::supporters::DONATE_URL.to_string()), _ => None,
+                "repo" => Some(base.clone()),
+                "releases" => Some(format!("{base}/releases")),
+                "issues" => Some(format!("{base}/issues")),
+                "license" => Some(format!("{base}/blob/main/LICENSE")),
+                "donate" => Some(crate::supporters::DONATE_URL.to_string()),
+                _ => None,
             };
-            if let Some(u) = &url { winutil::open_url(u); }
+            if let Some(u) = &url {
+                winutil::open_url(u);
+            }
             ok_resp(url.is_some())
         }
         "/api/open-profile" => {
             let r: OpenProfileReq = req(body);
             let region = Some(r.region).filter(|s| !s.is_empty()).unwrap_or_else(|| app.region());
             let url = crate::lcu::opgg_url(&region, &r.name, &r.tag);
-            if let Some(u) = &url { winutil::open_url(u); }
+            if let Some(u) = &url {
+                winutil::open_url(u);
+            }
             ok_resp(url.is_some())
         }
         "/api/reveal" => {
@@ -509,13 +776,29 @@ async fn post_app(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let r: IdReq = req(body);
             let p = if r.id.is_empty() { None } else { lib.path(&r.id) };
             let _ = std::fs::create_dir_all(&lib.folder);
-            winutil::reveal(&lib.folder, p.as_deref()); ok_resp(true)
+            winutil::reveal(&lib.folder, p.as_deref());
+            ok_resp(true)
         }
-        "/api/hotkey/pause" => { let r: HotkeyPauseReq = req(body); app.pause_hotkey(r.paused); ok_resp(true) }
-        "/api/navigate" => { let r: NavigateReq = req(body); app.navigate(&r.page); ok_resp(true) }
-        "/api/update/check" => { let a = app.clone(); json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true})) }
+        "/api/hotkey/pause" => {
+            let r: HotkeyPauseReq = req(body);
+            app.pause_hotkey(r.paused);
+            ok_resp(true)
+        }
+        "/api/navigate" => {
+            let r: NavigateReq = req(body);
+            app.navigate(&r.page);
+            ok_resp(true)
+        }
+        "/api/update/check" => {
+            let a = app.clone();
+            json_resp(json!({"update": blocking(move || a.check_update()).await, "enabled": true}))
+        }
         "/api/update/install" => ok_resp(app.install_update()),
-        "/api/quit" => { let q = cx.quit; tokio::spawn(async move { q() }); ok_resp(true) }
+        "/api/quit" => {
+            let q = cx.quit;
+            tokio::spawn(async move { q() });
+            ok_resp(true)
+        }
         _ => not_yet(),
     }
 }
@@ -524,15 +807,38 @@ async fn post_app(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
 fn clean_moment(m: &Map<String, Value>) -> Option<SavedMoment> {
     let num = |k: &str| m.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()));
     let (start, end) = (num("start")?, num("end")?);
-    if end - start < 0.5 { return None; }
+    if end - start < 0.5 {
+        return None;
+    }
     let txt = |k: &str, d: &str, n: usize| -> String {
-        m.get(k).map(|v| match v { Value::String(s) => s.clone(), v => v.to_string() }).unwrap_or_else(|| d.into()).chars().take(n).collect()
+        m.get(k)
+            .map(|v| match v {
+                Value::String(s) => s.clone(),
+                v => v.to_string(),
+            })
+            .unwrap_or_else(|| d.into())
+            .chars()
+            .take(n)
+            .collect()
     };
     let list = |k: &str, n: usize, len: usize| -> Vec<String> {
-        m.get(k).and_then(Value::as_array).into_iter().flatten().take(n)
-            .map(|v| match v { Value::String(s) => s.chars().take(len).collect(), v => v.to_string() }).collect()
+        m.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(n)
+            .map(|v| match v {
+                Value::String(s) => s.chars().take(len).collect(),
+                v => v.to_string(),
+            })
+            .collect()
     };
-    let opt_num = |k: &str| m.get(k).and_then(|v| match v { Value::Number(n) => Some(n.clone()), _ => None });
+    let opt_num = |k: &str| {
+        m.get(k).and_then(|v| match v {
+            Value::Number(n) => Some(n.clone()),
+            _ => None,
+        })
+    };
     Some(SavedMoment {
         id: txt("id", "", 16),
         start,
@@ -556,8 +862,12 @@ mod tests {
 
     fn hdrs(host: Option<&str>, site: Option<&str>) -> HeaderMap {
         let mut h = HeaderMap::new();
-        if let Some(v) = host { h.insert(header::HOST, HeaderValue::from_str(v).unwrap()); }
-        if let Some(v) = site { h.insert("sec-fetch-site", HeaderValue::from_str(v).unwrap()); }
+        if let Some(v) = host {
+            h.insert(header::HOST, HeaderValue::from_str(v).unwrap());
+        }
+        if let Some(v) = site {
+            h.insert("sec-fetch-site", HeaderValue::from_str(v).unwrap());
+        }
         h
     }
 
@@ -565,14 +875,23 @@ mod tests {
     fn request_allowed_checks_host_and_sec_fetch_site() {
         assert!(request_allowed(&hdrs(Some("127.0.0.1:47390"), None), 47390));
         assert!(request_allowed(&hdrs(Some("localhost:47390"), Some("none")), 47390));
-        assert!(request_allowed(&hdrs(Some("127.0.0.1:47390"), Some("same-origin")), 47390));
+        assert!(request_allowed(
+            &hdrs(Some("127.0.0.1:47390"), Some("same-origin")),
+            47390
+        ));
 
         assert!(!request_allowed(&hdrs(None, None), 47390));
         assert!(!request_allowed(&hdrs(Some("127.0.0.1:9999"), None), 47390));
         assert!(!request_allowed(&hdrs(Some("evil.example:47390"), None), 47390));
         assert!(!request_allowed(&hdrs(Some("127.0.0.1"), None), 47390));
-        assert!(!request_allowed(&hdrs(Some("127.0.0.1:47390"), Some("cross-site")), 47390));
-        assert!(!request_allowed(&hdrs(Some("localhost:47390"), Some("same-site")), 47390));
+        assert!(!request_allowed(
+            &hdrs(Some("127.0.0.1:47390"), Some("cross-site")),
+            47390
+        ));
+        assert!(!request_allowed(
+            &hdrs(Some("localhost:47390"), Some("same-site")),
+            47390
+        ));
     }
 
     #[test]
@@ -609,7 +928,10 @@ mod tests {
             "title": long_title,
             "tags": tags,
             "picked": true
-        }).as_object().unwrap().clone();
+        })
+        .as_object()
+        .unwrap()
+        .clone();
         let cleaned = clean_moment(&raw).unwrap();
         assert_eq!(cleaned.id.len(), 16);
         assert_eq!(cleaned.title.len(), 120);
@@ -619,7 +941,10 @@ mod tests {
         assert!(cleaned.picked);
         assert_eq!(cleaned.tags.len(), 10);
 
-        let with_nums = json!({"start": 1.0, "end": 5.0, "score": 5, "game_time": 120.5}).as_object().unwrap().clone();
+        let with_nums = json!({"start": 1.0, "end": 5.0, "score": 5, "game_time": 120.5})
+            .as_object()
+            .unwrap()
+            .clone();
         let cn = clean_moment(&with_nums).unwrap();
         let cnv = serde_json::to_value(&cn).unwrap();
         assert_eq!(cnv["score"], json!(5));
@@ -673,7 +998,14 @@ mod tests {
         assert!(r.rank);
         assert_eq!(r.batch, Some((1, 3)));
 
-        for bad_batch in [json!([0, 3]), json!([4, 3]), json!([1, 501]), json!([1]), json!("bad"), Value::Null] {
+        for bad_batch in [
+            json!([0, 3]),
+            json!([4, 3]),
+            json!([1, 501]),
+            json!([1]),
+            json!("bad"),
+            Value::Null,
+        ] {
             let r: HighlightsReq = req(map(json!({"batch": bad_batch})));
             assert_eq!(r.batch, None);
         }

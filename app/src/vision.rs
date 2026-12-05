@@ -13,11 +13,21 @@ use crate::settings::data_dir;
 use crate::winutil::NO_WINDOW;
 
 const WORKER_SOURCE: &str = include_str!("vision_worker.py");
-fn dir() -> PathBuf { data_dir().join("vision") }
-fn py_dir() -> PathBuf { dir().join("python") }
-fn lib_dir() -> PathBuf { dir().join("lib") }
-fn model() -> PathBuf { dir().join("mobilenetv2-12.onnx") }
-fn worker() -> PathBuf { dir().join("worker.py") }
+fn dir() -> PathBuf {
+    data_dir().join("vision")
+}
+fn py_dir() -> PathBuf {
+    dir().join("python")
+}
+fn lib_dir() -> PathBuf {
+    dir().join("lib")
+}
+fn model() -> PathBuf {
+    dir().join("mobilenetv2-12.onnx")
+}
+fn worker() -> PathBuf {
+    dir().join("worker.py")
+}
 
 const FILES: [(&str, &[&str], &str); 4] = [
     ("python", &["https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"], "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"),
@@ -31,12 +41,19 @@ const FILES: [(&str, &[&str], &str); 4] = [
 ];
 
 pub fn ready() -> bool {
-    py_dir().join("python.exe").exists() && lib_dir().join("onnxruntime").is_dir() && lib_dir().join("numpy").is_dir() && model().exists()
+    py_dir().join("python.exe").exists()
+        && lib_dir().join("onnxruntime").is_dir()
+        && lib_dir().join("numpy").is_dir()
+        && model().exists()
 }
 
 fn write_worker() {
-    let cur = std::fs::read_to_string(worker()).unwrap_or_default().replace("\r\n", "\n");
-    if cur != WORKER_SOURCE.replace("\r\n", "\n") { let _ = std::fs::write(worker(), WORKER_SOURCE); }
+    let cur = std::fs::read_to_string(worker())
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    if cur != WORKER_SOURCE.replace("\r\n", "\n") {
+        let _ = std::fs::write(worker(), WORKER_SOURCE);
+    }
 }
 
 /// Download the helper (about 55 MB, once).
@@ -47,21 +64,37 @@ pub fn install(s: &Setup) -> Result<(), String> {
         let tmp = dir().join(format!("{key}.download"));
         let prog = |p: f64| s.progress(a + p * (b - a));
         if *key == "model" {
-            if model().exists() { continue; }
+            if model().exists() {
+                continue;
+            }
             download(urls, sha, &tmp, &prog)?;
             std::fs::rename(&tmp, model()).map_err(|e| e.to_string())?;
             continue;
         }
-        let target = if *key == "python" { py_dir() } else { lib_dir().join(key) };
-        if target.exists() { continue; }
+        let target = if *key == "python" {
+            py_dir()
+        } else {
+            lib_dir().join(key)
+        };
+        if target.exists() {
+            continue;
+        }
         download(urls, sha, &tmp, &prog)?;
         if *key == "python" {
             let t = dir().join("python.tmp");
             let _ = std::fs::remove_dir_all(&t);
             extract(&tmp, &t, &|_| true, "")?;
             // let it find the libraries
-            let pth = std::fs::read_dir(&t).map_err(|e| e.to_string())?.flatten().map(|e| e.path())
-                .find(|p| p.file_name().map_or(false, |n| { let n = n.to_string_lossy(); n.starts_with("python3") && n.ends_with("._pth") }))
+            let pth = std::fs::read_dir(&t)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| {
+                    p.file_name().map_or(false, |n| {
+                        let n = n.to_string_lossy();
+                        n.starts_with("python3") && n.ends_with("._pth")
+                    })
+                })
                 .ok_or("no ._pth file in the embeddable Python")?;
             let body = std::fs::read_to_string(&pth).map_err(|e| e.to_string())?;
             std::fs::write(&pth, body + "\n..\\lib\n").map_err(|e| e.to_string())?;
@@ -69,11 +102,18 @@ pub fn install(s: &Setup) -> Result<(), String> {
         } else {
             let t = dir().join("lib.tmp");
             let _ = std::fs::remove_dir_all(&t);
-            extract(&tmp, &t, &|n| matches!(n.split('/').next(), Some("onnxruntime" | "numpy" | "numpy.libs")), "")?;
+            extract(
+                &tmp,
+                &t,
+                &|n| matches!(n.split('/').next(), Some("onnxruntime" | "numpy" | "numpy.libs")),
+                "",
+            )?;
             std::fs::create_dir_all(lib_dir()).map_err(|e| e.to_string())?;
             for e in std::fs::read_dir(&t).map_err(|e| e.to_string())?.flatten() {
                 let to = lib_dir().join(e.file_name());
-                if !to.exists() { std::fs::rename(e.path(), to).map_err(|e| e.to_string())?; }
+                if !to.exists() {
+                    std::fs::rename(e.path(), to).map_err(|e| e.to_string())?;
+                }
             }
             let _ = std::fs::remove_dir_all(&t);
         }
@@ -91,7 +131,9 @@ mod tests {
     #[test]
     #[ignore]
     fn sees_a_clip() {
-        let Ok(path) = std::env::var("CLIPCO_VISION_TEST") else { return };
+        let Ok(path) = std::env::var("CLIPCO_VISION_TEST") else {
+            return;
+        };
         let ff = crate::core::find_ffmpeg().unwrap();
         let r = super::analyze(&ff, &[("a".into(), path.into(), 0.0, 3.0)]);
         println!("{}", serde_json::to_string(&r["a"]["motion"]).unwrap());
@@ -100,20 +142,44 @@ mod tests {
 }
 
 pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<String, Value> {
-    if !ready() || items.is_empty() { return HashMap::new(); }
+    if !ready() || items.is_empty() {
+        return HashMap::new();
+    }
     write_worker();
     let stamp = (crate::capture::now() * 1000.0) as u64;
-    let (job, out) = (dir().join(format!("job-{stamp}.json")), dir().join(format!("out-{stamp}.json")));
+    let (job, out) = (
+        dir().join(format!("job-{stamp}.json")),
+        dir().join(format!("out-{stamp}.json")),
+    );
     let body = json!({"ffmpeg": ffmpeg, "model": model(), "items": items.iter().map(|(id, p, s, k)| json!({"id": id, "path": p, "start": s, "key": k})).collect::<Vec<_>>()});
     let res = (|| {
         std::fs::write(&job, body.to_string()).ok()?;
         // one or two threads: NumPy's math library otherwise sets aside a buffer for every CPU thread
-        let st = std::process::Command::new(py_dir().join("python.exe")).args(["-I"]).arg(worker()).arg(&job).arg(&out)
-            .env("OPENBLAS_NUM_THREADS", "1").env("OMP_NUM_THREADS", "2").env("MKL_NUM_THREADS", "1")
-            .current_dir(dir()).creation_flags(NO_WINDOW | 0x4000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().ok()?;
-        if !st.success() { return None; }
+        let st = std::process::Command::new(py_dir().join("python.exe"))
+            .args(["-I"])
+            .arg(worker())
+            .arg(&job)
+            .arg(&out)
+            .env("OPENBLAS_NUM_THREADS", "1")
+            .env("OMP_NUM_THREADS", "2")
+            .env("MKL_NUM_THREADS", "1")
+            .current_dir(dir())
+            .creation_flags(NO_WINDOW | 0x4000)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        if !st.success() {
+            return None;
+        }
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&out).ok()?).ok()?;
-        Some(v["items"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        Some(
+            v["items"]
+                .as_object()?
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        )
     })();
     let _ = std::fs::remove_file(&job);
     let _ = std::fs::remove_file(&out);
