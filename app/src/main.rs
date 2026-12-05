@@ -73,7 +73,7 @@ fn main() {
         .setup(move |app| {
             // CLIPCO's own songs: next to the installed app, or in the source tree while developing
             let music = app.path().resource_dir().map(|d| d.join("music")).ok().filter(|d| d.is_dir())
-                .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lolrec/music"));
+                .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("music"));
             let core = core::App::new(music);
             let core_for_tray = core.clone();
             app.manage(core.clone());

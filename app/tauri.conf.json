@@ -1,9 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CLIPCO",
-  "version": "1.21.2",
   "identifier": "com.cico224.clipco",
-  "build": { "frontendDist": "../lolrec/ui" },
+  "build": { "frontendDist": "ui" },
   "app": {
     "windows": [],
     "security": { "csp": null }
@@ -12,6 +11,6 @@
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
-    "resources": { "../lolrec/music/": "music/" }
+    "resources": { "music/": "music/" }
   }
 }

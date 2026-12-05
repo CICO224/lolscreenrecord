@@ -22,11 +22,8 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Byte-compile everything
-        run: python -m compileall -q lolrec tools tests CLIPCO.pyw
-
-      - name: Unit and security tests
-        run: python -m unittest discover -s tests -v
+      - name: Byte-compile Python tools and tests
+        run: python -m compileall -q tools tests
 
       - name: UI script parses
         run: python tools/check_ui.py

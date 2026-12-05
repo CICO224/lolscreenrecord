@@ -139,7 +139,7 @@ picks it up within 6 hours.
 ## For developers
 
 CLIPCO is a Rust app built with [Tauri 2](https://tauri.app). The app is in `app/`, and its UI is plain
-HTML/CSS/JS in `lolrec/ui/`, built into the exe. You need Windows 10+, Rust (MSVC) and the Visual Studio Build Tools.
+HTML/CSS/JS in `app/ui/`, built into the exe. You need Windows 10+, Rust (MSVC) and the Visual Studio Build Tools.
 
 ```powershell
 cd app; cargo run          # run from source
@@ -147,14 +147,14 @@ cargo test                 # tests
 python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # installer (needs Inno Setup)
 ```
 
-**Releasing:** set the same version in `app/Cargo.toml`, `app/tauri.conf.json` and `lolrec/__init__.py`, then
+**Releasing:** bump `version` in `app/Cargo.toml`, then
 push a tag like `v1.22.0`. GitHub Actions builds the installer and publishes it. A tag like `v1.22.0-beta.1`
 goes to the Beta channel only. Installed copies update themselves and check the installer's SHA-256 before running it.
 
 **Security:** the UI talks to a local API on `127.0.0.1` only, which refuses other websites and look-alike hosts
 (see `app/src/server.rs`). Found a problem? Please open an issue.
 
-The original Python version (up to 1.20) is still in `lolrec/` for reference.
+The original Python version (up to 1.20) is preserved at the `python-legacy` git tag.
 
 ## License
 

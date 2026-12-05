@@ -43,7 +43,7 @@ def build(ffmpeg_dir: Path) -> None:
     (STAGE / "ffmpeg").mkdir(parents=True)
     shutil.copy2(APP / "target" / "release" / "clipco.exe", STAGE / "CLIPCO.exe")
     shutil.copy2(ROOT / "assets" / "icon.ico", STAGE / "icon.ico")
-    shutil.copytree(ROOT / "lolrec" / "music", STAGE / "music")
+    shutil.copytree(APP / "music", STAGE / "music")
     shutil.copy2(ffmpeg_dir / "ffmpeg.exe", STAGE / "ffmpeg" / "ffmpeg.exe")
     for lic in (ffmpeg_dir / "LICENSE", ffmpeg_dir.parent / "LICENSE"):
         if lic.exists():

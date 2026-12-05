@@ -9,13 +9,15 @@ import argparse
 import json
 import random
 import subprocess
-import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-from lolrec.replay import make_thumbnail  # noqa: E402
+
+def make_thumbnail(ff: str, video_path: Path, thumb: Path, at: float) -> None:
+    thumb.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0, at):.2f}",
+                    "-i", str(video_path), "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", str(thumb)],
+                   timeout=30, check=True)
 
 FONT = "C\\:/Windows/Fonts/segoeuib.ttf"
 PALETTES = ["0x1d3557:0x457b9d:0xa8dadc", "0x2b2d42:0x8d99ae:0xef233c", "0x3a0ca3:0x4361ee:0x4cc9f0",

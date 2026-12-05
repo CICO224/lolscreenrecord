@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.5.0 (matching __version__ in lolrec/__init__.py) to build the
+# Push a tag like v1.5.0 (matching version in app/Cargo.toml) to build the
 # installer on Windows and publish it as a GitHub Release. Installed copies of
 # CLIPCO pick the release up automatically once UPDATE_REPO points at this repo.
 on:
@@ -45,11 +45,8 @@ jobs:
       - name: Tag matches the app version
         shell: pwsh
         run: |
-          $v = (Select-String -Path lolrec/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
-          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match __version__ $v" }
-
-      - name: Tests
-        run: python -m unittest discover -s tests -v
+          $v = (Select-String -Path app/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match app/Cargo.toml version $v" }
 
       - name: Rust tests
         working-directory: app

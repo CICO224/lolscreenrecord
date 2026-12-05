@@ -53,7 +53,7 @@ pub fn notify(title: &str, text: &str, page: &str) {
 }
 
 fn load_icon(name: &str, size: i32) -> HICON {
-    // the icons ship with the page (lolrec/ui); Windows loads them from a file
+    // the icons ship with the page (app/ui); Windows loads them from a file
     let dir = crate::settings::data_dir().join("tray");
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(name);

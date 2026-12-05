@@ -1,15 +1,15 @@
 """Render CLIPCO's icons and sounds using only the standard library.
 
-    assets/icon.ico, lolrec/ui/icon.png   app icon (same design as icon.svg)
-    lolrec/ui/tray_idle.ico               tray: waiting for a game (grey "c")
-    lolrec/ui/tray_rec.ico                tray: recording (red dot)
-    lolrec/ui/tray_paused.ico             tray: auto-record off (pause badge)
-    lolrec/ui/saved.wav                   "clip saved" chime
+    assets/icon.ico, app/ui/icon.png      app icon (same design as icon.svg)
+    app/ui/tray_idle.ico                  tray: waiting for a game (grey "c")
+    app/ui/tray_rec.ico                   tray: recording (red dot)
+    app/ui/tray_paused.ico                tray: auto-record off (pause badge)
+    app/ui/saved.wav                      "clip saved" chime
 
 The design: the CLIPCO monogram, a lowercase "c" with a sparkle in its opening, in an indigo gradient
 on a white squircle. Small sizes use a heavier stroke (under 48 px) and drop the sparkle (under 32 px and in the tray)
 so they stay crisp. Inside the app
-window the same logo is drawn in the user's accent color (lolrec/ui/index.html, .logo); the icon files,
+window the same logo is drawn in the user's accent color (app/ui/index.html, .logo); the icon files,
 tray and taskbar keep the indigo.
 """
 
@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UI = ROOT / "lolrec" / "ui"
+UI = ROOT / "app" / "ui"
 SS = 4  # supersampling per axis
 
 

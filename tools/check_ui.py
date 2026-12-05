@@ -1,16 +1,16 @@
 """CI check: every UI script parses (`node --check`), and index.html loads exactly the
-scripts and stylesheets that exist in lolrec/ui, with start.js last."""
+scripts and stylesheets that exist in app/ui, with start.js last."""
 
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-UI = Path(__file__).resolve().parent.parent / "lolrec" / "ui"
+UI = Path(__file__).resolve().parent.parent / "app" / "ui"
 html = (UI / "index.html").read_text(encoding="utf-8")
 problems = []
 if re.search(r"<script>", html):
-    problems.append("index.html has an inline <script>; put the code in a .js file in lolrec/ui")
+    problems.append("index.html has an inline <script>; put the code in a .js file in app/ui")
 scripts = re.findall(r'<script src="/ui/([\w.-]+\.js)"></script>', html)
 styles = re.findall(r'<link rel="stylesheet" href="/ui/([\w.-]+\.css)">', html)
 problems += [f"missing file: {n}" for n in scripts + styles if not (UI / n).is_file()]

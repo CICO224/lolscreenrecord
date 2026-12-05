@@ -21,7 +21,7 @@ use crate::settings::VERSION;
 use crate::winutil;
 
 #[derive(RustEmbed)]
-#[folder = "../lolrec/ui/"]
+#[folder = "ui/"]
 struct Ui;
 
 pub type QuitFn = Arc<dyn Fn() + Send + Sync>;
