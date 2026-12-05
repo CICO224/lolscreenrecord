@@ -86,3 +86,67 @@ impl Setup {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_dir() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-addons-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn zip_slip_refused() {
+        let d = tmp_dir();
+        let z = d.join("evil.zip");
+        {
+            let f = std::fs::File::create(&z).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("model/am/final.mdl", opts).unwrap();
+            zw.write_all(b"ok").unwrap();
+            zw.start_file("model/../../escape.txt", opts).unwrap();
+            zw.write_all(b"no").unwrap();
+            zw.finish().unwrap();
+        }
+        let err = extract(&z, &d.join("out"), &|_| true, "model/");
+        assert!(err.is_err());
+        assert!(!d.join("escape.txt").exists());
+    }
+
+    #[test]
+    fn engine_keeps_only_dlls() {
+        let d = tmp_dir();
+        let z = d.join("w.zip");
+        {
+            let f = std::fs::File::create(&z).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("vosk/libvosk.dll", opts).unwrap();
+            zw.write_all(b"dll").unwrap();
+            zw.start_file("vosk/__init__.py", opts).unwrap();
+            zw.write_all(b"code").unwrap();
+            zw.finish().unwrap();
+        }
+        let bin = d.join("bin");
+        extract(&z, &bin, &|n| n.starts_with("vosk/") && n.ends_with(".dll"), "vosk/").unwrap();
+        let names: Vec<String> = std::fs::read_dir(&bin).unwrap().flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["libvosk.dll"]);
+    }
+
+    #[test]
+    fn setup_status_and_progress() {
+        let s = Setup::new(false);
+        assert_eq!(s.info()["status"], json!("missing"));
+        s.progress(0.12345);
+        assert_eq!(s.info()["progress"], json!(0.123));
+        let ready = Setup::new(true);
+        assert_eq!(ready.info()["status"], json!("ready"));
+    }
+}

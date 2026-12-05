@@ -379,4 +379,207 @@ mod tests {
         assert_eq!(s[0].2["title"], "Solo kill on Zed");
         assert_eq!((s[0].0, s[0].1), (85.0, 108.0));
     }
+
+    fn all_players() -> Vec<Value> {
+        vec![
+            json!({"riotId": "Me#EUW", "riotIdGameName": "Me", "championName": "Ahri", "team": "ORDER"}),
+            json!({"riotId": "Ally#EUW", "riotIdGameName": "Ally", "championName": "Leona", "team": "ORDER"}),
+            json!({"riotId": "Ally2#EUW", "riotIdGameName": "Ally2", "championName": "Jinx", "team": "ORDER"}),
+            json!({"riotId": "Zed#KR", "riotIdGameName": "Zed", "championName": "Zed", "team": "CHAOS"}),
+            json!({"riotId": "Bob#EUW", "riotIdGameName": "Bob", "championName": "Kai'Sa", "team": "CHAOS"}),
+            json!({"riotId": "Carl#EUW", "riotIdGameName": "Carl", "championName": "Thresh", "team": "CHAOS"}),
+        ]
+    }
+
+    fn kill(killer: &str, victim: &str, assisters: &[&str]) -> Value {
+        json!({"EventName": "ChampionKill", "KillerName": killer, "VictimName": victim, "Assisters": assisters})
+    }
+
+    struct Scenario {
+        det: Detector,
+        col: Arc<Collector>,
+        saved: Arc<Mutex<Vec<(f64, f64, Value)>>>,
+        t: f64,
+    }
+
+    impl Scenario {
+        fn new(sensitivity: &str, clip_deaths: bool) -> Self {
+            let mut o = opts();
+            o.insert("clip_deaths".into(), clip_deaths);
+            let fights = *o.get("clip_fights").unwrap_or(&true);
+            let det = Detector::new(Some("Me#EUW".into()), &all_players(), o);
+            let saved = Arc::new(Mutex::new(vec![]));
+            let s2 = saved.clone();
+            let col = Collector::new(Box::new(move |a, b, m| s2.lock().push((a, b, m))),
+                15.0, 0.2, threshold(sensitivity), 170.0, fights);
+            Scenario { det, col, saved, t: 1000.0 }
+        }
+        fn ev(&mut self, ev: Value, dt: f64) -> Option<Moment> {
+            self.t += dt;
+            let m = self.det.on_event(&ev, self.t);
+            if let Some(ref m) = m { self.col.add(m.clone()); }
+            m
+        }
+        fn hp(&mut self, ratio: f64, dt: f64) {
+            self.t += dt;
+            if let Some(m) = self.det.on_health(Some(ratio), self.t) { self.col.add(m); }
+        }
+        fn done(&self) -> Vec<Value> {
+            self.col.flush();
+            self.saved.lock().iter().map(|(_, _, m)| m.clone()).collect()
+        }
+    }
+
+    #[test]
+    fn solo_kill() {
+        let mut s = Scenario::new("balanced", false);
+        s.ev(kill("Me", "Zed", &[]), 1.0);
+        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        assert_eq!(titles, vec!["Solo kill on Zed"]);
+    }
+
+    #[test]
+    fn plain_kill_filtered_in_best_mode() {
+        let mut s = Scenario::new("best", false);
+        s.ev(kill("Me", "Zed", &["Ally"]), 1.0);
+        assert!(s.done().is_empty());
+    }
+
+    #[test]
+    fn unrelated_fight_ignored() {
+        let mut s = Scenario::new("everything", false);
+        s.ev(kill("Ally", "Zed", &[]), 1.0);
+        s.ev(kill("Bob", "Ally2", &[]), 1.0);
+        assert!(s.done().is_empty());
+    }
+
+    #[test]
+    fn teamfight_with_ace() {
+        let mut s = Scenario::new("best", false);
+        s.ev(kill("Bob", "Ally2", &[]), 0.0);
+        s.ev(kill("Ally", "Carl", &["Me"]), 0.05);
+        s.ev(kill("Me", "Bob", &["Ally"]), 0.05);
+        s.ev(kill("Me", "Zed", &[]), 0.05);
+        s.ev(json!({"EventName": "Multikill", "KillerName": "Me", "KillStreak": 2}), 0.0);
+        s.ev(json!({"EventName": "Ace", "Acer": "Me", "AcingTeam": "ORDER"}), 0.05);
+        let clips = s.done();
+        assert_eq!(clips.len(), 1);
+        assert_eq!(clips[0]["title"], "Double kill · Teamfight won 3–1");
+        assert!(clips[0]["tags"].as_array().unwrap().contains(&json!("Ace")));
+        assert!(clips[0]["score"].as_f64().unwrap() >= 15.0);
+    }
+
+    #[test]
+    fn fight_you_were_not_in_is_not_a_teamfight() {
+        let mut s = Scenario::new("everything", false);
+        s.ev(json!({"EventName": "TurretKilled", "KillerName": "Me"}), 0.0);
+        s.ev(kill("Ally", "Carl", &["Ally2"]), 0.05);
+        s.ev(kill("Bob", "Ally2", &[]), 0.05);
+        s.ev(kill("Ally", "Zed", &[]), 0.05);
+        s.ev(kill("Ally", "Bob", &[]), 0.05);
+        s.ev(json!({"EventName": "Ace", "Acer": "Ally", "AcingTeam": "ORDER"}), 0.05);
+        let clips = s.done();
+        assert_eq!(clips.len(), 1);
+        assert!(!clips[0]["kinds"].as_array().unwrap().contains(&json!("fight")));
+        assert!(!clips[0]["tags"].as_array().unwrap().iter().any(|t| {
+            let t = t.as_str().unwrap_or("");
+            t.contains("Teamfight") || t == "Ace"
+        }));
+    }
+
+    #[test]
+    fn kill_then_later_death_are_separate_clips() {
+        let mut s = Scenario::new("everything", true);
+        s.ev(kill("Me", "Zed", &[]), 1.0);
+        s.ev(json!({"EventName": "Ace", "Acer": "Me", "AcingTeam": "ORDER"}), 0.0);
+        s.ev(kill("Bob", "Me", &[]), 10.0);
+        s.col.flush();
+        let mut clips = s.saved.lock().clone();
+        clips.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let kinds: Vec<_> = clips.iter().map(|c| c.2["kinds"].clone()).collect();
+        assert_eq!(kinds, vec![json!(["fight", "kill"]), json!(["death"])]);
+        assert!(clips[0].0 < clips[1].0);
+    }
+
+    #[test]
+    fn death_in_a_teamfight_is_its_own_moment() {
+        let mut s = Scenario::new("everything", true);
+        s.ev(kill("Bob", "Ally2", &[]), 0.0);
+        s.ev(kill("Ally", "Carl", &["Me"]), 0.5);
+        s.ev(kill("Zed", "Me", &[]), 0.5);
+        s.ev(kill("Ally", "Zed", &[]), 0.5);
+        s.ev(kill("Ally", "Bob", &["Ally2"]), 0.5);
+        s.col.flush();
+        let mut clips = s.saved.lock().clone();
+        clips.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let kinds: Vec<_> = clips.iter().map(|c| c.2["kinds"].clone()).collect();
+        assert!(kinds.contains(&json!(["death"])));
+        assert!(!kinds.iter().any(|k| *k != json!(["death"]) && k.as_array().unwrap().contains(&json!("death"))));
+    }
+
+    #[test]
+    fn shutdown_uses_backlog_streak() {
+        let mut s = Scenario::new("best", false);
+        s.det.prime(&[kill("Zed", "Ally", &[]), kill("Zed", "Ally2", &[]), kill("Zed", "Ally", &[])]);
+        s.ev(kill("Me", "Zed", &["Ally"]), 1.0);
+        assert_eq!(s.done()[0]["title"], "Shutdown on Zed");
+    }
+
+    #[test]
+    fn outplay_at_low_hp() {
+        let mut s = Scenario::new("best", false);
+        s.hp(0.9, 0.5);
+        s.hp(0.12, 0.5);
+        s.ev(kill("Me", "Zed", &["Ally"]), 0.5);
+        assert!(s.done()[0]["title"].as_str().unwrap().starts_with("Outplay on Zed"));
+    }
+
+    #[test]
+    fn close_escape() {
+        let mut s = Scenario::new("balanced", false);
+        s.hp(0.8, 0.5);
+        s.hp(0.1, 0.5);
+        for _ in 0..9 { s.hp(0.1, 0.5); }
+        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        assert_eq!(titles, vec!["Close escape"]);
+    }
+
+    #[test]
+    fn no_escape_when_you_die() {
+        let mut s = Scenario::new("balanced", false);
+        s.hp(0.8, 0.5);
+        s.hp(0.1, 0.5);
+        s.hp(0.0, 0.5);
+        for _ in 0..9 { s.hp(1.0, 0.5); }
+        assert!(s.done().is_empty());
+    }
+
+    #[test]
+    fn next_window_does_not_reuse_moments() {
+        let mut s = Scenario::new("balanced", false);
+        s.ev(kill("Me", "Zed", &[]), 0.0);
+        s.ev(json!({"EventName": "Multikill", "KillerName": "Me", "KillStreak": 2}), 0.0);
+        s.col.flush();
+        s.hp(0.8, 1.0);
+        s.hp(0.1, 0.5);
+        for _ in 0..9 { s.hp(0.1, 0.5); }
+        let titles: Vec<_> = s.done().into_iter().map(|c| c["title"].as_str().unwrap().to_string()).collect();
+        assert_eq!(titles, vec!["Double kill · Solo kill on Zed", "Close escape"]);
+    }
+
+    #[test]
+    fn dragon_steal() {
+        let mut s = Scenario::new("best", false);
+        s.ev(json!({"EventName": "DragonKill", "KillerName": "Me", "Stolen": "True", "Assisters": []}), 1.0);
+        assert_eq!(s.done()[0]["title"], "Dragon steal");
+    }
+
+    #[test]
+    fn death_only_with_toggle() {
+        let mut s_off = Scenario::new("balanced", false);
+        assert!(!s_off.ev(kill("Zed", "Me", &[]), 1.0).unwrap().involved);
+        let mut s_on = Scenario::new("balanced", true);
+        s_on.ev(kill("Zed", "Me", &[]), 1.0);
+        assert_eq!(s_on.done()[0]["kind"], "death");
+    }
 }

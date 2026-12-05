@@ -177,10 +177,33 @@ mod tests {
 
     #[test]
     fn triggers_like_the_python_app() {
-        assert!(super::is_trigger("clip that"));
-        assert!(super::is_trigger("clip co clip it"));
-        assert!(super::is_trigger("clip click that"));
-        assert!(!super::is_trigger("flip that"));
-        assert!(!super::is_trigger("clip the the that"));
+        for t in [
+            "clip that",
+            "clip it",
+            "clip co clip that",
+            "[unk] that [unk] clip that [unk]",
+            "clip that [unk]",
+            "clip click that [unk]",
+        ] {
+            assert!(super::is_trigger(t), "{t}");
+        }
+        for t in [
+            "",
+            "[unk]",
+            "flip that",
+            "clip",
+            "that clip",
+            "keep that",
+            "ship",
+            "clip the the that",
+        ] {
+            assert!(!super::is_trigger(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn grammar_has_decoys_and_unknown() {
+        assert!(super::PHRASES.contains("\"[unk]\""));
+        assert!(super::PHRASES.contains("\"flip\""));
     }
 }

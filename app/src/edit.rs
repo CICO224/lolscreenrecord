@@ -333,3 +333,98 @@ pub fn build_reel(cfg: &EditCfg, clips: &[Clip], out: &Path, work: &Path, card: 
     args.extend(s(&["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]));
     run(&cfg.ffmpeg, &args, out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static N: AtomicU64 = AtomicU64::new(0);
+    fn tmp_dir() -> PathBuf {
+        let p = std::env::temp_dir().join(format!("clipco_edit_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn discord_too_long_returns_max_seconds_without_calling_ffmpeg() {
+        let dir = tmp_dir();
+        let cfg = EditCfg { ffmpeg: dir.join("missing_ffmpeg.exe"), encoder: "libx264".into(), fps: 60 };
+        let src = dir.join("in.mp4");
+        let out = dir.join("out_discord.mp4");
+        std::fs::write(&src, b"placeholder").unwrap();
+
+        let err = export_discord(&cfg, &src, &out, 600.0).unwrap_err();
+        let expected = discord_max_seconds(DISCORD_LIMIT_MB);
+        assert!((err - expected).abs() < 0.01);
+        assert!(err > 400.0 && err < 600.0);
+        assert!(!out.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_kbps_and_args_respect_encoder_and_bounds() {
+        assert_eq!(export_kbps(1920, 1080, 60), 18662);
+        assert_eq!(export_kbps(640, 360, 10), 2500);
+        assert_eq!(export_kbps(7680, 4320, 120), 40000);
+
+        let x264 = export_args(&EditCfg { ffmpeg: PathBuf::new(), encoder: "libx264".into(), fps: 10 }, 1920, 1080);
+        assert!(x264.windows(2).any(|w| w == ["-crf", "20"]));
+        assert!(x264.windows(2).any(|w| w == ["-g", "48"])); // fps.max(24) * 2
+
+        let nvenc = export_args(&EditCfg { ffmpeg: PathBuf::new(), encoder: "h264_nvenc".into(), fps: 60 }, 1920, 1080);
+        assert!(nvenc.windows(2).any(|w| w == ["-c:v", "h264_nvenc"]));
+        assert!(nvenc.windows(2).any(|w| w == ["-b:v", "18662k"]));
+        assert!(nvenc.windows(2).any(|w| w == ["-g", "120"]));
+
+        assert!(bitrate_args("h264_amf", 4000).contains(&"vbr_peak".to_string()));
+        assert!(bitrate_args("h264_qsv", 4000).contains(&"4000k".to_string()));
+        assert!(bitrate_args("other", 4000).contains(&"libx264".to_string()));
+    }
+
+    #[test]
+    fn vertical_crop_filter_path_and_tier_color() {
+        let c0 = vertical_crop(-0.5);
+        let c1 = vertical_crop(1.5);
+        assert!(c0.contains("iw*0.0000"));
+        assert!(c1.contains("iw*1.0000"));
+        assert_eq!(filter_path(Path::new(r"C:\a'b\c.txt")), r"C\:/a\'b/c.txt");
+        assert_eq!(tier_color("gold"), "0xF0C04A");
+        assert_eq!(tier_color("CHALLENGER"), "0xFFE07A");
+        assert_eq!(tier_color("unranked"), "0xE5E5EA");
+    }
+
+    #[test]
+    fn title_card_writes_text_files_and_builds_filter_chain() {
+        let dir = tmp_dir();
+        let art = dir.join("splash.jpg");
+        std::fs::write(&art, b"jpg").unwrap();
+
+        let card_with_art = Card {
+            name: "Ahri".into(),
+            result: "win".into(),
+            sub: "10 / 2 / 8".into(),
+            mode: "Ranked Solo".into(),
+            rank: "Gold II".into(),
+            tier: "GOLD".into(),
+            art: Some(art.clone()),
+        };
+        let (inputs, chain) = title_card(&card_with_art, 1920, 1080, 60, &dir);
+        assert!(inputs.contains(&art.to_string_lossy().into_owned()));
+        assert!(chain.contains("zoompan="));
+        assert!(chain.contains("fontcolor=0xF0C04A"));
+        assert_eq!(std::fs::read_to_string(dir.join("card_result.txt")).unwrap(), "WIN");
+        assert_eq!(std::fs::read_to_string(dir.join("card_name.txt")).unwrap(), "Ahri");
+        assert_eq!(std::fs::read_to_string(dir.join("card_mode.txt")).unwrap(), "RANKED SOLO");
+
+        let card_plain = Card { name: "Lux".into(), result: "Victory".into(), sub: "CLIPCO".into(), ..Default::default() };
+        let (inputs2, chain2) = title_card(&card_plain, 1280, 720, 30, &dir);
+        assert!(inputs2.iter().any(|s| s.contains("color=c=0x0C0A15:s=1280x720")));
+        assert!(chain2.starts_with("[0:v]null,"));
+        assert!(chain2.contains("fontcolor=0x5BD67A"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

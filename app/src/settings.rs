@@ -112,7 +112,9 @@ pub struct Settings {
 impl Settings {
     pub fn load() -> Self { Self::load_from(config_dir().join("settings.json")) }
 
-    pub fn load_from(path: PathBuf) -> Self {
+    pub fn load_from(path: PathBuf) -> Self { Self::load_from_with_version(path, VERSION) }
+
+    fn load_from_with_version(path: PathBuf, version: &str) -> Self {
         let mut data = defaults().clone();
         let stored: Option<Map<String, Value>> = std::fs::read_to_string(&path).ok()
             // (a file saved by Notepad or PowerShell can start with a BOM: read it anyway, never reset to defaults)
@@ -133,7 +135,7 @@ impl Settings {
         let full = data["rec_full"].as_bool().unwrap_or(true);
         data.insert("mode".into(), json!(if full { "editor" } else { "clips" }));
         if nonempty && !has("onboarded") { data.insert("onboarded".into(), json!(true)); }
-        if !has("update_channel") && VERSION.contains("-beta") { data.insert("update_channel".into(), json!("beta")); }
+        if !has("update_channel") && version.contains("-beta") { data.insert("update_channel".into(), json!("beta")); }
         if nonempty {
             for k in ["sensitivity", "kills", "fights", "objectives", "escapes", "assists", "deaths"] {
                 let (src, dst) = if k == "sensitivity" { (k.to_string(), format!("smart_{k}")) } else { (format!("clip_{k}"), format!("smart_{k}")) };
@@ -270,5 +272,97 @@ mod tests {
         assert_eq!((s.bool("rec_full"), s.bool("rec_clips"), s.bool("rec_auto")), (false, true, true));
         assert!(s.bool("onboarded"));
         assert_eq!(s.str("smart_sensitivity"), "best");
+    }
+
+    #[test]
+    fn smart_clipper_starts_from_your_clip_choices() {
+        let p = tmp();
+        std::fs::write(&p, r#"{"rec_full": true, "sensitivity": "best", "clip_kills": true, "clip_fights": false, "clip_deaths": true}"#).unwrap();
+        let s = Settings::load_from(p);
+        assert_eq!((s.str("smart_sensitivity"), s.bool("smart_kills"), s.bool("smart_fights"), s.bool("smart_deaths")),
+                   ("best".into(), true, false, true));
+        s.update(json!({"smart_fights": true}).as_object().unwrap());
+        assert!(!s.bool("clip_fights"));
+    }
+
+    #[test]
+    fn new_install_has_all_three_on_and_expected_defaults() {
+        let s = Settings::load_from(tmp());
+        assert!(s.bool("rec_full") && s.bool("rec_clips") && s.bool("rec_auto"));
+        assert_eq!(s.str("mode"), "editor");
+        assert!(!s.bool("onboarded"));
+        assert_eq!(s.int("smart_length"), 120);
+        assert!(!s.bool("smart_assists"));
+        assert_eq!((s.bool("close_in_game"), s.bool("window_gpu")), (false, true));
+    }
+
+    #[test]
+    fn old_choices_and_both_mode_carry_over() {
+        let p1 = tmp();
+        std::fs::write(&p1, r#"{"mode": "editor"}"#).unwrap();
+        let s1 = Settings::load_from(p1);
+        assert_eq!((s1.bool("rec_full"), s1.bool("rec_clips"), s1.bool("rec_auto")), (true, false, false));
+
+        let p2 = tmp();
+        std::fs::write(&p2, r#"{"mode": "clips"}"#).unwrap();
+        let s2 = Settings::load_from(p2);
+        assert_eq!((s2.bool("rec_full"), s2.bool("rec_clips"), s2.bool("rec_auto")), (false, true, true));
+        assert_eq!(s2.str("mode"), "clips");
+
+        let p3 = tmp();
+        std::fs::write(&p3, r#"{"mode": "both"}"#).unwrap();
+        let s3 = Settings::load_from(p3);
+        assert_eq!(s3.str("mode"), "editor");
+        s3.update(json!({"mode": "nonsense", "region": "../../x", "pre_seconds": 10_000}).as_object().unwrap());
+        assert_eq!(s3.str("mode"), "editor");
+        assert_eq!(s3.str("region"), "auto");
+        assert_eq!(s3.int("pre_seconds"), 60);
+    }
+
+    #[test]
+    fn at_least_one_recording_mode_stays_on() {
+        let s = Settings::load_from(tmp());
+        s.update(json!({"rec_full": false, "rec_clips": false}).as_object().unwrap());
+        assert_eq!(s.str("mode"), "clips");
+        s.update(json!({"rec_auto": false}).as_object().unwrap());
+        assert!(s.bool("rec_auto"));
+    }
+
+    #[test]
+    fn editor_defaults_and_keys_validated() {
+        let s = Settings::load_from(tmp());
+        s.update(json!({"editor_music_volume": 500, "editor_game_volume": -3, "editor_rank": 0}).as_object().unwrap());
+        assert_eq!((s.int("editor_music_volume"), s.int("editor_game_volume"), s.bool("editor_rank")), (100, 0, false));
+        s.update(json!({"editor_music": "x".repeat(300)}).as_object().unwrap());
+        assert_eq!(s.str("editor_music"), "");
+
+        let valid = r#"{"play": "k", "del": ""}"#;
+        assert_eq!(s.update(json!({"editor_keys": valid}).as_object().unwrap())["editor_keys"], json!(valid));
+        let long_val = format!("{{\"play\": \"{}\"}}", "x".repeat(30));
+        for bad in ["nope", "[1]", r#"{"play": 5}"#, &long_val] {
+            assert!(s.update(json!({"editor_keys": bad}).as_object().unwrap()).is_empty(), "{bad}");
+        }
+        assert_eq!(s.update(json!({"storage_full": "biggest"}).as_object().unwrap())["storage_full"], json!("biggest"));
+        assert!(s.update(json!({"storage_full": "everything"}).as_object().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn first_run_and_update_channel() {
+        assert!(!Settings::load_from(tmp()).bool("onboarded"));
+        let p = tmp();
+        std::fs::write(&p, r#"{"rec_full": true}"#).unwrap();
+        assert!(Settings::load_from(p.clone()).bool("onboarded"));
+
+        assert_eq!(Settings::load_from_with_version(p.clone(), "1.20.0-beta.1").str("update_channel"), "beta");
+        let p_stable = tmp();
+        std::fs::write(&p_stable, r#"{"rec_full": true, "update_channel": "stable"}"#).unwrap();
+        assert_eq!(Settings::load_from_with_version(p_stable, "1.20.0-beta.1").str("update_channel"), "stable");
+        assert_eq!(Settings::load_from_with_version(p, "1.20.0").str("update_channel"), "stable");
+
+        let s = Settings::load_from(tmp());
+        let before = s.str("update_channel");
+        assert!(s.update(json!({"update_channel": "nightly"}).as_object().unwrap()).is_empty());
+        assert_eq!(s.str("update_channel"), before);
+        assert_eq!(s.update(json!({"update_channel": "beta"}).as_object().unwrap())["update_channel"], json!("beta"));
     }
 }

@@ -91,6 +91,59 @@ impl App {
         app
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(dir: &Path) -> Arc<Self> { Self::for_test_with_ffmpeg(dir, None) }
+
+    #[cfg(test)]
+    pub(crate) fn for_test_with_ffmpeg(dir: &Path, ffmpeg: Option<PathBuf>) -> Arc<Self> {
+        let _ = std::fs::create_dir_all(dir);
+        let clips = dir.join("clips");
+        let _ = std::fs::create_dir_all(&clips);
+        let set_path = dir.join("settings.json");
+        if !set_path.exists() {
+            let _ = std::fs::write(&set_path, json!({"output_dir": clips.to_string_lossy()}).to_string());
+        }
+        let settings = Settings::load_from(set_path);
+        let library = Arc::new(Library::new(settings.output_dir()));
+        let app = Arc::new(App {
+            settings,
+            library: RwLock::new(library),
+            ddragon: DataDragon::new(dir.join("ddragon")),
+            music_dir: dir.join("music"),
+            ffmpeg,
+            rec: Mutex::new(Default::default()),
+            feed: Mutex::new(VecDeque::new()),
+            error: Mutex::new(None),
+            notice: Mutex::new(None),
+            encoders: RwLock::new(vec![]),
+            microphones: RwLock::new(vec![]),
+            ready: AtomicBool::new(false),
+            hotkey: Mutex::new(crate::hotkey::Hotkey::new()),
+            tasks: Mutex::new(vec![]),
+            this: OnceLock::new(),
+            taste: crate::smart::Taste::new(dir.join("taste.json")),
+            exports: Mutex::new(None),
+            nav: Mutex::new(None),
+            close_window_hook: OnceLock::new(),
+            hotkey_pause: Mutex::new(0.0),
+            region_cache: OnceLock::new(),
+            review_tried: Mutex::new(Default::default()),
+            storage_warned: Mutex::new(false),
+            quitting: AtomicBool::new(false),
+            smart_after: Mutex::new(Default::default()),
+            voice_setup: Arc::new(crate::addons::Setup::new(false)),
+            voice: Mutex::new(None),
+            vision_setup: Arc::new(crate::addons::Setup::new(false)),
+            vision_lock: Mutex::new(()),
+            update: Mutex::new(None),
+            update_progress: Mutex::new(None),
+            quit_hook: OnceLock::new(),
+            window_open_hook: OnceLock::new(),
+        });
+        let _ = app.this.set(Arc::downgrade(&app));
+        app
+    }
+
     pub fn library(&self) -> Arc<Library> { self.library.read().clone() }
 
     pub fn state(&self) -> Value {
@@ -277,4 +330,109 @@ impl App {
 
 fn is_music(p: &Path) -> bool {
     p.is_file() && p.extension().map_or(false, |x| MUSIC_TYPES.contains(&x.to_string_lossy().to_lowercase().as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_dir() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-core-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn obj(v: Value) -> Map<String, Value> {
+        match v { Value::Object(m) => m, _ => Map::new() }
+    }
+
+    #[test]
+    fn game_size_estimate_measured_from_recent_full_games() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        let lib = app.library();
+        for (name, bytes, kind, dur, created) in [
+            ("g1.mp4", 3_600_000usize, "game", 1200.0, 2.0),
+            ("g2.mp4", 5_400_000, "game", 1800.0, 1.0),
+            ("remake.mp4", 1, "game", 60.0, 3.0),
+            ("kill.mp4", 50_000, "kill", 20.0, 4.0),
+        ] {
+            let p = lib.folder.join(name);
+            std::fs::write(&p, vec![0u8; bytes]).unwrap();
+            lib.add(&p, obj(json!({"kind": kind, "duration": dur, "created": created})));
+        }
+        let r = app.game_size_estimate(&lib);
+        assert_eq!(r["measured"], json!(2));
+        assert_eq!(r["seconds"], json!(1500));
+        assert_eq!(r["bytes"], json!(4_500_000));
+    }
+
+    #[test]
+    fn game_size_estimate_guess_before_any_games() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        app.settings.update(&obj(json!({"quality": "high", "fps": 60})));
+        let lib = app.library();
+        let r = app.game_size_estimate(&lib);
+        assert_eq!(r["measured"], json!(0));
+        assert_eq!(r["seconds"], json!(1800));
+        let expected = (2.0 * 1.6 * 1024.0 * 1024.0 * 1800.0).round() as u64;
+        assert_eq!(r["bytes"], json!(expected));
+    }
+
+    #[test]
+    fn review_prefers_live_then_client_and_derives_me_team() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        let lib = app.library();
+        lib.set_game("g1", obj(json!({
+            "events": [{"t": 10.0, "type": "kill"}],
+            "events_client": [{"t": 11.0, "type": "kill"}],
+            "clock0": 100.0,
+            "board": {"players": [{"me": true, "team": "ORDER"}]}
+        })));
+        let r = app.review("g1");
+        assert_eq!(r["source"], json!("live"));
+        assert_eq!(r["me_team"], json!("ORDER"));
+        assert_eq!(r["clock0"], json!(100.0));
+        assert_eq!(r["events"].as_array().unwrap().len(), 1);
+
+        lib.set_game("g2", obj(json!({
+            "events": [],
+            "events_client": [{"t": 20.0, "type": "baron"}],
+            "me_team": "CHAOS"
+        })));
+        let r2 = app.review("g2");
+        assert_eq!(r2["source"], json!("client"));
+        assert_eq!(r2["me_team"], json!("CHAOS"));
+
+        let missing = app.review("nope");
+        assert_eq!(missing["source"], Value::Null);
+        assert_eq!(missing["events"], json!([]));
+    }
+
+    #[test]
+    fn music_path_only_allows_known_builtin_or_safe_user_files() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        std::fs::create_dir_all(&app.music_dir).unwrap();
+        std::fs::write(app.music_dir.join("rise.m4a"), b"audio").unwrap();
+        std::fs::write(app.music_dir.join("other.m4a"), b"audio").unwrap();
+        assert!(app.music_path("rise").is_some());
+        assert!(app.music_path("other").is_none());
+        assert!(app.music_path("../rise").is_none());
+    }
+
+    #[test]
+    fn apply_settings_switches_library_on_output_dir_change() {
+        let d = tmp_dir();
+        let app = App::for_test(&d);
+        let new_dir = d.join("clips2");
+        std::fs::create_dir_all(&new_dir).unwrap();
+        app.apply_settings(&obj(json!({"output_dir": new_dir.to_string_lossy()})));
+        assert_eq!(app.library().folder, new_dir);
+    }
 }

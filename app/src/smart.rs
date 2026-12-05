@@ -482,4 +482,170 @@ mod tests {
         assert_eq!(t.factor(&json!("death")), 0.87);
         assert_eq!(t.factor(&json!("nothing")), 1.0);
     }
+
+    fn tmp_taste() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-smart-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.join("taste.json")
+    }
+
+    fn part_room(len: f64, key: f64, score: f64, at: f64, manual: bool, before: f64, after: f64) -> Part {
+        Part { path: "x.mp4".into(), start: 0.0, length: len, key, score, kind: "kill".into(), kinds: vec!["kill".into()],
+               manual, at, room_before: before, room_after: after, info: Map::new() }
+    }
+
+    #[test]
+    fn tighten_trims_to_the_loud_part() {
+        let mut curve = vec![-50.0; 90];
+        curve.extend(vec![-20.0; 80]);
+        curve.extend(vec![-50.0; 30]);
+        let (a, b) = tighten(&curve, 13.0, 20.0);
+        assert!((a - 5.0).abs() <= 0.2, "{a}");
+        assert!((b - 19.0).abs() <= 0.2, "{b}");
+        assert!(a <= 13.0 - 6.0);
+        assert!(b >= 13.0 + 3.0);
+    }
+
+    #[test]
+    fn tighten_never_more_than_half_the_build_up() {
+        let mut curve = vec![-50.0; 280];
+        curve.extend(vec![-20.0; 20]);
+        curve.extend(vec![-50.0; 50]);
+        let (a, _) = tighten(&curve, 28.0, 35.0);
+        assert!(a <= 14.0, "{a}");
+    }
+
+    #[test]
+    fn tighten_quiet_game_keeps_the_play() {
+        let (a, b) = tighten(&vec![-60.0; 200], 15.0, 20.0);
+        assert!(a <= 9.0, "{a}");
+        assert!(b >= 18.0, "{b}");
+        assert!(b - a >= 8.0);
+    }
+
+    #[test]
+    fn tighten_short_curve_is_left_alone() {
+        assert_eq!(tighten(&vec![-20.0; 5], 1.0, 20.0), (0.0, 20.0));
+    }
+
+    #[test]
+    fn dead_flags_shop_death_and_menus() {
+        let normal = (85.0, 23.0, 33.0);
+        let rows = [(90.0, 22.0, 35.0), (35.0, 12.0, 8.0), (69.0, 11.0, 13.0),
+                    (52.0, 26.0, 31.0), (100.0, 30.0, 40.0), (60.0, 22.0, 9.0)];
+        assert_eq!(dead_flags(&rows, normal), vec![false, true, true, false, false, true]);
+    }
+
+    #[test]
+    fn fit_length_keeps_best_and_your_clips_in_order() {
+        let parts = vec![
+            part_room(20.0, 15.0, 2.0, 1.0, false, 0.0, 0.0),
+            part_room(20.0, 15.0, 9.0, 2.0, false, 0.0, 0.0),
+            part_room(20.0, 15.0, 1.0, 3.0, true, 0.0, 0.0),
+            part_room(20.0, 15.0, 7.0, 4.0, false, 0.0, 0.0),
+        ];
+        let out = fit_length(parts.clone(), 60.0);
+        assert_eq!(out.iter().map(|p| p.at).collect::<Vec<_>>(), vec![2.0, 3.0, 4.0]);
+        assert_eq!(fit_length(parts, 0.0).len(), 4);
+    }
+
+    #[test]
+    fn song_drops_found() {
+        let mut unit = vec![0.05; 50 * 4];
+        unit.extend(vec![0.9; 50 * 4]);
+        let mut peaks = Vec::with_capacity(unit.len() * 3);
+        for _ in 0..3 { peaks.extend_from_slice(&unit); }
+        let drops = song_drops(&peaks);
+        let mut top3: Vec<i64> = drops.iter().take(3).map(|d| d.round() as i64).collect();
+        top3.sort();
+        assert_eq!(top3, vec![4, 12, 20]);
+    }
+
+    #[test]
+    fn beat_sync_cuts_land_on_drops_and_keep_play() {
+        let drops = [3.0, 13.0, 21.0, 33.0, 41.0];
+        let mut parts = vec![
+            part_room(9.5, 6.0, 5.0, 0.0, false, 5.0, 10.0),
+            part_room(8.5, 5.0, 5.0, 1.0, false, 5.0, 10.0),
+            part_room(11.0, 7.0, 5.0, 2.0, false, 5.0, 10.0),
+        ];
+        let (d0, hits) = beat_sync(&mut parts, &drops, 3.0);
+        assert!(hits >= 2, "hits={hits}");
+        let mut t = 3.0;
+        let mut ends = vec![];
+        for p in &parts {
+            t += p.length;
+            ends.push(((t - 3.0 + d0) * 100.0).round() / 100.0);
+        }
+        let aligned = ends.iter().filter(|e| drops.iter().any(|d| (**e - d).abs() < 0.05)).count();
+        assert!(aligned >= hits);
+        for p in &parts {
+            assert!(p.key >= 0.0);
+            assert!(p.key + 2.0 <= p.length + 1e-6);
+        }
+    }
+
+    #[test]
+    fn taste_likes_dislikes_persistence_and_reset() {
+        let p = tmp_taste();
+        let t = Taste::new(p.clone());
+        assert_eq!(t.factor(&json!("kill")), 1.0);
+        for _ in 0..6 {
+            t.note(&json!("objective"), 1.0);
+            t.note(&json!("escape"), -1.0);
+        }
+        assert!(t.factor(&json!("objective")) > 1.2);
+        assert!(t.factor(&json!("escape")) < 0.8);
+        assert!(t.factor(&json!("objective")) <= 1.6);
+        assert!(t.factor(&json!(["escape", "objective"])) >= t.factor(&json!("objective")));
+        let t2 = Taste::new(p);
+        assert_eq!(t2.factor(&json!("objective")), t.factor(&json!("objective")));
+        t.reset();
+        assert_eq!(t.factor(&json!("objective")), 1.0);
+    }
+
+    #[test]
+    fn keep_model_learns_your_taste() {
+        let t = Taste::new(tmp_taste());
+        assert!(t.keep_chance(&json!({"kind": "kill", "score": 5})).is_none());
+        let mut rng = 0x1234_5678u64;
+        let mut next = || -> f64 {
+            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ((rng >> 33) as f64) / ((1u64 << 31) as f64)
+        };
+        let kinds = ["objective", "escape", "fight"];
+        for i in 0..40 {
+            let kind = kinds[i % 3];
+            let motion = next();
+            let score = 3.0 + 7.0 * next();
+            let liked = kind == "objective" || (kind == "fight" && motion > 0.5);
+            t.add_example(&json!({"kind": kind, "score": score, "duration": 20,
+                                  "vis": {"motion": motion, "flash": 0.05, "color": 0.15}}),
+                          if liked { 1.0 } else { -1.0 }, &i.to_string());
+        }
+        let info = t.model_info();
+        assert_eq!(info["trained"], json!(true));
+        assert_eq!(info["examples"], json!(40));
+        let obj = t.keep_chance(&json!({"kind": "objective", "score": 5, "duration": 20})).unwrap();
+        let esc = t.keep_chance(&json!({"kind": "escape", "score": 5, "duration": 20})).unwrap();
+        assert!(obj > 0.6, "obj={obj}");
+        assert!(esc < 0.4, "esc={esc}");
+        let busy = t.keep_chance(&json!({"kind": "fight", "score": 5, "duration": 20, "vis": {"motion": 0.9, "flash": 0.05, "color": 0.15}})).unwrap();
+        let calm = t.keep_chance(&json!({"kind": "fight", "score": 5, "duration": 20, "vis": {"motion": 0.1, "flash": 0.05, "color": 0.15}})).unwrap();
+        assert!(busy > calm, "busy={busy}, calm={calm}");
+    }
+
+    #[test]
+    fn keep_model_latest_opinion_wins_and_remembered() {
+        let p = tmp_taste();
+        let t = Taste::new(p.clone());
+        t.add_example(&json!({"kind": "kill", "score": 5}), 1.0, "clip.mp4");
+        t.add_example(&json!({"kind": "kill", "score": 5}), -1.0, "clip.mp4");
+        let info = Taste::new(p).model_info();
+        assert_eq!(info["examples"], json!(1));
+        assert_eq!(info["liked"], json!(0));
+    }
 }

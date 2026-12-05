@@ -33,19 +33,23 @@ pub fn check(channel: &str) -> Result<Option<Value>, String> {
     let r = reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).user_agent("CLIPCO").build().map_err(|e| e.to_string())?
         .get(feed_url(channel)).header("Accept", "application/vnd.github+json").send().map_err(|e| e.to_string())?;
     let data: Value = r.json().map_err(|e| e.to_string())?;
+    Ok(select_update(data, channel, VERSION))
+}
+
+fn select_update(data: Value, channel: &str, current_version: &str) -> Option<Value> {
     let mut rels: Vec<Value> = match data { Value::Array(a) => a, v => vec![v] }.into_iter()
         .filter(|x| x.is_object() && x["draft"] != true && (channel == "beta" || x["prerelease"] != true)).collect();
     rels.sort_by(|a, b| ver(b["tag_name"].as_str().unwrap_or("")).cmp(&ver(a["tag_name"].as_str().unwrap_or(""))));
     let names = regex::Regex::new(r"^(CLIPCO|Cicora)-Setup-[\d.]+(-beta\.\d+)?\.exe$").unwrap();
     for rel in rels {
         let latest = rel["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
-        if latest.is_empty() || ver(&latest) <= ver(VERSION) { return Ok(None); }
+        if latest.is_empty() || ver(&latest) <= ver(current_version) { return None; }
         let Some(asset) = rel["assets"].as_array().into_iter().flatten().find(|a| names.is_match(a["name"].as_str().unwrap_or(""))) else { continue }; // still building
         let digest = asset["digest"].as_str().unwrap_or("");
-        return Ok(Some(json!({"version": latest, "url": asset["browser_download_url"], "beta": is_beta(&latest),
-            "sha256": digest.strip_prefix("sha256:").map(|d| d.to_lowercase()), "notes": rel["body"].as_str().unwrap_or("").chars().take(600).collect::<String>()})));
+        return Some(json!({"version": latest, "url": asset["browser_download_url"], "beta": is_beta(&latest),
+            "sha256": digest.strip_prefix("sha256:").map(|d| d.to_lowercase()), "notes": rel["body"].as_str().unwrap_or("").chars().take(600).collect::<String>()}));
     }
-    Ok(None)
+    None
 }
 
 fn trusted(url: &reqwest::Url) -> bool {
@@ -85,12 +89,73 @@ pub fn download_and_launch(info: &Value, folder: &Path, progress: &dyn Fn(u64, O
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn release(tag: &str, pre: bool, assets: bool) -> Value {
+        let ver_s = tag.trim_start_matches('v');
+        json!({
+            "tag_name": tag,
+            "prerelease": pre,
+            "draft": false,
+            "body": "",
+            "assets": if assets {
+                json!([{"name": format!("CLIPCO-Setup-{ver_s}.exe"), "digest": "sha256:ab",
+                        "browser_download_url": format!("https://github.com/o/r/releases/download/{tag}/x.exe")}])
+            } else { json!([]) }
+        })
+    }
+
     #[test]
     fn versions_order_like_the_python_app() {
-        use super::ver;
-        assert!(ver("1.20.0-beta.2") < ver("1.20.0-beta.3"));
-        assert!(ver("1.20.0-beta.10") > ver("1.20.0-beta.9"));
-        assert!(ver("1.20.0-beta.9") < ver("1.20.0"));
+        let order = ["1.19.0", "1.20.0-beta.1", "1.20.0-beta.2", "1.20.0-beta.10", "1.20.0", "1.20.1"];
+        let mut sorted = order.to_vec();
+        sorted.sort_by_key(|v| ver(v));
+        assert_eq!(sorted, order);
+        assert!(is_beta("1.20.0-beta.1"));
+        assert!(!is_beta("1.20.0"));
+        assert!(ver("1.10.0") > ver("1.9.9"));
         assert!(ver("v1.20.0") < ver("1.20.1"));
+    }
+
+    #[test]
+    fn stable_never_offers_a_beta() {
+        let feed = json!([release("v1.20.0-beta.1", true, true), release("v1.19.0", false, true)]);
+        assert!(select_update(feed, "stable", "1.19.0").is_none());
+        if std::env::var("CLIPCO_UPDATE_URL").is_err() {
+            assert!(feed_url("stable").contains("/releases/latest"));
+            assert!(feed_url("beta").contains("?per_page=15"));
+        }
+    }
+
+    #[test]
+    fn beta_gets_the_newest_beta() {
+        let feed = json!([release("v1.20.0-beta.2", true, true), release("v1.20.0-beta.1", true, true), release("v1.19.0", false, true)]);
+        let up = select_update(feed.clone(), "beta", "1.19.0").unwrap();
+        assert_eq!((up["version"].as_str().unwrap(), up["beta"].as_bool().unwrap()), ("1.20.0-beta.2", true));
+        assert!(select_update(feed, "beta", "1.20.0-beta.2").is_none());
+    }
+
+    #[test]
+    fn beta_moves_on_to_the_release() {
+        let feed = json!([release("v1.20.0", false, true), release("v1.20.0-beta.2", true, true)]);
+        assert_eq!(select_update(feed, "beta", "1.20.0-beta.2").unwrap()["version"], "1.20.0");
+        assert_eq!(select_update(release("v1.20.0", false, true), "stable", "1.20.0-beta.2").unwrap()["version"], "1.20.0");
+    }
+
+    #[test]
+    fn release_still_building_is_skipped() {
+        let feed = json!([release("v1.20.0-beta.3", true, false), release("v1.20.0-beta.2", true, true)]);
+        assert_eq!(select_update(feed, "beta", "1.19.0").unwrap()["version"], "1.20.0-beta.2");
+    }
+
+    #[test]
+    fn updates_only_from_github() {
+        assert!(trusted(&reqwest::Url::parse("https://github.com/o/r/releases/download/v1/CLIPCO-Setup-1.exe").unwrap()));
+        assert!(trusted(&reqwest::Url::parse("https://objects.githubusercontent.com/x").unwrap()));
+        assert!(trusted(&reqwest::Url::parse("https://release-assets.githubusercontent.com/x").unwrap()));
+        for url in ["http://github.com/x", "https://github.com.evil.io/x", "https://evil.example/x",
+                    "file:///C:/x.exe", "https://user@evil.example/github.com"] {
+            assert!(!trusted(&reqwest::Url::parse(url).unwrap()), "{url}");
+        }
     }
 }

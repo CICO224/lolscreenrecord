@@ -102,8 +102,13 @@ pub fn current_queue() -> Option<Value> {
 
 /// This account's rank in a ranked queue right now: {"tier": "Gold", "division": "II", "lp": 45}.
 pub fn current_rank(group: &str) -> Option<Value> {
-    let q = match group { "solo" => "RANKED_SOLO_5x5", "flex" => "RANKED_FLEX_SR", _ => return None };
+    if group != "solo" && group != "flex" { return None; }
     let stats = get("/lol-ranked/v1/current-ranked-stats", 3)?;
+    parse_rank(&stats, group)
+}
+
+fn parse_rank(stats: &Value, group: &str) -> Option<Value> {
+    let q = match group { "solo" => "RANKED_SOLO_5x5", "flex" => "RANKED_FLEX_SR", _ => return None };
     let r = &stats["queueMap"][q];
     let tier = r["tier"].as_str().unwrap_or("").trim().to_uppercase();
     if tier.is_empty() || tier == "NONE" || tier == "UNRANKED" { return None; }
@@ -157,6 +162,10 @@ pub fn match_history(games: &[Value], history: &[Value]) -> Vec<(String, Map<Str
 pub fn game_timeline(game_id: i64, champion_name: impl Fn(&str) -> Option<String>, me: Option<&str>) -> Option<Value> {
     let info = get(&format!("/lol-match-history/v1/games/{game_id}"), 3)?;
     let tl = get(&format!("/lol-match-history/v1/game-timelines/{game_id}"), 8)?;
+    parse_timeline(&info, &tl, champion_name, me)
+}
+
+fn parse_timeline(info: &Value, tl: &Value, champion_name: impl Fn(&str) -> Option<String>, me: Option<&str>) -> Option<Value> {
     if tl["frames"].as_array().map_or(true, |f| f.is_empty()) { return None; }
     let team_of = |t: i64| match t { 100 => Some("ORDER"), 200 => Some("CHAOS"), _ => None };
     let other = |t: Option<&str>| t.map(|t| if t == "ORDER" { "CHAOS" } else { "ORDER" });
@@ -240,7 +249,90 @@ mod tests {
     fn ranks_and_queues() {
         assert_eq!(super::rank_text(Some(&serde_json::json!({"tier": "Gold", "division": "II", "lp": 45}))), "GOLD II  ·  45 LP");
         assert_eq!(super::rank_text(Some(&serde_json::json!({"tier": "Master", "division": "", "lp": 120}))), "MASTER  ·  120 LP");
+        assert_eq!(super::rank_text(None), "");
         assert_eq!(super::queue_info(420)["queue_name"], "Ranked Solo/Duo");
-        assert_eq!(super::opgg_url("euw", "Me Too", "EUW").unwrap(), "https://op.gg/lol/summoners/euw/Me%20Too-EUW");
+    }
+
+    #[test]
+    fn parse_rank_reads_tier_division_and_lp() {
+        use super::{parse_rank, rank_text};
+        use serde_json::json;
+        let stats = |entry: serde_json::Value| json!({"queueMap": {"RANKED_SOLO_5x5": entry}});
+        let r = parse_rank(&stats(json!({"tier": "GOLD", "division": "II", "leaguePoints": 45})), "solo").unwrap();
+        assert_eq!(r, json!({"tier": "Gold", "division": "II", "lp": 45}));
+        assert_eq!(rank_text(Some(&r)), "GOLD II  ·  45 LP");
+
+        let apex = parse_rank(&stats(json!({"tier": "MASTER", "division": "NA", "leaguePoints": 120})), "solo").unwrap();
+        assert_eq!(rank_text(Some(&apex)), "MASTER  ·  120 LP");
+
+        assert!(parse_rank(&stats(json!({"tier": "NONE", "division": "NA"})), "solo").is_none());
+        assert!(parse_rank(&stats(json!({"tier": "GOLD", "division": "I"})), "flex").is_none());
+        assert!(parse_rank(&stats(json!({"tier": "GOLD"})), "aram").is_none());
+    }
+
+    #[test]
+    fn opgg_urls_encode_and_validate() {
+        use super::opgg_url;
+        assert_eq!(opgg_url("sg", "Some Player", "TAG1").as_deref(),
+                   Some("https://op.gg/lol/summoners/sg/Some%20Player-TAG1"));
+        assert_eq!(opgg_url("euw", "a/b?c", "#1").as_deref(),
+                   Some("https://op.gg/lol/summoners/euw/a%2Fb%3Fc-%231"));
+        assert!(opgg_url("javascript:", "a", "b").is_none());
+    }
+
+    #[test]
+    fn converts_match_history_timeline() {
+        use serde_json::json;
+        let info = json!({
+            "participantIdentities": [
+                {"participantId": 1, "player": {"gameName": "Me"}},
+                {"participantId": 6, "player": {"gameName": "Foe"}}
+            ],
+            "participants": [
+                {"participantId": 1, "teamId": 100, "championId": 103},
+                {"participantId": 6, "teamId": 200, "championId": 238}
+            ]
+        });
+        let tl = json!({"frames": [
+            {"events": [
+                {"type": "CHAMPION_KILL", "timestamp": 61000, "killerId": 1, "victimId": 6, "assistingParticipantIds": []},
+                {"type": "CHAMPION_KILL", "timestamp": 70000, "killerId": 6, "victimId": 1, "assistingParticipantIds": []},
+                {"type": "ITEM_PURCHASED", "timestamp": 1000}
+            ]},
+            {"events": [
+                {"type": "ELITE_MONSTER_KILL", "timestamp": 600000, "killerId": 6, "killerTeamId": 200, "monsterType": "DRAGON", "monsterSubType": "FIRE_DRAGON"},
+                {"type": "BUILDING_KILL", "timestamp": 700000, "killerId": 1, "teamId": 200, "buildingType": "TOWER_BUILDING"},
+                {"type": "BUILDING_KILL", "timestamp": 900000, "killerId": 0, "teamId": 100, "buildingType": "INHIBITOR_BUILDING"}
+            ]}
+        ]});
+        let champ = |k: &str| match k { "103" => Some("Ahri".into()), "238" => Some("Zed".into()), _ => None };
+        let r = super::parse_timeline(&info, &tl, champ, Some("Me#EUW")).unwrap();
+        assert_eq!(r["me_team"], "ORDER");
+        let ev = r["events"].as_array().unwrap();
+        let summary: Vec<_> = ev.iter().map(|x| (
+            x["type"].as_str().unwrap(),
+            x["t"].as_f64().unwrap(),
+            x["team"].as_str(),
+            x["me"].as_str(),
+        )).collect();
+        assert_eq!(summary, vec![
+            ("kill", 61.0, Some("ORDER"), Some("kill")),
+            ("kill", 70.0, Some("CHAOS"), Some("death")),
+            ("dragon", 600.0, Some("CHAOS"), None),
+            ("tower", 700.0, Some("ORDER"), None),
+            ("inhib", 900.0, Some("CHAOS"), None),
+        ]);
+        assert_eq!(ev[2]["sub"], "Fire");
+    }
+
+    #[test]
+    fn history_gives_the_game_id() {
+        use serde_json::json;
+        let games = vec![json!({"key": "k", "started": 1000.0, "queue": 420})];
+        let history = vec![json!({"start": 990.0, "id": 77, "queue": 420})];
+        let found = super::match_history(&games, &history);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, "k");
+        assert_eq!(found[0].1.get("game_id"), Some(&json!(77)));
     }
 }

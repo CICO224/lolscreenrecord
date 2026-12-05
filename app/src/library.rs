@@ -429,4 +429,160 @@ mod tests {
         l.delete("a.mp4");
         assert!(l.items().is_empty());
     }
+
+    const MB: u64 = 1_000_000;
+
+    fn obj(v: Value) -> Map<String, Value> {
+        match v { Value::Object(m) => m, _ => Map::new() }
+    }
+
+    fn seeded_storage_lib() -> Library {
+        let l = lib();
+        let now = std::time::SystemTime::now();
+        for (name, mb, kind, age_days) in [
+            ("old clip", 1u64, "kill", 5u64),
+            ("old game", 6, "game", 4),
+            ("reel", 2, "reel", 3),
+            ("new clip", 1, "kill", 1),
+            ("fav clip", 3, "kill", 6),
+        ] {
+            let p = l.folder.join(format!("{name}.mp4"));
+            {
+                use std::io::Write;
+                let mut f = std::fs::File::create(&p).unwrap();
+                f.write_all(&vec![0u8; (mb * MB) as usize]).unwrap();
+                f.set_modified(now - std::time::Duration::from_secs(age_days * 86400)).unwrap();
+            }
+            l.add(&p, obj(json!({"title": name, "kind": kind})));
+        }
+        l.set_meta("fav clip.mp4", obj(json!({"fav": true})));
+        l
+    }
+
+    fn stems(l: &Library) -> Vec<String> {
+        let mut s: Vec<String> = std::fs::read_dir(&l.folder).unwrap().flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                (p.extension().and_then(|x| x.to_str()) == Some("mp4"))
+                    .then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+            }).collect();
+        s.sort();
+        s
+    }
+
+    #[test]
+    fn over_limit_deletes_nothing() {
+        let l = seeded_storage_lib();
+        assert_eq!(l.over_limit(10 * MB), 3 * MB);
+        assert_eq!(l.over_limit(0), 0);
+        assert_eq!(stems(&l).len(), 5);
+    }
+
+    #[test]
+    fn enforce_limit_oldest_first() {
+        let l = seeded_storage_lib();
+        assert_eq!(l.enforce_limit(10 * MB, "oldest", false, &[]), 0);
+        assert_eq!(stems(&l), vec!["fav clip", "new clip", "reel"]);
+    }
+
+    #[test]
+    fn enforce_limit_biggest_first() {
+        let l = seeded_storage_lib();
+        assert_eq!(l.enforce_limit(10 * MB, "biggest", false, &[]), 0);
+        assert_eq!(stems(&l), vec!["fav clip", "new clip", "old clip", "reel"]);
+    }
+
+    #[test]
+    fn enforce_limit_clips_only_keeps_games_and_reels() {
+        let l = seeded_storage_lib();
+        let over = l.enforce_limit(10 * MB, "oldest", true, &[]);
+        assert_eq!(stems(&l), vec!["fav clip", "old game", "reel"]);
+        assert_eq!(over, 1 * MB);
+    }
+
+    #[test]
+    fn enforce_limit_keep_protects_saved_video() {
+        let l = seeded_storage_lib();
+        l.enforce_limit(10 * MB, "biggest", false, &["old game.mp4".into()]);
+        let left = stems(&l);
+        assert!(left.contains(&"old game".to_string()));
+        assert!(left.contains(&"fav clip".to_string()));
+    }
+
+    #[test]
+    fn plain_name_strips_dirs_and_rejects_dots() {
+        assert_eq!(plain_name("clip.mp4"), Some("clip.mp4".into()));
+        assert_eq!(plain_name("../secret.txt"), Some("secret.txt".into()));
+        assert_eq!(plain_name(r"C:\dir\clip.mp4"), Some("clip.mp4".into()));
+        for bad in ["", ".", "..", "a/..", r"a\."] {
+            assert!(plain_name(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn delete_older_than_respects_favorites_and_days() {
+        let l = seeded_storage_lib();
+        assert_eq!(l.delete_older_than(0), 0);
+        let removed = l.delete_older_than(3); // old clip (5d), old game (4d), reel (3d); fav clip (6d) stays
+        assert_eq!(removed, 3);
+        assert_eq!(stems(&l), vec!["fav clip", "new clip"]);
+    }
+
+    #[test]
+    fn sidecars_restore_missing_index_entries() {
+        let l = lib();
+        std::fs::write(l.folder.join("match.mp4"), b"video").unwrap();
+        l.set_game("20261202-201500", obj(json!({"video": "match.mp4", "champion": "Ahri", "kills": 7})));
+        assert!(l.folder.join("match.clipco.json").is_file());
+
+        // Missing video sidecar should not be imported
+        std::fs::write(l.folder.join("ghost.clipco.json"),
+                       json!({"clipco": 1, "key": "20261201-000000", "game": {"video": "ghost.mp4"}}).to_string()).unwrap();
+
+        std::fs::remove_file(l.index_path()).unwrap();
+        assert_eq!(l.import_sidecars(), 1);
+        assert!(l.game("20261202-201500").is_some());
+        assert!(l.game("20261201-000000").is_none());
+        assert_eq!(l.items().len(), 1);
+    }
+
+    #[test]
+    fn move_to_merges_files_and_games() {
+        let src = lib();
+        let dst = lib();
+        std::fs::write(src.folder.join("a.mp4"), b"123").unwrap();
+        src.add(&src.folder.join("a.mp4"), obj(json!({"title": "A", "kind": "kill"})));
+        src.set_game("g1", obj(json!({"kills": 2})));
+        std::fs::create_dir_all(src.thumbs()).unwrap();
+        std::fs::write(src.thumbs().join("a.jpg"), b"jpg").unwrap();
+
+        std::fs::write(dst.folder.join("b.mp4"), b"456").unwrap();
+        dst.add(&dst.folder.join("b.mp4"), obj(json!({"title": "B", "kind": "kill"})));
+        dst.set_game("g2", obj(json!({"kills": 4})));
+
+        let moved = src.move_to(&dst.folder);
+        assert_eq!(moved, 1);
+        assert!(!src.index_path().exists());
+        assert!(dst.folder.join("a.mp4").is_file());
+        assert!(dst.thumbs().join("a.jpg").is_file());
+        assert_eq!(dst.items().len(), 2);
+        assert!(dst.game("g1").is_some() && dst.game("g2").is_some());
+    }
+
+    #[test]
+    fn timeline_points_and_folder_cleanup() {
+        let l = lib();
+        std::fs::write(l.folder.join("a.mp4"), b"x").unwrap();
+        assert!(l.edit_folder("add", "Clutch", ""));
+        assert!(l.set_folder(&["a.mp4".into()], "Clutch"));
+        assert!(!l.set_folder(&["a.mp4".into()], "Missing"));
+        assert!(l.edit_folder("delete", "Clutch", ""));
+        assert_eq!(l.items()[0]["folder"], "");
+
+        l.add_game_point("g1", json!({"t": 60, "k": 1}));
+        l.add_game_point("g1", json!({"t": 60, "k": 2})); // duplicate timestamp ignored
+        l.add_game_point("g1", json!({"t": 90, "k": 3}));
+        let g = l.game("g1").unwrap();
+        assert_eq!(g["timeline"].as_array().unwrap().len(), 2);
+    }
 }

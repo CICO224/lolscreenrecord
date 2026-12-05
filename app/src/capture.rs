@@ -47,6 +47,10 @@ pub fn detect_encoders(ffmpeg: &Path) -> Vec<String> {
 
 pub fn list_microphones(ffmpeg: &Path) -> Vec<String> {
     let (_, err) = run_quiet(ffmpeg, &["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"], false);
+    parse_microphones(&err)
+}
+
+fn parse_microphones(err: &str) -> Vec<String> {
     err.lines().filter(|l| l.trim_end().ends_with("(audio)") && l.contains('"'))
         .filter_map(|l| l.split('"').nth(1).map(String::from)).collect()
 }
@@ -54,8 +58,12 @@ pub fn list_microphones(ffmpeg: &Path) -> Vec<String> {
 /// Duration from ffmpeg's own banner (no ffprobe needed).
 pub fn probe_duration(ffmpeg: &Path, video: &Path) -> f64 {
     let (_, err) = run_quiet(ffmpeg, &["-hide_banner", "-i", &video.to_string_lossy()], false);
+    parse_duration(&err)
+}
+
+fn parse_duration(err: &str) -> f64 {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| Regex::new(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)").unwrap()).captures(&err)
+    R.get_or_init(|| Regex::new(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)").unwrap()).captures(err)
         .map_or(0.0, |c| c[1].parse::<f64>().unwrap_or(0.0) * 3600.0 + c[2].parse::<f64>().unwrap_or(0.0) * 60.0 + c[3].parse::<f64>().unwrap_or(0.0))
 }
 
@@ -361,4 +369,120 @@ pub fn save_full(ffmpeg: &Path, work_dir: &Path, out: &Path) -> bool {
     let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, work_dir);
     if ok { for p in segs { let _ = std::fs::remove_file(p); } }
     ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_dir() -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let d = std::env::temp_dir().join(format!("clipco-cap-{}-{}", std::process::id(), n));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn cfg(encoder: &str, window: Option<isize>, cursor: bool) -> CaptureConfig {
+        CaptureConfig {
+            ffmpeg: PathBuf::from("ffmpeg.exe"),
+            encoder: encoder.into(),
+            fps: 60,
+            quality: "high".into(),
+            monitor: 1,
+            keyframe_seconds: 2,
+            cursor,
+            window,
+        }
+    }
+
+    #[test]
+    fn encoder_names_and_qp() {
+        assert_eq!(encoder_name("h264_nvenc"), "NVIDIA (NVENC)");
+        assert_eq!(encoder_name("h264_amf"), "AMD (AMF)");
+        assert_eq!(encoder_name("h264_qsv"), "Intel (Quick Sync)");
+        assert_eq!(encoder_name("libx264"), "CPU (x264)");
+        assert_eq!(encoder_name("custom_enc"), "custom_enc");
+        assert_eq!(qp("low"), 28);
+        assert_eq!(qp("standard"), 23);
+        assert_eq!(qp("high"), 19);
+    }
+
+    #[test]
+    fn parse_microphones_extracts_audio_devices() {
+        let stderr = r#"[dshow @ 000] "Integrated Webcam" (video)
+[dshow @ 000]   Alternative name "@device_pnp_..."
+[dshow @ 000] "Microphone (Blue Yeti)" (audio)
+[dshow @ 000] "Headset Mic (HyperX)" (audio)
+"#;
+        assert_eq!(parse_microphones(stderr), vec!["Microphone (Blue Yeti)", "Headset Mic (HyperX)"]);
+        assert!(parse_microphones("no devices").is_empty());
+    }
+
+    #[test]
+    fn parse_duration_extracts_ffmpeg_banner() {
+        let stderr = "Input #0, mov,mp4:\n  Duration: 01:02:03.45, start: 0.000000, bitrate: 5000 kb/s\n";
+        assert!((parse_duration(stderr) - 3723.45).abs() < 1e-6);
+        assert_eq!(parse_duration("no duration here"), 0.0);
+    }
+
+    #[test]
+    fn capture_config_video_input_and_encode_args() {
+        let win = cfg("h264_nvenc", Some(42), true).video_input();
+        assert!(win[3].contains("gfxcapture=hwnd=42:max_framerate=60:capture_cursor=1"));
+
+        let amf_nocursor = cfg("h264_amf", None, false).video_input();
+        assert!(amf_nocursor[3].contains("vsrc_amf=monitor_index=1:framerate=60"));
+
+        let dda = cfg("libx264", None, true).video_input();
+        assert!(dda[3].contains("ddagrab=output_idx=1:framerate=60"));
+
+        let enc_amf = cfg("h264_amf", None, true).video_encode();
+        assert!(enc_amf.contains(&"-forced_idr".to_string()));
+        assert!(enc_amf.contains(&"19".to_string()));
+        assert!(enc_amf.contains(&"120".to_string())); // 60 fps * 2s GOP
+
+        let enc_x264 = cfg("libx264", None, true).video_encode();
+        assert!(enc_x264.contains(&"superfast".to_string()));
+        assert!(enc_x264.contains(&"yuv420p".to_string()));
+    }
+
+    #[test]
+    fn capture_session_buffered_seconds_and_last_error() {
+        let d = tmp_dir();
+        let mut s = CaptureSession::new(cfg("libx264", None, true), d.clone(), Some(180));
+        assert_eq!(s.seg_seconds(), 2.0);
+        assert_eq!(s.buffered_seconds(), 0.0);
+        assert_eq!(s.last_error(), "");
+
+        s.started_at = Some(now() - 500.0);
+        assert!((s.buffered_seconds() - 180.0).abs() < 1.0);
+
+        s.ring_seconds = None;
+        assert!(s.buffered_seconds() >= 499.0);
+
+        std::fs::write(d.join("ffmpeg.log"), "line 1\n  Error opening input  \n").unwrap();
+        assert_eq!(s.last_error(), "Error opening input");
+    }
+
+    #[test]
+    fn segments_in_filters_and_sorts_by_mtime() {
+        let d = tmp_dir();
+        let base = SystemTime::now() - Duration::from_secs(100);
+        let write_seg = |name: &str, data: &[u8], age_s: u64| {
+            use std::io::Write;
+            let mut f = std::fs::File::create(d.join(name)).unwrap();
+            f.write_all(data).unwrap();
+            f.set_modified(base + Duration::from_secs(age_s)).unwrap();
+        };
+        write_seg("seg00002.ts", b"ts2", 20);
+        write_seg("seg00001.ts", b"ts1", 10);
+        write_seg("seg00003.ts", b"", 30);      // empty segment ignored
+        write_seg("other.mp4", b"mp4", 15);     // non-segment ignored
+
+        let segs = segments_in(&d);
+        let names: Vec<String> = segs.iter().map(|(_, p)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["seg00001.ts", "seg00002.ts"]);
+    }
 }
