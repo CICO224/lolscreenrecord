@@ -232,7 +232,7 @@ $('#pick-folder').onclick = async () => {
   toast(move ? 'Moving your clips…' : 'New clips will be saved there');
   loadClips();
 };
-$('#quit').onclick = async () => { await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">CLIPCO has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
+$('#quit').onclick = async () => { if (typeof flushPendingDeletes === 'function') await flushPendingDeletes(); await api.post('/api/quit'); document.body.innerHTML = '<div style="margin:auto;color:var(--text-2)">CLIPCO has quit. You can close this window.</div>'; setTimeout(() => window.close(), 600); };
 
 // Hotkey recorder: click, then press a combination (Esc cancels, Backspace clears).
 // While it listens, CLIPCO lets go of the current shortcut, so pressing it here doesn't save a clip.
@@ -293,14 +293,17 @@ $('#ed-keymap').addEventListener('keydown', e => {
 });
 
 /* ---------- storage full: pick what to delete ---------- */
-let storageOver = 0;
+let storageOver = 0, cleanupReq = 0;
 const KIND_NAMES = { game: 'Full game', reel: 'Highlight video' };
 async function openCleanup(sort) {
+  const req = ++cleanupReq;
   const box = $('#cleanup');
   await loadSettings(); // the limit may have just changed
+  if (req !== cleanupReq) return;
   sort = sort || (S.storage_full && S.storage_full !== 'ask' ? S.storage_full : 'oldest');
   $$('#clean-sort button').forEach(b => b.classList.toggle('on', b.dataset.v === sort));
   let list = (await api.get('/api/clips')).filter(c => !c.fav);
+  if (req !== cleanupReq) return;
   if (sort === 'clips') list = list.filter(c => !KIND_NAMES[c.kind]);
   list.sort(sort === 'biggest' ? (a, b) => b.size - a.size : (a, b) => a.created - b.created);
   let need = storageOver;

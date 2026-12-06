@@ -124,11 +124,11 @@ function ensureSelBar() {
 }
 
 function renderClipSelectionUI() {
-  const valid = new Set(clips.map(c => c.id));
+  const grid = $('#grid');
+  const valid = new Set(grid ? $$('.clip', grid).map(el => el.dataset.id || (clips[+el.dataset.i] && clips[+el.dataset.i].id)).filter(Boolean) : clips.map(c => c.id));
   for (const id of [...clipSel]) { if (!valid.has(id)) clipSel.delete(id); }
   if (clipSelAnchor && !valid.has(clipSelAnchor)) clipSelAnchor = null;
 
-  const grid = $('#grid');
   if (grid) {
     grid.classList.toggle('selecting', clipSel.size > 0);
     $$('.clip', grid).forEach(el => {

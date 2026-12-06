@@ -146,6 +146,7 @@ impl App {
         let Some(info) = self.update.lock().clone() else { return false };
         if self.rec.lock().in_game { return false; }
         if self.update_progress.lock().is_some() { return true; } // already downloading
+        if !self.tasks.is_empty() { return false; }
         let label = format!("Downloading CLIPCO {}…", info["version"].as_str().unwrap_or(""));
         *self.update_progress.lock() = Some(json!({"label": label, "version": info["version"], "done": 0, "total": null, "stage": "download"}));
         let app = self.arc();

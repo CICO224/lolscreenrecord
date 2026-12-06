@@ -134,6 +134,7 @@ fn listen(ffmpeg: &std::path::Path, mic: &str, stop: &AtomicBool, child: &Mutex<
     let mut c = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-f", "dshow", "-audio_buffer_size", "50", "-i", &format!("audio={mic}"),
         "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"]).creation_flags(NO_WINDOW)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    crate::capture::kill_with_app(&c);
     let mut out = c.stdout.take().unwrap();
     *child.lock() = Some(c);
     let (mut buf, mut last) = ([0u8; 3200], Instant::now() - COOLDOWN); // 0.1 s of audio at a time

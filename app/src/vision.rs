@@ -116,7 +116,9 @@ pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<
         // one or two threads: NumPy's math library otherwise sets aside a buffer for every CPU thread
         let mut child = std::process::Command::new(py_dir().join("python.exe")).args(["-I"]).arg(worker()).arg(&job).arg(&out)
             .env("OPENBLAS_NUM_THREADS", "1").env("OMP_NUM_THREADS", "2").env("MKL_NUM_THREADS", "1")
-            .current_dir(dir()).creation_flags(NO_WINDOW | 0x4000).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+            .current_dir(dir()).creation_flags(NO_WINDOW | 0x4000).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().ok()?;
+        let mut stderr = child.stderr.take();
+        let err = std::thread::spawn(move || { let mut s = String::new(); if let Some(e) = stderr.as_mut() { let _ = std::io::Read::read_to_string(e, &mut s); } s });
         // "progress <done> <of>" lines, for the progress bar
         if let Some(o) = child.stdout.take() {
             for line in std::io::BufRead::lines(std::io::BufReader::new(o)).map_while(Result::ok) {
@@ -124,7 +126,12 @@ pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<
                 if let (Some(d), Some(n)) = (w.next(), w.next()) { if n > 0.0 { crate::progress::report(d / n); } }
             }
         }
-        if !child.wait().ok()?.success() { return None; }
+        let status = child.wait().ok()?;
+        let err_text = err.join().unwrap_or_default();
+        if !status.success() {
+            eprintln!("vision worker failed ({status}): {}", err_text.trim());
+            return None;
+        }
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&out).ok()?).ok()?;
         Some(v["items"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
     })();

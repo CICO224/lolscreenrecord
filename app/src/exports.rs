@@ -24,6 +24,10 @@ fn safe(name: &str) -> String { name.chars().filter(|c| !r#"<>:"/\|?*"#.contains
 fn obj(v: Value) -> Map<String, Value> { match v { Value::Object(m) => m, _ => Map::new() } }
 fn stamp(fmt: &str) -> String { Local::now().format(fmt).to_string() }
 fn kinds(m: &Value) -> Value { if m["kinds"].is_array() { m["kinds"].clone() } else { json!([m["kind"]]) } }
+fn reel_work_dir() -> PathBuf {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    data_dir().join("reel").join(format!("{}-{}", (now() * 1000.0) as u64, N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+}
 
 impl App {
     fn me_arc(&self) -> Arc<App> { self.this.get().and_then(|w| w.upgrade()).expect("app") }
@@ -267,9 +271,12 @@ impl App {
                 let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
                 let champ = g["champion"].as_str().map(String::from);
                 let lib = app.library();
-                let out = lib.folder.join(safe(&format!("{} {}{}.mp4", stamp("%Y-%m-%d %H.%M.%S"), if title.is_empty() { "Highlights" } else { &title },
-                                                        champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
-                if !edit::build_reel(&cfg, &parts, &out, &data_dir().join("reel"), card.as_ref(), music.as_ref(), vertical) { return Err("export failed".into()); }
+                let out = crate::library::free_path(lib.folder.join(safe(&format!("{} {}{}.mp4", stamp("%Y-%m-%d %H.%M.%S"), if title.is_empty() { "Highlights" } else { &title },
+                                                        champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()))));
+                let work = reel_work_dir();
+                let ok = edit::build_reel(&cfg, &parts, &out, &work, card.as_ref(), music.as_ref(), vertical);
+                let _ = std::fs::remove_dir_all(&work);
+                if !ok { return Err("export failed".into()); }
                 let dur = probe_duration(&cfg.ffmpeg, &out);
                 let first = parts[0].length.unwrap_or(dur) / 2.0;
                 make_thumbnail(&cfg.ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
@@ -345,7 +352,8 @@ impl App {
     }
 
     pub fn smart_video_now(&self, key: &str) -> bool {
-        let ok = self.ffmpeg.is_some() && self.library().game(key).map_or(false, |g| g["video"].is_string());
+        let lib = self.library();
+        let ok = self.ffmpeg.is_some() && lib.game(key).and_then(|g| g["video"].as_str().and_then(|v| lib.path(v))).is_some();
         if ok { let (app, k) = (self.me_arc(), key.to_string()); std::thread::spawn(move || app.smart_video(&k)); }
         ok
     }
@@ -476,7 +484,7 @@ impl App {
             let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
             let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
             let title = format!("{} (trimmed)", meta.get("title").and_then(Value::as_str).unwrap_or(&stem));
-            let out = src.with_file_name(safe(&format!("{stem} (trimmed).mp4")));
+            let out = crate::library::free_path(src.with_file_name(safe(&format!("{stem} (trimmed).mp4"))));
             if !edit::trim(&cfg, &src, &out, start, end) { return Err("trim failed".into()); }
             let dur = probe_duration(&cfg.ffmpeg, &out);
             let lib = app.library();
@@ -503,7 +511,7 @@ impl App {
         if preset != "discord" && preset != "vertical" { return false; }
         let exports = lib.folder.join("Exports");
         let _ = std::fs::create_dir_all(&exports);
-        let out = exports.join(safe(&format!("{}{}.mp4", src.file_stem().unwrap().to_string_lossy(), if preset == "discord" { " - Discord" } else { " - Vertical" })));
+        let out = crate::library::free_path(exports.join(safe(&format!("{}{}.mp4", src.file_stem().unwrap().to_string_lossy(), if preset == "discord" { " - Discord" } else { " - Vertical" }))));
         let (discord, name) = (preset == "discord", name.to_string());
         self.job(if discord { "Exporting for Discord…" } else { "Making vertical video…" }, move |app| {
             let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
@@ -534,9 +542,12 @@ impl App {
             let champ = g["champion"].as_str().map(String::from);
             let card = if intro { Some(app.title_card(&g, "", false)) } else { None };
             let lib = app.library();
-            let out = lib.folder.join(safe(&format!("{} Highlight reel{}.mp4", stamp("%Y-%m-%d %H.%M.%S"), champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
+            let out = crate::library::free_path(lib.folder.join(safe(&format!("{} Highlight reel{}.mp4", stamp("%Y-%m-%d %H.%M.%S"), champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()))));
             let clips: Vec<Clip> = paths.iter().cloned().map(Clip::whole).collect();
-            if !edit::build_reel(&cfg, &clips, &out, &data_dir().join("reel"), card.as_ref(), None, None) { return Err("reel failed".into()); }
+            let work = reel_work_dir();
+            let ok = edit::build_reel(&cfg, &clips, &out, &work, card.as_ref(), None, None);
+            let _ = std::fs::remove_dir_all(&work);
+            if !ok { return Err("reel failed".into()); }
             let dur = probe_duration(&cfg.ffmpeg, &out);
             let first = lib.thumbs().join(format!("{}.jpg", paths[0].file_stem().unwrap().to_string_lossy()));
             if first.exists() { let _ = std::fs::copy(&first, lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy()))); }
@@ -694,15 +705,19 @@ impl App {
     }
 
     pub fn change_output(&self, path: &str, mv: bool) -> bool {
-        let target = PathBuf::from(path);
+        let target = PathBuf::from(path.trim());
+        if !target.is_absolute() { return false; }
         if std::fs::create_dir_all(&target).is_err() { return false; }
         let old = self.library();
-        if std::fs::canonicalize(&target).ok() == std::fs::canonicalize(&old.folder).ok() { return true; }
-        self.apply_settings(&obj(json!({"output_dir": path})));
+        if let (Ok(a), Ok(b)) = (std::fs::canonicalize(&target), std::fs::canonicalize(&old.folder)) {
+            if a == b { return true; }
+        }
+        let applied = self.apply_settings(&obj(json!({"output_dir": target.to_string_lossy()})));
+        if !applied.contains_key("output_dir") { return false; }
         if mv {
+            let new_lib = self.library();
             self.job("Moving your clips…", move |app| {
-                let n = old.move_to(&target);
-                app.library().bump();
+                let n = old.move_to(&new_lib);
                 app.tell(&format!("Moved {n} video{} to {}", if n == 1 { "" } else { "s" }, target.display()), false, true);
                 Ok(())
             });

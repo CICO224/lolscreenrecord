@@ -221,10 +221,10 @@ function drawEditor() {
 const mmss1 = t => `${mmss(t)}.${Math.floor(((t || 0) % 1) * 10)}`;
 function drawInspector() {
   const m = ED.sel != null ? ED.moments[ED.sel] : null, box = $('#ed-insp');
-  if (!m) { box.innerHTML = `<span class="ed-hint">Click a moment to edit it, double-click to add it to your video. Drag its edges to trim, or press ${keyName(edKeymap().mark)} to mark your own.</span>`; return; }
+  if (!m) { box.innerHTML = `<span class="ed-hint">Click a moment to edit it, double-click to add it to your video. Drag its edges to trim, or press ${esc(keyName(edKeymap().mark))} to mark your own.</span>`; return; }
   const types = [['kill', 'Kill'], ['fight', 'Teamfight'], ['objective', 'Objective'], ['escape', 'Escape'], ['assist', 'Assist'], ['death', 'Death'], ['manual', 'My moment']];
   const S_ = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
-  const km = edKeymap(), kk = a => km[a] ? ` (${keyName(km[a])})` : '';
+  const km = edKeymap(), kk = a => km[a] ? ` (${esc(keyName(km[a]))})` : '';
   box.innerHTML = `<div class="ins-top">
       <span class="kbadge" style="--c:${KIND_COLORS[m.kind] || 'var(--graphite)'}">${KICON(m.kind)}</span>
       <input class="name" id="ed-name" value="${esc(m.title)}" spellcheck="false" title="Rename this moment">

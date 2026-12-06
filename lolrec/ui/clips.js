@@ -2,14 +2,24 @@
    vertical framing) and the right-click menu. */
 
 /* ---------- library ---------- */
-let clips = [], filter = 'all', current = -1;
+let clips = [], filter = 'all', current = -1, currentId = null, clipsReq = 0, gamesReq = 0;
 async function loadClips() {
+  const req = ++clipsReq;
   const [rawClips, rawFolders] = await Promise.all([api.get('/api/clips'), api.get('/api/folders')]);
+  if (req !== clipsReq) return;
   clips = typeof filterPendingDeletes === 'function' ? filterPendingDeletes(rawClips) : rawClips;
   folders = rawFolders;
   if (folderSel && !folders.includes(folderSel)) folderSel = '';
+  if (currentId != null) {
+    current = clips.findIndex(c => c.id === currentId);
+    if (current < 0) closeViewer();
+  }
   renderGrid(); renderRecent();
-  api.get('/api/games').then(g => { gamesCache = g; if (clips.some(c => c.kind === 'game')) renderGrid(); renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
+  const gReq = ++gamesReq;
+  api.get('/api/games').then(g => {
+    if (gReq !== gamesReq) return;
+    gamesCache = g; if (clips.some(c => c.kind === 'game')) renderGrid(); renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome();
+  });
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
@@ -353,7 +363,7 @@ $('#f-reset').onclick = () => {
 /* ---------- viewer ---------- */
 function openViewer(i) {
   const c = clips[i]; if (!c) return;
-  current = i;
+  current = i; currentId = c.id;
   $('#player').src = '/media/' + encodeURIComponent(c.id);
   $('#v-name').value = clipName(c);
   $('#v-meta').textContent = [c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', dates(c), size(c.size)].filter(Boolean).join(' · ');
@@ -371,7 +381,7 @@ $('#player').addEventListener('timeupdate', () => {
   if (played < p.duration * 0.8) return;
   watchedOnce = c.id; api.post('/api/clip/watched', { id: c.id });
 });
-function closeViewer() { watchedOnce = ''; endTrim(); endFraming(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+function closeViewer() { watchedOnce = ''; endTrim(); endFraming(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; currentId = null; }
 
 /* favorite */
 $('#v-fav').onclick = async () => {
@@ -503,13 +513,13 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' && e.altKey) openViewer(Math.min(clips.length - 1, current + 1));
   if (e.key === 'ArrowLeft' && e.altKey) openViewer(Math.max(0, current - 1));
 });
-$('#v-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = clips[current].title; e.target.blur(); } });
+$('#v-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.stopPropagation(); const c = clips[current]; if (c) e.target.value = clipName(c); e.target.blur(); } });  // Esc cancels the rename, not the viewer
 $('#v-name').addEventListener('blur', async e => {
   const c = clips[current]; if (!c || e.target.value.trim() === clipName(c) || !e.target.value.trim()) return;
   c.title = e.target.value.trim(); await api.post('/api/clip/rename', { id: c.id, title: c.title });
 });
-$('#v-editor').onclick = () => editClip(clips[current]);
-$('#v-reveal').onclick = () => api.post('/api/reveal', { id: clips[current].id });
+$('#v-editor').onclick = () => { const c = clips[current]; if (c) editClip(c); };
+$('#v-reveal').onclick = () => { const c = clips[current]; if (c) api.post('/api/reveal', { id: c.id }); };
 $('#v-delete').onclick = () => {
   const c = clips[current]; if (!c) return;
   requestDeleteClips([c], { onHidden: closeViewer });

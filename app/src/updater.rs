@@ -18,7 +18,7 @@ pub fn feed_url(channel: &str) -> String {
 
 /// Comparable version: 1.20.0-beta.2 < 1.20.0-beta.3 < 1.20.0 < 1.20.1.
 pub fn ver(v: &str) -> (u64, u64, u64, u8, u64) {
-    let re = regex::Regex::new(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?").unwrap();
+    let re = regex::Regex::new(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$").unwrap();
     match re.captures(v.trim()) {
         Some(c) => (c[1].parse().unwrap_or(0), c[2].parse().unwrap_or(0), c[3].parse().unwrap_or(0),
                     if c.get(4).is_some() { 0 } else { 1 }, c.get(4).map_or(0, |b| b.as_str().parse().unwrap_or(0))),
@@ -57,6 +57,9 @@ pub fn download_and_launch(info: &Value, folder: &Path, progress: &dyn Fn(u64, O
     let url = reqwest::Url::parse(info["url"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
     let any_host = std::env::var("CLIPCO_UPDATE_URL").is_ok();
     if !trusted(&url) && !any_host { return Err(format!("refusing to download an update from {url}")); }
+    let want = info["sha256"].as_str().map(|s| s.to_ascii_lowercase());
+    let valid_sha = want.as_deref().map_or(false, |s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    if !valid_sha && !any_host { return Err("update is missing a valid SHA-256 checksum".into()); }
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let target = folder.join(format!("CLIPCO-Setup-{}.exe", info["version"].as_str().unwrap_or("new")));
     let mut r = reqwest::blocking::Client::builder().timeout(Duration::from_secs(600)).user_agent("CLIPCO").build().map_err(|e| e.to_string())?
@@ -74,7 +77,7 @@ pub fn download_and_launch(info: &Value, folder: &Path, progress: &dyn Fn(u64, O
     }
     drop(f);
     let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if let Some(want) = info["sha256"].as_str() {
+    if let Some(want) = want {
         if got != want { let _ = std::fs::remove_file(&target); return Err("the downloaded update doesn't match its published checksum".into()); }
     }
     use std::os::windows::process::CommandExt;
@@ -92,5 +95,6 @@ mod tests {
         assert!(ver("1.20.0-beta.10") > ver("1.20.0-beta.9"));
         assert!(ver("1.20.0-beta.9") < ver("1.20.0"));
         assert!(ver("v1.20.0") < ver("1.20.1"));
+        assert_eq!(ver("1.2.3junk"), (0, 0, 0, 1, 0));
     }
 }

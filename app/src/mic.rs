@@ -46,6 +46,7 @@ impl MicMeter {
         let mut c = Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-f", "dshow", "-audio_buffer_size", "50",
                 "-i", &format!("audio={mic}"), "-ac", "1", "-ar", &RATE.to_string(), "-f", "s16le", "-"])
             .creation_flags(NO_WINDOW | 0x4000).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        crate::capture::kill_with_app(&c);
         let mut out = c.stdout.take()?;
         let levels = Arc::new(Mutex::new(VecDeque::new()));
         let child = Arc::new(Mutex::new(Some(c)));

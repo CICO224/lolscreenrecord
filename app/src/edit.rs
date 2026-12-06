@@ -258,7 +258,7 @@ fn prejoin(cfg: &EditCfg, clips: &[Clip], work: &Path, info: &mut dyn FnMut(&Pat
     }
     let joined = work.join("joined.mp4");
     let list = work.join("parts.txt");
-    let body: String = parts.iter().map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\\', "/"))).collect();
+    let body: String = parts.iter().map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))).collect();
     std::fs::write(&list, body).ok()?;
     let ok = run_quiet(&cfg.ffmpeg, &["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", &list.to_string_lossy(),
                                      "-c", "copy", &joined.to_string_lossy()], true).0;

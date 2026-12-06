@@ -316,10 +316,13 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             ok(known)
         }
         "/api/moments" => {
+            let key = s(&body, "game");
+            let lib = app.library();
+            if lib.game(&key).is_none() { return ok(false); }
             let clean: Vec<Value> = body.get("moments").and_then(Value::as_array).into_iter().flatten().take(500)
                 .filter_map(|m| clean_moment(m.as_object()?)).collect();
             let mut m = Map::new(); m.insert("moments".into(), json!(clean));
-            app.library().set_game(&s(&body, "game"), m); ok(true)
+            lib.set_game(&key, m); ok(true)
         }
         "/api/reveal" => {
             let lib = app.library();
@@ -341,7 +344,8 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
 
 /// An edited moment from the editor, kept to known fields and sane sizes.
 fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
-    let num = |k: &str| m.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()));
+    let num = |k: &str| m.get(k).and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok())).filter(|n| n.is_finite());
+    let opt_num = |k: &str| m.get(k).and_then(Value::as_f64).filter(|n| n.is_finite()).map_or(Value::Null, |n| json!(n));
     let (start, end) = (num("start")?, num("end")?);
     if end - start < 0.5 { return None; }
     let txt = |k: &str, d: &str, n: usize| -> String {
@@ -352,7 +356,26 @@ fn clean_moment(m: &Map<String, Value>) -> Option<Value> {
             .map(|v| match v { Value::String(s) => s.chars().take(len).collect(), v => v.to_string() }).collect()
     };
     Some(json!({"id": txt("id", "", 16), "start": start, "end": end, "key": num("key").unwrap_or(start),
-                "title": txt("title", "Moment", 120), "kind": txt("kind", "manual", 20), "score": m.get("score").cloned().unwrap_or(Value::Null),
-                "kinds": list("kinds", 10, 20), "tags": list("tags", 10, 60), "game_time": m.get("game_time").cloned().unwrap_or(Value::Null),
+                "title": txt("title", "Moment", 120), "kind": txt("kind", "manual", 20), "score": opt_num("score"),
+                "kinds": list("kinds", 10, 20), "tags": list("tags", 10, 60), "game_time": opt_num("game_time"),
                 "picked": m.get("picked").and_then(Value::as_bool).unwrap_or(false)}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_moment_drops_non_finite_and_bad_scores() {
+        let obj = |v: Value| v.as_object().unwrap().clone();
+        assert!(clean_moment(&obj(json!({"start": "NaN", "end": 10}))).is_none());
+        assert!(clean_moment(&obj(json!({"start": 0, "end": "inf"}))).is_none());
+        let ok = clean_moment(&obj(json!({"start": 1.0, "end": 5.0, "key": "inf", "score": "bad", "game_time": {"x": 1}}))).unwrap();
+        assert_eq!(ok["key"], json!(1.0));
+        assert!(ok["score"].is_null());
+        assert!(ok["game_time"].is_null());
+        let good = clean_moment(&obj(json!({"start": 1.0, "end": 5.0, "score": 8.5, "game_time": 120.0}))).unwrap();
+        assert_eq!(good["score"], json!(8.5));
+        assert_eq!(good["game_time"], json!(120.0));
+    }
 }

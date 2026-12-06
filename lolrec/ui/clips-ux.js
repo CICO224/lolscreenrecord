@@ -118,6 +118,7 @@ function undoLatestDelete() {
 }
 
 function flushPendingDeletes() {
+  const reqs = [];
   while (pendingBatches.length) {
     const batch = pendingBatches.pop();
     if (batch.flushed) continue;
@@ -125,15 +126,17 @@ function flushPendingDeletes() {
     clearTimeout(batch.timer);
     for (const id of batch.ids) {
       try {
-        fetch('/api/clip/delete', {
+        reqs.push(fetch('/api/clip/delete', {
           method: 'POST',
           headers: { 'X-LolRec': '1', 'Content-Type': 'application/json' },
           body: JSON.stringify({ id }),
           keepalive: true,
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => pendingDeleteIds.delete(id)));
       } catch (_) {}
     }
   }
+  syncUndoToast();
+  return Promise.all(reqs);
 }
 window.addEventListener('pagehide', flushPendingDeletes);
 window.addEventListener('beforeunload', flushPendingDeletes);

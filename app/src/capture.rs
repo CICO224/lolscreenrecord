@@ -174,7 +174,7 @@ impl CaptureConfig {
             // AMD's own capture keeps frames on the GPU end to end (it can't draw the cursor)
             format!("vsrc_amf=monitor_index={}:framerate={}", self.monitor, self.fps)
         } else {
-            format!("ddagrab=output_idx={}:framerate={}:draw_mouse=1,hwdownload,format=bgra", self.monitor, self.fps)
+            format!("ddagrab=output_idx={}:framerate={}:draw_mouse={},hwdownload,format=bgra", self.monitor, self.fps, self.cursor as u8)
         };
         vec!["-f".into(), "lavfi".into(), "-i".into(), src]
     }
@@ -197,7 +197,7 @@ impl CaptureConfig {
 
 /// Windows kills everything in this job when CLIPCO exits for any reason, so ffmpeg is never
 /// left behind recording the screen.
-fn kill_with_app(child: &Child) {
+pub(crate) fn kill_with_app(child: &Child) {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::System::JobObjects::*;
@@ -378,9 +378,10 @@ pub fn segments_in(dir: &Path) -> Vec<(f64, PathBuf)> {
 }
 
 /// Join every segment of a finished full game (and delete them).
-pub fn save_full(ffmpeg: &Path, work_dir: &Path, out: &Path, total: f64) -> bool {
-    let segs: Vec<PathBuf> = segments_in(work_dir).into_iter().map(|(_, p)| p).collect();
-    let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, work_dir, total);
+pub fn save_full(ffmpeg: &Path, work_dirs: &[PathBuf], out: &Path, total: f64) -> bool {
+    let segs: Vec<PathBuf> = work_dirs.iter().flat_map(|d| segments_in(d)).map(|(_, p)| p).collect();
+    let Some(tmp_dir) = work_dirs.last() else { return false };
+    let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, tmp_dir, total);
     if ok { for p in segs { let _ = std::fs::remove_file(p); } }
     ok
 }

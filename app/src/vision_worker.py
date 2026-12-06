@@ -29,10 +29,13 @@ def peak_mb():
 
 def frames(ffmpeg, path, at):
     """One frame a second, scaled so the short side is 224 and cropped to the middle square (as CLIP was trained)."""
-    r = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", f"{max(0.0, at):.2f}", "-i", path,
-                        "-t", str(FRAMES), "-vf", f"fps=1,scale=-2:{SIZE}:flags=bicubic,crop={SIZE}:{SIZE}", "-frames:v", str(FRAMES),
-                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=60,
-                       creationflags=0x08000000)
+    try:
+        r = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-threads", "2", "-ss", f"{max(0.0, at):.2f}", "-i", path,
+                            "-t", str(FRAMES), "-vf", f"fps=1,scale=-2:{SIZE}:flags=bicubic,crop={SIZE}:{SIZE}", "-frames:v", str(FRAMES),
+                            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=60,
+                           creationflags=0x08000000)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
     n = len(r.stdout) // (SIZE * SIZE * 3)
     return np.frombuffer(r.stdout[: n * SIZE * SIZE * 3], np.uint8).reshape(n, SIZE, SIZE, 3) if n else None
 

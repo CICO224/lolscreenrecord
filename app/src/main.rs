@@ -83,7 +83,13 @@ fn main() {
             let h = app.handle().clone();
             let _ = core.close_window_hook.set(Box::new(move || window::close(&h)));
             let h = app.handle().clone();
-            let _ = core.quit_hook.set(Box::new(move || h.exit(0))); // (an update: the installer restarts CLIPCO)
+            let weak = Arc::downgrade(&core);
+            let _ = core.quit_hook.set(Box::new(move || { // (an update: finish saving first, then the installer restarts CLIPCO)
+                window::close(&h);
+                if let Some(c) = weak.upgrade() { c.shutdown(); }
+                tray::stop();
+                h.exit(0);
+            }));
             let h = app.handle().clone();
             let _ = core.window_open_hook.set(Box::new(move || h.get_webview_window("main").is_some()));
             core.start(); // watch for games and record them

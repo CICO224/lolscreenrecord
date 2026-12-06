@@ -35,6 +35,7 @@ pub struct Rec {
     pub game_key: Option<String>,
     pub game_started: Option<f64>,
     pub session: Option<CaptureSession>,
+    prev_works: Vec<PathBuf>, // earlier full-game buffer dirs from mid-game restarts
     detector: Option<Detector>,
     collector: Option<Arc<Collector>>,
     moments: Vec<Value>,
@@ -247,7 +248,7 @@ impl App {
             r.events = Some(vec![]);
             for ev in backlog { r.count_objective(ev); r.log_event(ev); }
             r.game_started = Some(now());
-            r.moments.clear(); r.smart_parts.clear(); r.game_clips.clear(); r.dead_times.clear(); r.dead_since = None; r.force_screen = false;
+            r.moments.clear(); r.smart_parts.clear(); r.game_clips.clear(); r.dead_times.clear(); r.dead_since = None; r.force_screen = false; r.prev_works.clear();
             r.game_key = Some(key.clone());
             r.clock = client.game_time().map(|g| (now(), g));
             r.game_id += 1;
@@ -425,7 +426,7 @@ impl App {
                 "items": items.iter().map(|it| json!({"id": it["itemID"], "name": it["displayName"], "slot": it["slot"]})).collect::<Vec<_>>(),
                 "skin_id": p["skinID"], "champion_id": raw_id(p),
             }));
-            i.retain(|_, v| !v.is_null() || true);
+            i.retain(|_, v| !v.is_null());
             lib.set_game(&key, i);
             let gt = self.rec.lock().game_clock(now());
             if let Some(gt) = gt {
@@ -483,7 +484,9 @@ impl App {
         let window = if s.str("capture_target") == "game" && !r.force_screen { hwnd } else { None };
         let cfg = CaptureConfig { ffmpeg, encoder: self.encoder(), fps: s.int("fps") as u32, quality: s.str("quality"),
             monitor: s.int("monitor") as u32, keyframe_seconds: 2, cursor: s.bool("show_cursor"), window };
-        let work = data_dir().join("buffer").join(Local::now().format("%Y%m%d_%H%M%S").to_string());
+        static SESSION_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
+        let work = data_dir().join("buffer").join(format!("{}_{seq}", Local::now().format("%Y%m%d_%H%M%S_%3f")));
         let full = s.bool("rec_full");
         let mut session = CaptureSession::new(cfg, work.clone(), if full { None } else { Some(RING_SECONDS) });
         session.game_audio = s.bool("game_audio");
@@ -509,8 +512,16 @@ impl App {
         std::thread::spawn(move || app.voice_start()); // "clip that", while you play
         if s.bool("learn") {
             if let (Some(mic), Some(ff)) = (Some(s.str("microphone")).filter(|m| !m.is_empty()), self.ffmpeg.clone()) {
-                let app = self.me();
-                std::thread::spawn(move || { let m = crate::mic::MicMeter::start(&ff, &mic); *app.mic.lock() = m; });
+                let (app, gid) = (self.me(), r.game_id);
+                std::thread::spawn(move || {
+                    let Some(m) = crate::mic::MicMeter::start(&ff, &mic) else { return };
+                    let stale = {
+                        let r = app.rec.lock();
+                        let mut slot = app.mic.lock();
+                        if r.game_id == gid && r.session.is_some() && slot.is_none() { *slot = Some(m); None } else { Some(m) }
+                    };
+                    if let Some(m) = stale { m.stop(); }
+                });
             }
         }
     }
@@ -519,32 +530,41 @@ impl App {
         self.voice_stop();
         let mic = self.mic.lock().take(); if let Some(m) = mic { m.stop(); }
         r.collector = None;
-        let Some(mut session) = r.session.take() else { return };
-        session.stop();
-        if assemble && session.mode == "editor" {
-            let (app, work, champ, key) = (self.me(), session.work_dir.clone(), r.champion(), r.game_key.clone());
-            std::thread::spawn(move || app.assemble(&work, champ, key, "Full game", None));
-        } else {
-            let _ = std::fs::remove_dir_all(&session.work_dir);
+        let session = r.session.take().map(|mut s| { s.stop(); s });
+        if assemble {
+            let mut works = std::mem::take(&mut r.prev_works);
+            if let Some(s) = session {
+                if s.mode == "editor" { works.push(s.work_dir); } else { let _ = std::fs::remove_dir_all(&s.work_dir); }
+            }
+            if !works.is_empty() {
+                let (app, champ, key) = (self.me(), r.champion(), r.game_key.clone());
+                std::thread::spawn(move || app.assemble(&works, champ, key, "Full game", None));
+            }
+        } else if let Some(s) = session {
+            if s.mode == "editor" { r.prev_works.push(s.work_dir); } else { let _ = std::fs::remove_dir_all(&s.work_dir); }
         }
     }
 
     /// Join a finished full game into one video, add it to the library and link it to its match.
-    fn assemble(&self, work: &Path, champ: Option<String>, game_key: Option<String>, title: &str, started: Option<f64>) {
+    fn assemble(&self, works: &[PathBuf], champ: Option<String>, game_key: Option<String>, title: &str, started: Option<f64>) {
         let Some(ffmpeg) = self.ffmpeg.clone() else { return };
         self.task("Saving full game…", || {
             let stamp = local_stamp(started, "%Y-%m-%d %H.%M");
             let lib = self.library();
-            let out = lib.folder.join(safe(&format!("{stamp} Game{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
+            let out = crate::library::free_path(lib.folder.join(safe(&format!("{stamp} Game{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()))));
             let _ = std::fs::create_dir_all(&lib.folder);
-            let segs = capture::segments_in(work);
+            let segs: Vec<(f64, PathBuf)> = works.iter().flat_map(|w| capture::segments_in(w)).collect();
             // the wall-clock time of the video's first frame: the first segment's end minus its length
             let video_t0 = segs.first().map(|(t, p)| t - probe_duration(&ffmpeg, p));
             let total = match (segs.last(), video_t0) { (Some((t, _)), Some(t0)) => t - t0, _ => 0.0 };
             // joining the game's pieces is most of it; then the sound of each play, the thumbnail and the rest
-            if progress::part(0.0, 0.85, || capture::save_full(&ffmpeg, work, &out, total)) {
+            if progress::part(0.0, 0.85, || capture::save_full(&ffmpeg, works, &out, total)) {
                 if let Some(k) = &game_key {
-                    if lib.game(k).map_or(false, |g| g["discarded"] == true) { let _ = std::fs::remove_file(&out); let _ = std::fs::remove_dir_all(work); return; }
+                    if lib.game(k).map_or(false, |g| g["discarded"] == true) {
+                        let _ = std::fs::remove_file(&out);
+                        for w in works { let _ = std::fs::remove_dir_all(w); }
+                        return;
+                    }
                     let mut i = Map::new(); i.insert("video".into(), json!(out.file_name().unwrap().to_string_lossy())); i.insert("video_t0".into(), json!(video_t0));
                     lib.set_game(k, i);
                     if let Some(t0) = video_t0 { progress::part(0.85, 0.97, || self.measure_moments(k, &ffmpeg, &out, t0)); }
@@ -558,7 +578,7 @@ impl App {
             } else {
                 self.notify("Couldn't save the full game", true);
             }
-            let _ = std::fs::remove_dir_all(work);
+            for w in works { let _ = std::fs::remove_dir_all(w); }
         });
     }
 
@@ -575,7 +595,7 @@ impl App {
             if self.ffmpeg.is_some() && marker.exists() && !segs.is_empty() {
                 let info: Value = std::fs::read_to_string(&marker).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
                 let app = self.me();
-                std::thread::spawn(move || app.assemble(&d, info["champion"].as_str().map(String::from),
+                std::thread::spawn(move || app.assemble(&[d], info["champion"].as_str().map(String::from),
                     info["game"].as_str().map(String::from), "Recovered game", info["started"].as_f64()));
             } else {
                 let _ = std::fs::remove_dir_all(&d);
@@ -590,15 +610,18 @@ impl App {
         self.voice_stop();
         let collector = self.rec.lock().collector.clone();
         if let Some(c) = collector { c.flush(); }
-        let (work, champ, key) = {
+        let (works, champ, key) = {
             let mut r = self.rec.lock();
             r.collector = None;
-            match r.session.take() {
-                Some(mut s) => { s.stop(); (if s.mode == "editor" { Some(s.work_dir.clone()) } else { let _ = std::fs::remove_dir_all(&s.work_dir); None }, r.champion(), r.game_key.clone()) }
-                None => (None, None, None),
+            let mut works = std::mem::take(&mut r.prev_works);
+            if let Some(mut s) = r.session.take() {
+                s.stop();
+                if s.mode == "editor" { works.push(s.work_dir); } else { let _ = std::fs::remove_dir_all(&s.work_dir); }
             }
+            (works, r.champion(), r.game_key.clone())
         };
-        if let Some(w) = work { self.assemble(&w, champ, key, "Full game", None); }
+        if let Some(m) = self.mic.lock().take() { m.stop(); }
+        if !works.is_empty() { self.assemble(&works, champ, key, "Full game", None); }
         let until = std::time::Instant::now() + Duration::from_secs(600); // never cut off a full game or video that's still saving
         while !self.tasks.is_empty() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(250)); }
     }
@@ -617,7 +640,7 @@ impl App {
             if r.restarts < 3 {
                 let restarts = r.restarts + 1;
                 if windowed { r.force_screen = true; }
-                self.stop_capture(&mut r, true);
+                self.stop_capture(&mut r, false);
                 self.start_capture(&mut r);
                 r.restarts = restarts;
             }
@@ -747,7 +770,7 @@ impl App {
         };
         let lib = self.library();
         let stamp = Local::now().format("%Y-%m-%d %H.%M.%S");
-        let out = lib.folder.join(safe(&format!("{stamp} {title}{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default())));
+        let out = crate::library::free_path(lib.folder.join(safe(&format!("{stamp} {title}{}.mp4", champ.as_ref().map(|c| format!(" - {c}")).unwrap_or_default()))));
         let _ = std::fs::create_dir_all(&lib.folder);
         let Some(clip_start) = capture::save_range(&ffmpeg, &work, seg, &out, start, end) else { self.notify("Couldn't save clip", true); return };
         let dur = Some(probe_duration(&ffmpeg, &out)).filter(|d| *d > 0.0).unwrap_or(end - start);

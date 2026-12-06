@@ -10,6 +10,7 @@ function setupNativeWindow() {
   $$('.traffic, .brand, .brand b, .brand .logo, .nav-h, .title-row, .title-row h1, .title-row .spacer, aside').forEach(el => el.classList.add('drag'));
   $$('[data-win]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
+    if (b.dataset.win === 'close' && typeof flushPendingDeletes === 'function') await flushPendingDeletes();
     const r = await win[b.dataset.win]();
     if (b.dataset.win === 'zoom') root.classList.toggle('zoomed', !!r);
   });

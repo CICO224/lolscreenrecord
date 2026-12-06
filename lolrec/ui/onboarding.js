@@ -30,6 +30,7 @@ function tourShow() {
   go(st.page);
   // after the page has drawn: light up the target and put the card beside it
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (tourAt < 0 || TOUR[tourAt] !== st) return;
     // the first of the step's targets that's on screen (the Save button only shows in game)
     const el = [].concat(st.at).map(s => $(s)).find(e => e && e.offsetParent), hole = $('#tour-hole'), card = $('#tour-card');
     $('#tour-title').textContent = st.title;
@@ -59,6 +60,8 @@ $('#tour-back').onclick = () => { if (tourAt > 0) { tourAt--; tourShow(); } };
 $('#tour-skip').onclick = endTour;
 document.addEventListener('keydown', e => {
   if (tourAt < 0) return;
+  if ($('#cmdk.show') || $('#sheet.show') || $('#askbox.show')) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopImmediatePropagation(); return; }  // the palette listens on document too
   if (e.key === 'Escape') endTour();
   else if (e.key === 'ArrowRight' || e.key === 'Enter') $('#tour-next').click();
   else if (e.key === 'ArrowLeft') $('#tour-back').click();

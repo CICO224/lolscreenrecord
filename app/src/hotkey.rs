@@ -27,18 +27,19 @@ pub fn parse(combo: &str) -> Option<(u32, u32)> {
 
 pub struct Hotkey {
     thread_id: Option<u32>,
+    handle: Option<std::thread::JoinHandle<()>>,
     pub ok: bool,
 }
 
 impl Hotkey {
-    pub fn new() -> Self { Hotkey { thread_id: None, ok: false } }
+    pub fn new() -> Self { Hotkey { thread_id: None, handle: None, ok: false } }
 
     /// (Re)register the shortcut; `callback` runs on its own thread each time it's pressed.
     pub fn set(&mut self, combo: &str, callback: Arc<dyn Fn() + Send + Sync>) -> bool {
         self.stop();
         let Some((mods, vk)) = parse(combo) else { self.ok = false; return false };
         let (tx, rx) = mpsc::channel();
-        std::thread::Builder::new().name("hotkey".into()).spawn(move || unsafe {
+        let handle = std::thread::Builder::new().name("hotkey".into()).spawn(move || unsafe {
             let tid = GetCurrentThreadId();
             let ok = RegisterHotKey(None, 1, HOT_KEY_MODIFIERS(mods | 0x4000), vk).is_ok(); // MOD_NOREPEAT
             let _ = tx.send((tid, ok));
@@ -50,13 +51,18 @@ impl Hotkey {
             let _ = UnregisterHotKey(None, 1);
         }).ok();
         match rx.recv_timeout(Duration::from_secs(2)) {
-            Ok((tid, ok)) => { self.thread_id = Some(tid); self.ok = ok; ok }
+            Ok((tid, ok)) => {
+                if ok { self.thread_id = Some(tid); self.handle = handle; }
+                else if let Some(h) = handle { let _ = h.join(); }
+                self.ok = ok; ok
+            }
             Err(_) => { self.ok = false; false }
         }
     }
 
     pub fn stop(&mut self) {
         if let Some(tid) = self.thread_id.take() { unsafe { let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0)); } }
+        if let Some(h) = self.handle.take() { let _ = h.join(); }
         self.ok = false;
     }
 }

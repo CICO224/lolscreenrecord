@@ -26,6 +26,20 @@ pub fn plain_name(name: &str) -> Option<String> {
     if n.is_empty() || n == "." || n == ".." { None } else { Some(n.to_string()) }
 }
 
+/// A path that doesn't exist yet, appending ` (2)`, ` (3)`… before the extension if needed.
+/// A name handed out once isn't handed out again, so two jobs started together never share one.
+pub fn free_path(path: PathBuf) -> PathBuf {
+    static TAKEN: std::sync::OnceLock<Mutex<std::collections::HashSet<PathBuf>>> = std::sync::OnceLock::new();
+    let mut taken = TAKEN.get_or_init(Default::default).lock();
+    let free = |p: &PathBuf| !p.exists() && !taken.contains(p);
+    let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let out = if free(&path) { path } else { (2..).map(|n| parent.join(format!("{stem} ({n}){ext}"))).find(|p| free(p)).unwrap() };
+    taken.insert(out.clone());
+    out
+}
+
 impl Library {
     pub fn new(folder: PathBuf) -> Self { Library { folder, lock: Mutex::new(()), version: AtomicU64::new(0) } }
     pub fn index_path(&self) -> PathBuf { self.folder.join(".library.json") }
@@ -38,13 +52,13 @@ impl Library {
             .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None })
             .unwrap_or_default()
     }
-    fn save(&self, data: &Map<String, Value>) {
+    fn save(&self, data: &Map<String, Value>) -> bool {
         let _ = std::fs::create_dir_all(&self.folder);
         let tmp = self.folder.join(".library.tmp");
-        if std::fs::write(&tmp, serde_json::to_string_pretty(data).unwrap_or_default()).is_ok() {
-            let _ = std::fs::rename(&tmp, self.index_path());
-        }
-        self.bump();
+        let ok = std::fs::write(&tmp, serde_json::to_string_pretty(data).unwrap_or_default()).is_ok()
+            && std::fs::rename(&tmp, self.index_path()).is_ok();
+        if ok { self.bump(); }
+        ok
     }
 
     fn videos(&self) -> Vec<PathBuf> {
@@ -206,37 +220,39 @@ impl Library {
     }
 
     /// Move every video, sidecar, thumbnail, export and the index into `target` (merging); returns how many videos moved.
-    pub fn move_to(&self, target: &Path) -> usize {
-        let _ = std::fs::create_dir_all(target);
+    pub fn move_to(&self, target: &Library) -> usize {
+        let _ = std::fs::create_dir_all(&target.folder);
         let _g = self.lock.lock();
         let data = self.load();
-        let other: Map<String, Value> = std::fs::read_to_string(target.join(".library.json")).ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        let mut merged = other.clone();
-        for (k, v) in &data { if k != "_games" { merged.insert(k.clone(), v.clone()); } }
-        let mut games = other.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
-        games.extend(data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default());
-        merged.insert("_games".into(), Value::Object(games));
         let mut moved = 0;
         let files: Vec<_> = std::fs::read_dir(&self.folder).into_iter().flatten().flatten().collect();
         for (i, e) in files.iter().enumerate() {
             crate::progress::report(i as f64 / files.len() as f64);  // (another drive: a copy, so it takes a while)
             let n = e.file_name().to_string_lossy().into_owned();
-            if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.join(&n).exists() { continue; }
-            if std::fs::rename(e.path(), target.join(&n)).is_ok() || (std::fs::copy(e.path(), target.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok()) { moved += 1; }
+            if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.folder.join(&n).exists() { continue; }
+            if std::fs::rename(e.path(), target.folder.join(&n)).is_ok() || (std::fs::copy(e.path(), target.folder.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok()) { moved += 1; }
         }
         for sub in [".thumbs", "Exports"] {
             let src = self.folder.join(sub);
             if !src.is_dir() { continue; }
-            let _ = std::fs::create_dir_all(target.join(sub));
+            let _ = std::fs::create_dir_all(target.folder.join(sub));
             for e in std::fs::read_dir(&src).into_iter().flatten().flatten() {
-                let to = target.join(sub).join(e.file_name());
+                let to = target.folder.join(sub).join(e.file_name());
                 if !to.exists() && std::fs::rename(e.path(), &to).is_err() { let _ = std::fs::copy(e.path(), &to).map(|_| std::fs::remove_file(e.path())); }
             }
             let _ = std::fs::remove_dir(&src);
         }
-        let _ = std::fs::write(target.join(".library.json"), serde_json::to_string_pretty(&Value::Object(merged)).unwrap_or_default());
-        let _ = std::fs::remove_file(self.index_path());
+        let written = {
+            let _tg = target.lock.lock();
+            let other = target.load();
+            let mut merged = other.clone();
+            for (k, v) in &data { if k != "_games" { merged.insert(k.clone(), v.clone()); } }
+            let mut games = other.get("_games").and_then(Value::as_object).cloned().unwrap_or_default();
+            games.extend(data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default());
+            merged.insert("_games".into(), Value::Object(games));
+            target.save(&merged)
+        };
+        if written { let _ = std::fs::remove_file(self.index_path()); }
         moved
     }
 
@@ -313,8 +329,8 @@ impl Library {
 
     /// Each match (stats, scoreboard, moments) also lives in a JSON file next to its full-game video.
     fn write_sidecar(&self, key: &str, game: &Value) {
-        let Some(video) = game.get("video").and_then(Value::as_str) else { return };
-        let path = self.folder.join(format!("{}{SIDECAR}", stem(video)));
+        let Some(video) = game.get("video").and_then(Value::as_str).and_then(|v| plain_name(v).filter(|n| n == v)) else { return };
+        let path = self.folder.join(format!("{}{SIDECAR}", stem(&video)));
         let body = json!({"clipco": 1, "key": key, "game": game});
         let tmp = path.with_extension("tmp");
         if std::fs::write(&tmp, serde_json::to_string_pretty(&body).unwrap_or_default()).is_ok() {
@@ -333,8 +349,13 @@ impl Library {
             let (Some(key), Some(game)) = (side["key"].as_str(), side["game"].as_object()) else { continue };
             let games = data.entry("_games").or_insert_with(|| json!({}));
             if games.get(key).is_some() { continue; }
-            let video = game.get("video").and_then(Value::as_str).map(String::from);
-            if video.as_ref().map_or(false, |v| !self.folder.join(v).exists()) { continue; }
+            let video = match game.get("video").and_then(Value::as_str) {
+                Some(v) => match plain_name(v) {
+                    Some(n) if n == v && self.folder.join(&n).is_file() => Some(n),
+                    _ => continue,
+                },
+                None => None,
+            };
             games.as_object_mut().unwrap().insert(key.into(), Value::Object(game.clone()));
             if let Some(v) = video {
                 if !data.contains_key(&v) {
@@ -373,13 +394,18 @@ impl Library {
             let first = notes.iter().filter_map(|n| n["t"].as_f64()).fold(f64::INFINITY, f64::min);
             let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client" && *k != "notes")
                 .map(|(k, v)| (k.clone(), v.clone())).collect();
+            if let Some(v) = info.get("video").and_then(Value::as_str) {
+                if !plain_name(v).filter(|n| n == v).map_or(false, |n| self.folder.join(n).is_file()) {
+                    info.insert("video".into(), Value::Null);
+                }
+            }
             if !notes.is_empty() {
                 info.insert("notes_summary".into(), json!({"mistakes": count("mistake"), "good": count("good"), "drawings": count("draw"),
                                                            "first": first.is_finite().then_some(first)}));
             }
             let ids: Vec<Value> = clips.iter().filter(|c| c["game"].as_str() == Some(key.as_str())).map(|c| c["id"].clone()).collect();
             if info.get("edit_of").map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!("")) {
-                if info.get("video").and_then(Value::as_str).map_or(false, |v| self.folder.join(v).exists()) {
+                if info.get("video").and_then(Value::as_str).is_some() {
                     info.insert("key".into(), json!(key)); info.insert("clips".into(), json!([]));
                     out.push(Value::Object(info));
                 }
@@ -439,5 +465,40 @@ mod tests {
         assert!(l.path("nope.mp4").is_none());
         l.delete("a.mp4");
         assert!(l.items().is_empty());
+    }
+
+    #[test]
+    fn free_path_appends_counter() {
+        let l = lib();
+        let base = l.folder.join("clip.mp4");
+        assert_eq!(free_path(base.clone()), base);
+        std::fs::write(&base, b"1").unwrap();
+        let p2 = l.folder.join("clip (2).mp4");
+        assert_eq!(free_path(base.clone()), p2);
+        std::fs::write(&p2, b"2").unwrap();
+        assert_eq!(free_path(base), l.folder.join("clip (3).mp4"));
+        // two jobs asking before either file exists get different names
+        let t = l.folder.join("trim.mp4");
+        assert_ne!(free_path(t.clone()), free_path(t));
+    }
+
+    #[test]
+    fn games_clears_missing_video() {
+        let l = lib();
+        let mut g = Map::new();
+        g.insert("kills".into(), json!(5));
+        g.insert("video".into(), json!("gone.mp4"));
+        l.set_game("20261202-201500", g);
+        let games = l.games();
+        assert_eq!(games.len(), 1);
+        assert!(games[0]["video"].is_null());
+
+        std::fs::write(l.folder.join("present.mp4"), b"x").unwrap();
+        let mut g2 = Map::new();
+        g2.insert("kills".into(), json!(2));
+        g2.insert("video".into(), json!("present.mp4"));
+        l.set_game("20261202-211500", g2);
+        let games = l.games();
+        assert_eq!(games.iter().find(|g| g["key"] == "20261202-211500").unwrap()["video"], "present.mp4");
     }
 }

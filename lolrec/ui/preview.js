@@ -106,7 +106,7 @@ function drawPreview() {
   card.querySelector('u').textContent = rk; card.style.setProperty('--tc', TIER_CSS[(g.rank || {}).tier?.toUpperCase()] || '#e5e5ea');
   card.querySelector('span').textContent = [g.kills != null ? `${g.kills} / ${g.deaths} / ${g.assists}` : '',
     g.started ? new Date(g.started * 1000).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : ''].filter(Boolean).join('  ·  ') || 'CLIPCO';
-  card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion)}/${g.skin_id || 0}.jpg')` : '#0c0a15');
+  card.style.setProperty('--art', g.champion ? `url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')` : '#0c0a15');
   pvDrawSong(); pvFrame(); pvTick();
 }
 // the picked plays' key seconds on the export's clock (what a song drop can snap onto)
@@ -586,13 +586,13 @@ async function loadSkins() {
   const cur = list.some(s => s.num === g.skin_id) ? g.skin_id : 0;
   $('#ed-skin-sel').innerHTML = list.map(s => `<option value="${s.num}">${esc(s.name)}</option>`).join('');
   $('#ed-skin-sel').value = String(cur);
-  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(champ)}/${cur}.jpg')`;
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(champ).replace(/'/g, '%27')}/${cur}.jpg')`;
   box.style.display = 'inline-flex';
 }
 loadSkins.cache = {};
 $('#ed-skin-sel').onchange = async e => {
   const g = ED.game, num = +e.target.value;
-  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(g.champion)}/${num}.jpg')`;
+  $('#ed-skin-img').style.backgroundImage = `url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${num}.jpg')`;
   const r = await api.post('/api/game/skin', { game: g.key, skin: num });
   if (r.ok) { g.skin_id = num; drawPreview(); toast('Title card skin changed'); } else toast('Couldn’t change the skin', true);
 };

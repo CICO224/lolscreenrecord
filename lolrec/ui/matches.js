@@ -152,7 +152,10 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#match-list .mdetail, .ctx, .sheet, #viewer, #askbox, .menu, #toast')) collapseMatches();
 });
 async function loadMatches(refreshClips = true) {
-  if (refreshClips) clips = await api.get('/api/clips');
+  if (refreshClips) {
+    const rawClips = await api.get('/api/clips');
+    clips = typeof filterPendingDeletes === 'function' ? filterPendingDeletes(rawClips) : rawClips;
+  }
   const all = (gamesCache = await api.get('/api/games')).filter(isMatch);
   renderLastMatch(all); renderMatchFilters(all);
   const games = all.filter(matchVisible);
