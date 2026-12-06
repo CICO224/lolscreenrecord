@@ -73,18 +73,31 @@ impl App {
             let chance = if self.settings.bool("learn") { self.taste.keep_chance(&Value::Object(p.info.clone())) } else { None };
             p.score = match chance {
                 Some(c) => raw * (0.5 + c),
-                None => { let action = (vis["motion"].as_f64().unwrap_or(0.0) * 1.5 + vis["flash"].as_f64().unwrap_or(0.0)).min(1.0); p.score * (0.85 + 0.3 * action) }
+                // no motion: the scoreboard or shop covered it, so the score stays as it was
+                None => match vis["motion"].as_f64() {
+                    Some(m) => { let action = (m * 1.5 + vis["flash"].as_f64().unwrap_or(0.0)).min(1.0); p.score * (0.85 + 0.3 * action) }
+                    None => p.score,
+                },
             };
         }
     }
 
     /// What the plays you just rated look like, for the keep model (in the background).
-    pub fn see_later(&self, items: Vec<(String, std::path::PathBuf, f64, f64)>) {
-        if !self.settings.bool("vision") || !self.settings.bool("learn") || !vision::ready() || items.is_empty() { return; }
-        let Some(ffmpeg) = self.ffmpeg.clone() else { return };
+    pub fn see_later(&self, items: Vec<(String, std::path::PathBuf, f64, f64)>) { self.see_later_then_delete(items, vec![]); }
+
+    /// Is the vision model on and installed?
+    pub fn vision_on(&self) -> bool {
+        self.settings.bool("vision") && self.settings.bool("learn") && vision::ready() && self.ffmpeg.is_some()
+    }
+
+    /// Have the vision model look at these plays, then delete `after` (videos set aside for it).
+    pub fn see_later_then_delete(&self, items: Vec<(String, std::path::PathBuf, f64, f64)>, after: Vec<std::path::PathBuf>) {
+        let gone = |after: &[std::path::PathBuf]| for p in after { let _ = std::fs::remove_file(p); };
+        let ffmpeg = match self.ffmpeg.clone() { Some(f) if self.vision_on() && !items.is_empty() => f, _ => return gone(&after) };
         let app = self.arc();
         std::thread::spawn(move || {
             let res = { let _g = app.vision_lock.lock(); vision::analyze(&ffmpeg, &items) };
+            gone(&after);
             for (k, vis) in res { app.taste.add_visual(&k, vis); }
         });
     }
@@ -107,6 +120,7 @@ impl App {
         loop {
             if now() - last > 6.0 * 3600.0 {
                 last = now();
+                self.taste_sweep();
                 let was = self.update.lock().is_some();
                 if let Some(u) = self.check_update() {
                     if !was && !self.settings.bool("auto_update") {
@@ -114,7 +128,7 @@ impl App {
                     }
                 }
             }
-            let idle = !self.rec.lock().in_game && self.tasks.lock().is_empty() && !self.window_open();
+            let idle = !self.rec.lock().in_game && self.tasks.is_empty() && !self.window_open();
             // (read first: a lock taken inside `if let` stays held for the whole block, and installing locks it again)
             let pending = self.update.lock().clone();
             if let Some(u) = pending {
@@ -136,13 +150,14 @@ impl App {
         *self.update_progress.lock() = Some(json!({"label": label, "version": info["version"], "done": 0, "total": null, "stage": "download"}));
         let app = self.arc();
         std::thread::spawn(move || {
-            let id = now().to_bits();
-            app.tasks.lock().push((id, label));
-            let res = updater::download_and_launch(&info, &data_dir().join("update"), &|done, total| {
-                let mut g = app.update_progress.lock();
-                if let Some(p) = g.as_mut() { p["done"] = json!(done); p["total"] = json!(total); }
-            });
-            app.tasks.lock().retain(|(i, _)| *i != id);
+            let res = {
+                let _job = app.tasks.start(&label);
+                updater::download_and_launch(&info, &data_dir().join("update"), &|done, total| {
+                    if let Some(t) = total.filter(|t| *t > 0) { crate::progress::report(done as f64 / t as f64); }
+                    let mut g = app.update_progress.lock();
+                    if let Some(p) = g.as_mut() { p["done"] = json!(done); p["total"] = json!(total); }
+                })
+            };
             match res {
                 Ok(()) => {
                     { let mut g = app.update_progress.lock(); if let Some(p) = g.as_mut() { p["stage"] = json!("install"); } }

@@ -14,6 +14,7 @@ use crate::core::App;
 use crate::edit::{self, Card, Clip, EditCfg, Music, CARD_SECONDS};
 use crate::highlights::threshold;
 use crate::lcu;
+use crate::progress;
 use crate::settings::data_dir;
 use crate::smart::{self, Part, KINDS};
 
@@ -40,10 +41,8 @@ impl App {
     fn job(&self, label: &'static str, f: impl FnOnce(&App) -> Result<(), String> + Send + 'static) {
         let app = self.me_arc();
         std::thread::spawn(move || {
-            let id = now().to_bits();
-            app.tasks.lock().push((id, label.to_string()));
+            let _job = app.tasks.start(label);
             if let Err(e) = f(&app) { eprintln!("{label} failed: {e}"); app.tell(&format!("{} failed", label.trim_end_matches('…')), true, true); }
-            app.tasks.lock().retain(|(i, _)| *i != id);
         });
     }
 
@@ -243,7 +242,6 @@ impl App {
             let (a, b) = (m["start"].as_f64().unwrap_or(0.0) - t0, m["end"].as_f64().unwrap_or(0.0) - t0);
             let w = if spans.iter().any(|(x, y)| *x < b && a < *y) { 1.0 } else if m["picked"] == true { -0.5 } else { 0.0 };
             if w != 0.0 {
-                self.taste.note(&kinds(m), w);
                 let mut ex = m.clone(); ex["length"] = json!(b - a);
                 self.taste.add_example(&ex, w, &format!("{}:{}", g["key"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or("")));
             }
@@ -264,8 +262,7 @@ impl App {
         let title = title.trim().chars().take(100).collect::<String>();
         self.queue_export(Box::new(move || {
             let label = match batch { Some((i, n)) => format!("Making video {i} of {n}…"), None => "Making your highlight video…".into() };
-            let id = now().to_bits();
-            app.tasks.lock().push((id, label));
+            let _job = app.tasks.start(&label);
             let res = (|| -> Result<(), String> {
                 let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
                 let champ = g["champion"].as_str().map(String::from);
@@ -290,7 +287,6 @@ impl App {
             })();
             if let Err(e) = res { eprintln!("export failed: {e}"); app.tell("Making your highlight video failed", true, true); }
             if let Some(c) = cleanup { let _ = std::fs::remove_dir_all(c); }
-            app.tasks.lock().retain(|(i, _)| *i != id);
         }));
     }
 
@@ -388,17 +384,24 @@ impl App {
         let s = &self.settings;
         let (music, mode, show_rank) = self.smart_settings(g);
         let mut music = music.and_then(|m| self.music_opts(&m));
-        self.look(&mut parts);
-        let dead = self.dead_for(g, &parts);
-        smart::avoid_dead(&mut parts, &ffmpeg, &dead);
-        if s.bool("smart_tight") { smart::tighten_parts(&ffmpeg, &mut parts); }
-        let mut parts = smart::fit_length(parts, length.unwrap_or(s.int("smart_length") as f64));
-        if let (Some(m), true) = (music.as_mut(), s.bool("smart_beat")) {
-            let peaks = smart::song_peaks(&ffmpeg, &m.path);
-            let card_s = CARD_SECONDS;
-            let (d0, hits) = smart::beat_sync(&mut parts, &smart::song_drops(&peaks), card_s);
-            if hits > 0 { let off = card_s - d0; m.at = off.max(0.0); m.start = (-off).max(0.0); }
-        }
+        let parts = {
+            // the vision model (if on) takes most of this; then dead screens, tighter cuts and the beat
+            let _job = self.tasks.start("Picking your best plays…");
+            let looks = if s.bool("vision") && crate::vision::ready() { 0.6 } else { 0.0 };
+            let mid = looks + (0.95 - looks) * 0.5;
+            progress::part(0.0, looks, || self.look(&mut parts));
+            let dead = self.dead_for(g, &parts);
+            progress::part(looks, mid, || smart::avoid_dead(&mut parts, &ffmpeg, &dead));
+            if s.bool("smart_tight") { progress::part(mid, 0.95, || smart::tighten_parts(&ffmpeg, &mut parts)); }
+            let mut parts = smart::fit_length(parts, length.unwrap_or(s.int("smart_length") as f64));
+            if let (Some(m), true) = (music.as_mut(), s.bool("smart_beat")) {
+                let peaks = smart::song_peaks(&ffmpeg, &m.path);
+                let card_s = CARD_SECONDS;
+                let (d0, hits) = smart::beat_sync(&mut parts, &smart::song_drops(&peaks), card_s);
+                if hits > 0 { let off = card_s - d0; m.at = off.max(0.0); m.start = (-off).max(0.0); }
+            }
+            parts
+        };
         let card = card.or_else(|| Some(self.title_card(g, &mode, show_rank)));
         let clips: Vec<Clip> = parts.iter().map(|p| Clip { path: p.path.clone(), start: Some(p.start), length: Some(p.length) }).collect();
         self.export_parts(g.clone(), key, clips, card, title, music, None, None, "smart", done, cleanup);
@@ -468,6 +471,7 @@ impl App {
         let Some(src) = lib.path(name) else { return false };
         if self.ffmpeg.is_none() || end - start < 0.5 { return false; }
         let meta = lib.meta(name);
+        self.taste_clip(name, 0.5); // worth trimming: you liked it
         self.job("Trimming…", move |app| {
             let cfg = app.edit_cfg().ok_or("no ffmpeg")?;
             let stem = src.file_stem().unwrap().to_string_lossy().into_owned();
@@ -553,11 +557,16 @@ impl App {
                 return Ok(());
             }
             let url = std::env::var("CLIPCO_UPLOAD_URL").unwrap_or_else(|_| "https://catbox.moe/user/api.php".into());
-            let form = reqwest::blocking::multipart::Form::new().text("reqtype", "fileupload").file("fileToUpload", &src).map_err(|e| e.to_string())?;
+            // the file is read as it's sent, so the bytes read are the progress
+            let file = Counted { inner: std::fs::File::open(&src).map_err(|e| e.to_string())?, done: 0, total: size.max(1), rep: progress::reporter() };
+            let fname = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "clip.mp4".into());
+            let part = reqwest::blocking::multipart::Part::reader_with_length(file, size).file_name(fname).mime_str("video/mp4").map_err(|e| e.to_string())?;
+            let form = reqwest::blocking::multipart::Form::new().text("reqtype", "fileupload").part("fileToUpload", part);
             let link = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(600)).user_agent("CLIPCO").build().map_err(|e| e.to_string())?
                 .post(url).multipart(form).send().and_then(|r| r.text()).map_err(|e| e.to_string())?.trim().to_string();
             if !link.starts_with("https://") { return Err(format!("upload failed: {}", link.chars().take(200).collect::<String>())); }
             let mut m = Map::new(); m.insert("share_url".into(), json!(link)); app.library().set_meta(&name, m);
+            app.taste_clip(&name, 0.7); // shared a link to it
             let copied = crate::winutil::copy_text_to_clipboard(&link);
             app.tell(&format!("Link {}: {link}", if copied { "copied" } else { "ready" }), false, true);
             Ok(())
@@ -603,21 +612,85 @@ impl App {
         true
     }
 
+    /// Favorite: kept forever (never cleaned up to save space), and the strongest "more like this".
     pub fn set_favorite(&self, name: &str, fav: bool) {
         self.library().set_meta(name, obj(json!({"fav": fav})));
-        if fav { self.taste_clip(name, 1.0); }
+        if fav { self.taste_clip(name, 1.0); } else if !self.flag(name, "liked") { self.taste.forget_like(name); }
     }
 
-    /// You deleted it yourself (not the storage cleanup): a small "less of this".
-    pub fn delete_clip(&self, name: &str) { self.taste_clip(name, -1.0); self.library().delete(name); }
+    /// Like: the same "more like this" as a favorite, without keeping it forever (it can still be cleaned
+    /// up when space runs low).
+    pub fn set_liked(&self, name: &str, liked: bool) {
+        self.library().set_meta(name, obj(json!({"liked": liked})));
+        if liked { self.taste_clip(name, 1.0); } else if !self.flag(name, "fav") { self.taste.forget_like(name); }
+    }
 
-    fn taste_clip(&self, name: &str, w: f64) {
+    fn flag(&self, name: &str, k: &str) -> bool { self.library().meta(name).get(k).and_then(Value::as_bool).unwrap_or(false) }
+
+    /// You deleted it yourself (not the storage cleanup): "less of this". With the vision model on, the
+    /// video is set aside (out of the library) until it has had its look, then deleted.
+    pub fn delete_clip(&self, name: &str) {
+        let lib = self.library();
+        let meta = Value::Object(lib.meta(name));
+        let learn = KINDS.contains(&meta["kind"].as_str().unwrap_or("")) && self.taste.add_example(&meta, -1.0, name);
+        let aside = match (lib.path(name), meta["duration"].as_f64()) {
+            (Some(p), Some(d)) if learn && self.vision_on() && !self.taste.has_visual(name) => {
+                let tmp = p.with_extension("mp4.learning");
+                std::fs::rename(&p, &tmp).ok().map(|_| (tmp, d))
+            }
+            _ => None,
+        };
+        lib.delete(name);
+        if let Some((tmp, d)) = aside { self.see_later_then_delete(vec![(name.to_string(), tmp.clone(), 0.0, d * 0.65)], vec![tmp]); }
+    }
+
+    /// Something you did with a clip that says how much you liked it (see `Taste::add_example`).
+    pub fn taste_clip(&self, name: &str, w: f64) {
         let meta = Value::Object(self.library().meta(name));
-        if KINDS.contains(&meta["kind"].as_str().unwrap_or("")) {
-            self.taste.note(&meta["kind"], w);
-            self.taste.add_example(&meta, w, name);
+        if KINDS.contains(&meta["kind"].as_str().unwrap_or("")) && self.taste.add_example(&meta, w, name) && !self.taste.has_visual(name) {
             if let (Some(p), Some(d)) = (self.library().path(name), meta["duration"].as_f64()) { self.see_later(vec![(name.to_string(), p, 0.0, d * 0.65)]); }
         }
+    }
+
+    /// Renamed it: you cared enough to name it.
+    pub fn rename_clip(&self, name: &str, title: &str) {
+        self.library().rename(name, title);
+        if !title.trim().is_empty() { self.taste_clip(name, 0.4); }
+    }
+
+    /// Filed into a folder: a like.
+    pub fn file_clips(&self, names: &[String], folder: &str) -> bool {
+        let ok = self.library().set_folder(names, folder);
+        if ok && !folder.is_empty() { for n in names { self.taste_clip(n, 0.5); } }
+        ok
+    }
+
+    /// Watched to the end in CLIPCO's player: a small like, a bit more the second time.
+    pub fn watched_clip(&self, name: &str) {
+        let lib = self.library();
+        if lib.path(name).is_none() { return; }
+        let n = lib.meta(name).get("watched").and_then(Value::as_u64).unwrap_or(0) + 1;
+        lib.set_meta(name, obj(json!({"watched": n})));
+        self.taste_clip(name, if n >= 2 { 0.5 } else { 0.3 });
+    }
+
+    /// Clips you've kept for over a week (and haven't rated) were worth keeping: a small like each.
+    /// Also cleans up videos set aside for the vision model if CLIPCO closed before it got to them.
+    pub fn taste_sweep(&self) {
+        let lib = self.library();
+        if let Ok(rd) = std::fs::read_dir(&lib.folder) {
+            for e in rd.flatten() { if e.path().to_string_lossy().ends_with(".mp4.learning") { let _ = std::fs::remove_file(e.path()); } }
+        }
+        if !self.settings.bool("learn") { return; }
+        let now = crate::capture::now();
+        let items: Vec<(Value, f64, String)> = lib.items().into_iter().filter(|c| {
+            let age = now - c["created"].as_f64().unwrap_or(now);
+            KINDS.contains(&c["kind"].as_str().unwrap_or("")) && age > 7.0 * 86400.0 && age < 90.0 * 86400.0
+        }).filter_map(|c| {
+            let id = c["id"].as_str()?.to_string();
+            (!self.taste.has_example(&id)).then(|| (Value::Object(lib.meta(&id)), 0.3, id))
+        }).take(200).collect();
+        if !items.is_empty() { self.taste.add_examples(&items); }
     }
 
     pub fn change_output(&self, path: &str, mv: bool) -> bool {
@@ -690,5 +763,16 @@ impl App {
         };
         if self.settings.str("keep_games") == "ask" { self.tell_at(&format!("{result}{kda} · keep this game? Open CLIPCO to keep or discard it"), false, true, "home"); }
         else { self.tell_at(&text, false, true, "matches"); } // clicking it opens the scoreboard
+    }
+}
+
+/// A file being uploaded, reporting how much of it has been read (sent).
+struct Counted { inner: std::fs::File, done: u64, total: u64, rep: progress::Reporter }
+impl std::io::Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.done += n as u64;
+        self.rep.set(self.done as f64 / self.total as f64);
+        Ok(n)
     }
 }

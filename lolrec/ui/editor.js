@@ -7,6 +7,8 @@ const KIND_COLORS = { kill: 'var(--green)', fight: 'var(--orange)', objective: '
 const FILTERS = [['all', 'All'], ['picked', 'Picked'], ['kill', 'Kills'], ['fight', 'Teamfights'], ['objective', 'Objectives'],
   ['escape', 'Escapes'], ['assist', 'Assists'], ['death', 'Deaths'], ['manual', 'Mine']];
 let ED = null; // { game, t0, moments, sel, filter, zoom }
+// Settings › Editor off: games open in Review only, and the editor's preview player (a second video decoder) never loads
+const edOn = () => typeof S === 'undefined' || S.editor !== false;
 const edV = () => $('#ed-video');
 { const v = $('#ed-video'), play = v.play; v.play = function () { return play.call(this).catch(() => {}); }; } // pause() mid-start is fine
 // what the export and the preview are made of: the picked moments, or, while exporting one by one, the current one
@@ -22,7 +24,7 @@ async function showEditorHome() {
   if (edIsFull()) edFull(false);
   $('#ed-main').style.display = 'none'; $('#ed-back').style.display = 'none'; $('#ed-keys').style.display = 'none';
   $('#ed-mode').style.display = 'none'; $('#editor').classList.remove('quick', 'review'); RV = null; rvStrip();
-  $('#ed-title').textContent = 'Editor';
+  $('#ed-title').textContent = edOn() ? 'Editor' : 'Review';
   if (!gamesCache.length) gamesCache = await api.get('/api/games');
   const games = gamesCache.filter(g => isMatch(g) && (g.video || g.clips.length)).sort((a, b) => (b.started || 0) - (a.started || 0));
   const edits = gamesCache.filter(g => g.edit_of);
@@ -35,7 +37,8 @@ async function showEditorHome() {
     const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
     return `<button class="egame" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
       <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}
-        ${g.video ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>
+        ${g.video && !edOn() ? `<span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span>` : ''}
+        ${g.video && edOn() ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>
           <span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span>` : ''}</div>
       <div class="meta"><b>${esc(g.champion || 'Match')}</b><small>${[queueLabel(g), kda].filter(Boolean).map(esc).join(' · ')}</small>
         <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
@@ -44,11 +47,12 @@ async function showEditorHome() {
   if (games.length) {  // under the year, month and day they were played, folding like Clips
     html = `<div class="etree">${timeTree(games.map(g => ({ t: g.started, n: 1, html: gameCard(g) })), 'game', 'egames', 'e')}</div>`;
   } else html = '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>';
-  if (edits.length) html += `<h2 class="eday">Clips you’re editing</h2><div class="egames">${edits.map(g => `<button class="egame" data-open="${esc(g.key)}">
+  if (edits.length && edOn()) html += `<h2 class="eday">Clips you’re editing</h2><div class="egames">${edits.map(g => `<button class="egame" data-open="${esc(g.key)}">
       <div class="art" ${g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : ''}></div>
       <div class="meta"><b>${esc(g.title || 'Clip')}</b><small>${esc(g.champion || '')}${g.started ? ' · ' + esc(when(g.started)) : ''}</small>
         <small class="dim">${(g.moments || []).length} part${(g.moments || []).length === 1 ? '' : 's'}</small></div></button>`).join('')}</div>`;
-  $('#ed-pick').innerHTML = `<p class="ed-lede">Pick a game to turn its best moments into a highlight video. To edit a single clip, right-click it in Clips → Edit in Editor.</p>` + html;
+  $('#ed-pick').innerHTML = `<p class="ed-lede">${edOn() ? 'Pick a game to turn its best moments into a highlight video. To edit a single clip, right-click it in Clips → Edit in Editor.'
+    : 'Pick a game to watch it back, with every kill, death, teamfight and objective marked.'}</p>` + html;
   $('#ed-pick').style.display = '';
 }
 document.addEventListener('click', async e => {
@@ -59,7 +63,7 @@ document.addEventListener('click', async e => {
     toast(r.ok ? 'Making a highlight video of this game… it shows up in Clips when it’s ready' : 'This game has no full recording', !r.ok);
     return;
   }
-  const b = e.target.closest('[data-open]'); if (b && !b.disabled) openEditor(b.dataset.open);
+  const b = e.target.closest('[data-open]'); if (b && !b.disabled) { if (edOn()) openEditor(b.dataset.open); else openReview(b.dataset.open); }
 });
 
 function openEditor(key) {
@@ -75,14 +79,14 @@ function openEditor(key) {
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
   $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
-  $('#ed-mode').style.display = g.edit_of ? 'none' : '';
+  $('#ed-mode').style.display = g.edit_of || !edOn() ? 'none' : '';
   const first = ED.moments[0];
   edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays
   edV().src = '/media/' + encodeURIComponent(g.video);
-  pvPause(); PV.t = 0; PV.segs = []; pvV().src = edV().src;
+  pvPause(); PV.t = 0; PV.segs = []; if (edOn()) pvV().src = edV().src;
   if (!$('#editor').classList.contains('on')) go('editor', true);
   drawEditor(); rvLoad();
-  edSetView(g.edit_of ? 'fine' : edViewPref());  // a single clip opens on the timeline
+  edSetView(!edOn() ? 'review' : g.edit_of ? 'fine' : edViewPref());  // a single clip opens on the timeline
 }
 // back to the game list, or to Clips when a full game was opened from there to review
 $('#ed-back').onclick = () => { const from = ED && ED.from; showEditorHome(); if (from) go(from); };
@@ -123,7 +127,7 @@ function edUnpark() {
   if (!ED || !ED.parked) return;
   const { t, src } = ED.parked; ED.parked = null;
   if (!src) return;
-  edV().src = src; pvV().src = src;
+  edV().src = src; if (edOn()) pvV().src = src;
   edV().addEventListener('loadedmetadata', () => { edV().currentTime = t; }, { once: true });
   PV.seg = -1; pvEnter(Math.min(PV.t, PV.total || 0));
 }
@@ -463,6 +467,7 @@ document.addEventListener('keydown', e => {
   }
   if (edReview()) {  // Review has nothing to edit: N/B jump between what happened
     if (act === 'next' || act === 'prev') { rvStep(act === 'next' ? 1 : -1); return; }
+    if (act === 'mark') { ntMark(); return; }  // M marks a part you didn't like
     if (!['play', 'back', 'fwd', 'fprev', 'fnext', 'full'].includes(act)) return;
   }
   if (act === 'play' || act === 'back' || act === 'fwd' || act === 'del') e.preventDefault();

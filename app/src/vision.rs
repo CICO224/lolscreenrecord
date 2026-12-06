@@ -1,7 +1,8 @@
-//! The vision model (optional): looks at a few frames of each highlight to judge how much is happening on
-//! screen, and gives the keep model a "visual fingerprint" of each play. It runs in a small helper process
-//! made only of official, checksum-verified downloads (embeddable Python, ONNX Runtime, NumPy, MobileNetV2),
-//! started after a game and gone when it's done. The same files and helper as the Python app.
+//! The vision model (optional): looks at a few frames of each highlight with CLIP (OpenAI's ViT-B/32 image
+//! encoder, MIT licensed) to see how busy, flashy, grey (dead) or menu-like the screen is, and gives the keep
+//! model a "visual fingerprint" of each play. It runs in a small helper process made only of official,
+//! checksum-verified downloads (embeddable Python, ONNX Runtime, NumPy, the model), started after a game and
+//! gone when it's done.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -13,10 +14,12 @@ use crate::settings::data_dir;
 use crate::winutil::NO_WINDOW;
 
 const WORKER_SOURCE: &str = include_str!("vision_worker.py");
+const PROMPTS: &str = include_str!("vision_prompts.json"); // what the screen is compared with (see the worker)
 fn dir() -> PathBuf { data_dir().join("vision") }
 fn py_dir() -> PathBuf { dir().join("python") }
 fn lib_dir() -> PathBuf { dir().join("lib") }
-fn model() -> PathBuf { dir().join("mobilenetv2-12.onnx") }
+fn model() -> PathBuf { dir().join("clip-vit-b32-vision-quantized.onnx") }
+const OLD_MODEL: &str = "mobilenetv2-12.onnx"; // the model before 1.21.4, removed once CLIP is in
 fn worker() -> PathBuf { dir().join("worker.py") }
 
 const FILES: [(&str, &[&str], &str); 4] = [
@@ -25,9 +28,8 @@ const FILES: [(&str, &[&str], &str); 4] = [
      "c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d"),
     ("numpy", &["https://files.pythonhosted.org/packages/45/74/bb9161943fb65caf24e4bb04c788f5c7815e6cb78ac595e7f46781033c82/numpy-2.5.5-cp313-cp313-win_amd64.whl"],
      "e0608d1585557b68dcb6a70a41654f7536567960afad79d91752d2863b242b68"),
-    ("model", &["https://huggingface.co/onnxmodelzoo/mobilenetv2-12/resolve/main/mobilenetv2-12.onnx",
-                "https://github.com/onnx/models/raw/main/validated/vision/classification/mobilenet/model/mobilenetv2-12.onnx"],
-     "c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5"),
+    ("model", &["https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx"],
+     "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"),
 ];
 
 pub fn ready() -> bool {
@@ -35,11 +37,13 @@ pub fn ready() -> bool {
 }
 
 fn write_worker() {
-    let cur = std::fs::read_to_string(worker()).unwrap_or_default().replace("\r\n", "\n");
-    if cur != WORKER_SOURCE.replace("\r\n", "\n") { let _ = std::fs::write(worker(), WORKER_SOURCE); }
+    for (path, body) in [(worker(), WORKER_SOURCE), (dir().join("prompts.json"), PROMPTS)] {
+        let cur = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        if cur != body.replace("\r\n", "\n") { let _ = std::fs::write(&path, body); }
+    }
 }
 
-/// Download the helper (about 55 MB, once).
+/// Download the helper (about 130 MB, once; 89 MB of it is the model).
 pub fn install(s: &Setup) -> Result<(), String> {
     std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
     let steps = [(0.0, 0.2), (0.2, 0.5), (0.5, 0.75), (0.75, 1.0)];
@@ -50,6 +54,7 @@ pub fn install(s: &Setup) -> Result<(), String> {
             if model().exists() { continue; }
             download(urls, sha, &tmp, &prog)?;
             std::fs::rename(&tmp, model()).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(dir().join(OLD_MODEL));
             continue;
         }
         let target = if *key == "python" { py_dir() } else { lib_dir().join(key) };
@@ -95,7 +100,8 @@ mod tests {
         let ff = crate::core::find_ffmpeg().unwrap();
         let r = super::analyze(&ff, &[("a".into(), path.into(), 0.0, 3.0)]);
         println!("{}", serde_json::to_string(&r["a"]["motion"]).unwrap());
-        assert_eq!(r["a"]["emb"].as_array().unwrap().len(), 64);
+        assert_eq!(r["a"]["emb"].as_array().unwrap().len(), 128);
+        assert_eq!(r["a"]["model"], "clip-b32");
     }
 }
 
@@ -108,10 +114,17 @@ pub fn analyze(ffmpeg: &Path, items: &[(String, PathBuf, f64, f64)]) -> HashMap<
     let res = (|| {
         std::fs::write(&job, body.to_string()).ok()?;
         // one or two threads: NumPy's math library otherwise sets aside a buffer for every CPU thread
-        let st = std::process::Command::new(py_dir().join("python.exe")).args(["-I"]).arg(worker()).arg(&job).arg(&out)
+        let mut child = std::process::Command::new(py_dir().join("python.exe")).args(["-I"]).arg(worker()).arg(&job).arg(&out)
             .env("OPENBLAS_NUM_THREADS", "1").env("OMP_NUM_THREADS", "2").env("MKL_NUM_THREADS", "1")
-            .current_dir(dir()).creation_flags(NO_WINDOW | 0x4000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().ok()?;
-        if !st.success() { return None; }
+            .current_dir(dir()).creation_flags(NO_WINDOW | 0x4000).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+        // "progress <done> <of>" lines, for the progress bar
+        if let Some(o) = child.stdout.take() {
+            for line in std::io::BufRead::lines(std::io::BufReader::new(o)).map_while(Result::ok) {
+                let mut w = line.split_whitespace().skip(1).filter_map(|v| v.parse::<f64>().ok());
+                if let (Some(d), Some(n)) = (w.next(), w.next()) { if n > 0.0 { crate::progress::report(d / n); } }
+            }
+        }
+        if !child.wait().ok()?.success() { return None; }
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&out).ok()?).ok()?;
         Some(v["items"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
     })();

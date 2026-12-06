@@ -38,11 +38,10 @@ function gameBadge(c) {
 }
 function card(c, i) {
   const g = clipGame(c);
-  return `<div class="clip" data-i="${i}">
+  return `<div class="clip${c.fav ? ' is-fav' : ''}" data-i="${i}">
     <div class="thumb" ${thumbStyle(c)}><span class="kind ${badgeKind(c)}">${KICON(badgeKind(c))}${KIND[badgeKind(c)] || 'Clip'}</span>${gameBadge(c)}
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
-      ${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}
-      ${c.fav ? '<span class="fav" title="Favorite">★</span>' : ''}
+      <span class="tr">${c.liked ? `<button class="like" data-unlike title="Liked (click to remove)"><svg><use href="#i-heart"/></svg></button>` : ''}${c.fav ? `<button class="fav" data-unfav title="Favorite (click to remove)"><svg><use href="#i-star"/></svg></button>` : ''}${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}</span>
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
     <div title="${esc(dates(c))} · ${esc(size(c.size))}"><b>${esc(clipName(c))}</b><small>${[clipName(c).startsWith(c.champion || '\u0000') ? '' : c.champion,
       plays(c), g ? queueLabel(g) : '', c.game_time != null ? 'at ' + mmss(c.game_time) : '', shortWhen(c.created)].filter(Boolean).map(esc).join(' · ')}</small></div></div>`;
@@ -309,6 +308,10 @@ $$('#filter button').forEach(b => b.onclick = () => {
   filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
 });
 document.addEventListener('click', e => {
+  const u = e.target.closest('[data-unfav], [data-unlike]'); if (!u) return;
+  e.stopPropagation(); const c = clips[+u.closest('.clip').dataset.i]; if (c) clipAction(c, u.dataset.unlike != null ? 'like' : 'fav');
+}, true);
+document.addEventListener('click', e => {
   const c = e.target.closest('.clip'); if (!c || e.target.closest('input.rn')) return;
   if (window.__noClick && Date.now() - window.__noClick < 300) return; // that was a drag onto a folder
   const cl = clips[+c.dataset.i], g = cl && cl.kind === 'game' && clipGame(cl);
@@ -342,10 +345,20 @@ function openViewer(i) {
   $('#v-delete').dataset.confirm = '';
   $('#v-delete').style.color = '';
   $('#v-fav').classList.toggle('on', !!c.fav);
+  $('#v-like').classList.toggle('on', !!c.liked);
   endTrim(); $('#share-menu').classList.remove('show');
   $('#viewer').classList.add('show');
 }
-function closeViewer() { endTrim(); endFraming(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
+// watched a clip to the end (most of it actually played, not skipped to the end): a small "I liked this"
+let watchedOnce = '';
+$('#player').addEventListener('timeupdate', () => {
+  const p = $('#player'), c = clips[current];
+  if (!c || watchedOnce === c.id || !p.duration || p.currentTime < p.duration - 1) return;
+  let played = 0; for (let k = 0; k < p.played.length; k++) played += p.played.end(k) - p.played.start(k);
+  if (played < p.duration * 0.8) return;
+  watchedOnce = c.id; api.post('/api/clip/watched', { id: c.id });
+});
+function closeViewer() { watchedOnce = ''; endTrim(); endFraming(); $('#share-menu').classList.remove('show'); $('#viewer').classList.remove('show'); const p = $('#player'); p.pause(); p.removeAttribute('src'); p.load(); current = -1; }
 
 /* favorite */
 $('#v-fav').onclick = async () => {
@@ -353,6 +366,13 @@ $('#v-fav').onclick = async () => {
   c.fav = !c.fav; $('#v-fav').classList.toggle('on', c.fav);
   await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
   toast(c.fav ? 'Added to favorites' : 'Removed from favorites');
+};
+/* like: "more like this", without keeping it forever */
+$('#v-like').onclick = async () => {
+  const c = clips[current]; if (!c) return;
+  c.liked = !c.liked; $('#v-like').classList.toggle('on', c.liked);
+  await api.post('/api/clip/like', { id: c.id, liked: c.liked });
+  toast(c.liked ? 'Liked — you’ll get more plays like this' : 'Like removed');
 };
 
 /* trim: drag the yellow handles, playback loops inside the selection */
@@ -535,6 +555,9 @@ async function clipAction(c, act, arg) {
     case 'fav':
       c.fav = !c.fav; await api.post('/api/clip/favorite', { id: c.id, fav: c.fav });
       toast(c.fav ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
+    case 'like':
+      c.liked = !c.liked; await api.post('/api/clip/like', { id: c.id, liked: c.liked });
+      toast(c.liked ? 'Liked — you’ll get more plays like this' : 'Like removed'); return loadClips();
     case 'rename': return renameInPlace(c, i);
     case 'trim': openViewer(i); return whenLoaded(() => $('#v-trim').click());
     case 'vertical': openViewer(i); return whenLoaded(startFraming);
@@ -566,7 +589,8 @@ function showCtx(c, x, y) {
     <div class="ctx-title">${esc(clipName(c))}</div>
     ${c.kind === 'game' && clipGame(c) && clipGame(c).video === c.id ? `<button data-a="review">${I('i-play')}Review Game</button>` : ''}
     <button data-a="play">${I('i-play')}${c.kind === 'game' ? 'Play Video' : 'Play'}</button>
-    <button data-a="editclip">${I('i-cut')}${c.kind === 'game' ? 'Open Match in Editor' : 'Edit in Editor'}</button>
+    ${edOn() ? `<button data-a="editclip">${I('i-cut')}${c.kind === 'game' ? 'Open Match in Editor' : 'Edit in Editor'}</button>` : ''}
+    <button data-a="like">${I('i-heart')}${c.liked ? 'Remove Like' : 'Like'}</button>
     <button data-a="fav">${I('i-star')}${c.fav ? 'Remove from Favorites' : 'Add to Favorites'}</button>
     <hr>
     <button data-a="rename">${I('i-edit')}Rename…</button>
@@ -619,16 +643,17 @@ function placeCtx(x, y) {
 function showGameCtx(sec, x, y) {
   const g = gamesCache.find(k => 'g' + k.key === sec.dataset.tk); if (!g) return hideCtx();
   const items = $$('.clip', sec).map(el => clips[+el.dataset.i]).filter(Boolean);  // what the folder shows
-  const full = items.find(c => c.kind === 'game'), allFav = items.length && items.every(c => c.fav);
+  const full = items.find(c => c.kind === 'game'), allFav = items.length && items.every(c => c.fav), allLiked = items.length && items.every(c => c.liked);
   const closed = sec.classList.contains('closed'), inFolder = items.some(c => c.folder);
   const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : '';
   ctx.innerHTML = `
     <div class="ctx-title">${esc([g.champion || 'Match', res].filter(Boolean).join(' · '))}</div>
     ${g.video ? `<button data-g="review">${I('i-play')}Review Game</button>` : ''}
     ${full ? `<button data-g="play">${I('i-play')}Play Full Game</button>` : ''}
-    ${g.video ? `<button data-g="editor">${I('i-cut')}Open Match in Editor</button>` : ''}
+    ${g.video && edOn() ? `<button data-g="editor">${I('i-cut')}Open Match in Editor</button>` : ''}
     <button data-g="fold">${I(closed ? 'i-down' : 'i-up')}${closed ? 'Expand' : 'Collapse'}</button>
     <hr>
+    <button data-g="like">${I('i-heart')}${allLiked ? 'Remove All Likes' : 'Like All'}</button>
     <button data-g="fav">${I('i-star')}${allFav ? 'Remove All from Favorites' : 'Add All to Favorites'}</button>
     <div class="mi has-sub" role="menuitem">${I('i-folder')}Move All to Folder<span class="chev">›</span>
       <div class="ctx sub">
@@ -654,6 +679,11 @@ async function gameAction(g, sec, items, full, act, arg) {
       const on = !items.every(c => c.fav);
       for (const c of items) if (!!c.fav !== on) await api.post('/api/clip/favorite', { id: c.id, fav: on });
       toast(on ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
+    }
+    case 'like': {
+      const on = !items.every(c => c.liked);
+      for (const c of items) if (!!c.liked !== on) await api.post('/api/clip/like', { id: c.id, liked: on });
+      toast(on ? `Liked ${vids}` : 'Likes removed'); return loadClips();
     }
     case 'folder':
       await api.post('/api/clip/folder', { ids, folder: arg || '' });

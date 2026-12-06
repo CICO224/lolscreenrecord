@@ -4,8 +4,8 @@
 
 const OBJ_NAMES = { dragon: 'Dragon', baron: 'Baron', herald: 'Rift Herald', grubs: 'Void Grubs', atakhan: 'Atakhan', tower: 'Tower', inhib: 'Inhibitor' };
 const OBJ_GLYPH = { dragon: 'D', baron: 'B', herald: 'H', grubs: 'G', atakhan: 'A', tower: 'T', inhib: 'I' };
-const RV_FILTERS = [['all', 'All'], ['fight', 'Teamfights'], ['kill', 'Kills'], ['death', 'Deaths'], ['assist', 'Assists'], ['objective', 'Objectives']];
-const RV_LEAD = { kill: 4, assist: 4, death: 6, objective: 4, fight: 3, other: 3, escape: 4 }; // jump a little before it happens
+const RV_FILTERS = [['all', 'All'], ['fight', 'Teamfights'], ['kill', 'Kills'], ['death', 'Deaths'], ['assist', 'Assists'], ['objective', 'Objectives'], ['note', 'Your notes']];
+const RV_LEAD = { kill: 4, assist: 4, death: 6, objective: 4, fight: 3, other: 3, escape: 4, note: 0 }; // jump a little before it happens
 let RV = null; // { key, items, src, approx, filter }
 const edReview = () => $('#editor').classList.contains('review');
 
@@ -19,6 +19,7 @@ async function rvLoad() {
   if (!ED || ED.game.key !== key) return;
   RV = { ...rvBuild(r || {}), key, filter: RV.filter };
   rvDraw();
+  ntLoad(key, (r || {}).notes, RV.off);  // your marks and drawings join the list
 }
 
 // game time -> time in the full-game video
@@ -32,9 +33,9 @@ function rvOffset(r) {
 
 function rvBuild(r) {
   const items = [], me = r.me_team, events = r.events || [];
-  let approx = false, src = r.source;
+  let approx = false, src = r.source, off = null;
   if (events.length) {
-    const o = rvOffset(r); approx = !!o.approx;
+    const o = rvOffset(r); approx = !!o.approx; off = o.off;
     for (const e of events) {
       const v = e.t + o.off, ally = me ? e.team === me : null;
       if (v < 0) continue;
@@ -81,14 +82,15 @@ function rvBuild(r) {
     }
   }
   items.sort((a, b) => a.v - b.v || (a.cat === 'fight' ? -1 : 1));
-  return { items, src, approx, fallback: !events.length };
+  return { items, src, approx, off, fallback: !events.length };
 }
 
 const rvShown = () => !RV ? [] : RV.items.filter(i => RV.filter === 'all' || i.cat === RV.filter);
 const rvMine = i => i.cat === 'kill' || i.cat === 'death' || i.cat === 'assist';
-const rvRing = i => i.cat === 'kill' ? 'var(--green)' : i.cat === 'death' ? 'var(--red)' : i.cat === 'assist' ? 'var(--blue)'
+const rvRing = i => i.cat === 'note' ? (i.note.kind === 'draw' ? 'var(--yellow)' : i.note.kind === 'good' ? 'var(--green)' : 'var(--red)') : i.cat === 'kill' ? 'var(--green)' : i.cat === 'death' ? 'var(--red)' : i.cat === 'assist' ? 'var(--blue)'
   : i.cat === 'fight' ? 'var(--orange)' : i.ally === false ? 'var(--red)' : i.ally ? 'var(--blue)' : 'var(--graphite)';
 function rvIcon(i, big) {
+  if (i.cat === 'note') return `<svg class="i nt-ic"><use href="#i-${i.note.kind === 'draw' ? 'edit' : 'flag'}"/></svg>`;
   if (i.champ && !i.moment) return `<img src="${dd('champion', i.champ)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
   if (i.cat === 'objective' && i.obj) return `<span class="glyph">${OBJ_GLYPH[i.obj]}</span>`;
   return KICON(i.cat === 'other' ? 'kill' : i.cat);
@@ -105,6 +107,12 @@ function rvStrip() {
   let html = '';
   RV.items.forEach((it, i) => {
     if (it.cat === 'fight' && ok(it)) html += `<div class="evfight" style="left:${pct(it.v - 2)}%;width:${Math.max(.3, pct(it.end + 2) - pct(it.v - 2))}%" data-ev="${i}"></div>`;
+  });
+  // your notes: a band over each part you marked, a pencil where you drew
+  RV.items.forEach((it, i) => {
+    if (it.cat !== 'note' || !ok(it)) return;
+    if (it.end != null) html += `<div class="evnote ${it.note.kind}" style="left:${pct(it.v)}%;width:${Math.max(.3, pct(it.end) - pct(it.v))}%" data-ev="${i}"></div>`;
+    else html += `<b class="evobj evdraw" data-ev="${i}" style="left:${pct(it.v)}%"><svg class="i"><use href="#i-edit"/></svg></b>`;
   });
   // your kills, deaths and assists: portraits, in two rows so close ones don't cover each other
   const ends = [-1e9, -1e9], SZ = 24;
@@ -182,7 +190,7 @@ function rvDraw() {
     return `<button class="rv-item ${it.cat} ${it.cat === 'other' ? 'dim' : ''}" data-rvi="${i}" style="--c:${rvRing(it)}">
       <span class="t">${mmss(it.gt != null ? it.gt : it.v)}</span>
       <span class="ic ${it.cat === 'objective' && !it.moment ? 'obj' : ''}">${rvIcon(it)}</span>
-      <span class="tx"><b>${esc(it.text)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`;
+      <span class="tx"><b>${esc(it.text)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.cat === 'note' ? `<span class="nt-del" data-ntdel="${esc(it.note.id)}" title="Remove this note">×</span>` : ''}</button>`;
   }).join('') : `<div class="ed-hint" style="padding:16px">${RV.items.length ? 'Nothing like that this game.' : 'No kills or objectives were found for this game.'}</div>`;
   $('#rv-note').innerHTML = RV.fallback && !RV.loading
     ? 'This game was recorded before CLIPCO kept every kill and objective, so you see the plays it found. Open the League client and come back to see the whole game.'
@@ -190,7 +198,12 @@ function rvDraw() {
   rvMarkNow(false);
 }
 $('#rv-filters').onclick = e => { const b = e.target.closest('[data-rvf]'); if (b && RV) { RV.filter = b.dataset.rvf; rvDraw(); } };
-$('#rv-list').onclick = e => { const b = e.target.closest('[data-rvi]'); if (b && RV) rvJump(RV.items[+b.dataset.rvi], true); };
+$('#rv-list').onclick = e => {
+  const del = e.target.closest('[data-ntdel]'); if (del) { e.stopPropagation(); return ntDelete(del.dataset.ntdel); }
+  const b = e.target.closest('[data-rvi]'); if (!b || !RV) return;
+  const it = RV.items[+b.dataset.rvi];
+  rvJump(it, !(it && it.cat === 'note' && it.note.kind === 'draw'));  // a drawing: stop on it
+};
 // the event you're watching is highlighted in the list (and kept in view while it plays)
 function rvMarkNow(scroll) {
   if (!RV || !ED || !edReview()) return;

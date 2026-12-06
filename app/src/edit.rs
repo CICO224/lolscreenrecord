@@ -6,7 +6,8 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use crate::capture::run_quiet;
+use crate::capture::{run_quiet, run_tracked};
+use crate::progress;
 
 pub const DISCORD_LIMIT_MB: f64 = 10.0;
 pub const CARD_SECONDS: f64 = 3.0;
@@ -69,12 +70,13 @@ fn export_args(cfg: &EditCfg, w: u32, h: u32) -> Vec<String> {
 }
 
 /// Run ffmpeg into `<out>.part.mp4` at low priority (the PC stays responsive), then move it in place.
-fn run(ffmpeg: &Path, args: &[String], out: &Path) -> bool {
+/// `total`: seconds of video it makes, for the progress bar.
+fn run(ffmpeg: &Path, args: &[String], out: &Path, total: f64) -> bool {
     let tmp = out.with_extension("part.mp4");
     let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
     let t = tmp.to_string_lossy().into_owned();
     a.push(&t);
-    let (ok, err) = run_quiet(ffmpeg, &a, true);
+    let (ok, err) = run_tracked(ffmpeg, &a, true, total);
     if !ok || !tmp.exists() {
         eprintln!("ffmpeg failed: {}", err.chars().rev().take(500).collect::<String>().chars().rev().collect::<String>());
         let _ = std::fs::remove_file(&tmp);
@@ -92,7 +94,7 @@ pub fn trim(cfg: &EditCfg, src: &Path, out: &Path, start: f64, end: f64) -> bool
     a.extend(s(&["-ss", &format!("{start:.3}"), "-i", &src.to_string_lossy(), "-t", &format!("{:.3}", (end - start).max(0.1))]));
     a.extend(export_args(cfg, i.w, i.h));
     a.extend(s(&["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]));
-    run(&cfg.ffmpeg, &a, out)
+    run(&cfg.ffmpeg, &a, out, end - start)
 }
 
 pub fn discord_max_seconds(limit_mb: f64) -> f64 { limit_mb * 8000.0 * 0.92 / (MIN_DISCORD_VIDEO_KBPS + 48.0) }
@@ -106,7 +108,9 @@ pub fn export_discord(cfg: &EditCfg, src: &Path, out: &Path, duration: f64) -> R
     let audio = if total >= 600.0 { 96.0 } else if total >= 250.0 { 64.0 } else { 48.0 };
     let mut video = total - audio;
     if video < MIN_DISCORD_VIDEO_KBPS { return Err(discord_max_seconds(DISCORD_LIMIT_MB)); }
-    for _ in 0..4 {
+    // the first try is most of the bar; a retry (rare) fills a smaller slice each time
+    let slices = [(0.0, 0.8), (0.8, 0.92), (0.92, 0.97), (0.97, 1.0)];
+    for (a0, b0) in slices {
         let roomy = video >= 2500.0;
         let height = if video >= 3500.0 { 1080 } else if video >= 1500.0 { 720 } else if video >= 500.0 { 480 } else { 360 };
         let vf = format!("scale=-2:'min({height},ih)'{}", if roomy { "" } else { ",fps=30" });
@@ -114,7 +118,7 @@ pub fn export_discord(cfg: &EditCfg, src: &Path, out: &Path, duration: f64) -> R
         a.extend(s(&["-i", &src.to_string_lossy(), "-vf", &vf]));
         a.extend(bitrate_args(if roomy { &cfg.encoder } else { "libx264" }, video as u32));
         a.extend(s(&["-c:a", "aac", "-b:a", &format!("{}k", audio as u32), "-movflags", "+faststart"]));
-        if !run(&cfg.ffmpeg, &a, out) { return Ok(false); }
+        if !progress::part(a0, b0, || run(&cfg.ffmpeg, &a, out, duration)) { return Ok(false); }
         let size = out.metadata().map(|m| m.len() as f64).unwrap_or(0.0);
         if size <= limit { return Ok(true); }
         let audio_bytes = audio * 1000.0 / 8.0 * duration;
@@ -136,7 +140,7 @@ pub fn export_vertical(cfg: &EditCfg, src: &Path, out: &Path, focus: f64) -> boo
     a.extend(s(&["-i", &src.to_string_lossy(), "-vf", &format!("{},scale=1080:1920", vertical_crop(focus))]));
     a.extend(bitrate_args(&cfg.encoder, 8000));
     a.extend(s(&["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]));
-    run(&cfg.ffmpeg, &a, out)
+    run(&cfg.ffmpeg, &a, out, probe(&cfg.ffmpeg, src).duration)
 }
 
 fn filter_path(p: &Path) -> String { p.to_string_lossy().replace('\\', "/").replace(':', "\\:").replace('\'', "\\'") }
@@ -230,9 +234,15 @@ fn prejoin(cfg: &EditCfg, clips: &[Clip], work: &Path, info: &mut dyn FnMut(&Pat
     let (w, h) = (first.w - first.w % 2, first.h - first.h % 2);
     let fit = format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1");
     let mut parts = vec![];
+    // each part's slice of the progress bar is its share of the total length
+    let lens: Vec<f64> = clips.iter().map(|c| c.length.unwrap_or_else(|| info(&c.path).duration).max(0.1)).collect();
+    let sum: f64 = lens.iter().sum();
+    let mut at = 0.0;
     for (i, c) in clips.iter().enumerate() {
         let inf = info(&c.path);
         let dur = c.length.unwrap_or(inf.duration);
+        let (p0, p1) = (at / sum, (at + lens[i]) / sum);
+        at += lens[i];
         let part = work.join(format!("part-{i:03}.mp4"));
         let mut a = base();
         a.extend(s(&["-threads", "2"]));
@@ -242,7 +252,8 @@ fn prejoin(cfg: &EditCfg, clips: &[Clip], work: &Path, info: &mut dyn FnMut(&Pat
         a.extend(s(&["-map", "0:v:0", "-map", if inf.audio { "0:a:0" } else { "1:a:0" }, "-vf", &format!("{fit},fps={},format=yuv420p", cfg.fps),
                      "-af", "aresample=48000,aformat=channel_layouts=stereo", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12",
                      "-threads", "4", "-c:a", "aac", "-b:a", "256k", "-shortest", &part.to_string_lossy()]));
-        if !run_quiet(&cfg.ffmpeg, &a.iter().map(String::as_str).collect::<Vec<_>>(), true).0 || !part.exists() { return None; }
+        let ok = progress::part(p0, p1, || run_tracked(&cfg.ffmpeg, &a.iter().map(String::as_str).collect::<Vec<_>>(), true, dur).0);
+        if !ok || !part.exists() { return None; }
         parts.push(part);
     }
     let joined = work.join("joined.mp4");
@@ -264,8 +275,9 @@ pub fn build_reel(cfg: &EditCfg, clips: &[Clip], out: &Path, work: &Path, card: 
     let ffmpeg = cfg.ffmpeg.clone();
     let mut info = |p: &Path| probes.entry(p.to_path_buf()).or_insert_with(|| probe(&ffmpeg, p)).clone();
     if clips.len() > 2 {
-        let Some(joined) = prejoin(cfg, clips, work, &mut info) else { return false };
-        let ok = build_reel(cfg, &[Clip::whole(joined.clone())], out, work, card, music, vertical);
+        // cutting the plays into parts, then the final video (title card, music, levelling) from them
+        let Some(joined) = progress::part(0.0, 0.5, || prejoin(cfg, clips, work, &mut info)) else { return false };
+        let ok = progress::part(0.5, 1.0, || build_reel(cfg, &[Clip::whole(joined.clone())], out, work, card, music, vertical));
         if let Ok(rd) = std::fs::read_dir(work) {
             for e in rd.flatten() { if e.file_name().to_string_lossy().starts_with("part-") { let _ = std::fs::remove_file(e.path()); } }
         }
@@ -331,5 +343,5 @@ pub fn build_reel(cfg: &EditCfg, clips: &[Clip], out: &Path, work: &Path, card: 
     args.extend(s(&["-filter_complex_threads", "2", "-/filter_complex", &gfile.to_string_lossy(), "-map", "[v]", "-map", "[a]"]));
     args.extend(export_args(cfg, w, h));
     args.extend(s(&["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]));
-    run(&cfg.ffmpeg, &args, out)
+    run(&cfg.ffmpeg, &args, out, total)
 }

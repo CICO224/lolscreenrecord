@@ -44,7 +44,7 @@ pub fn defaults() -> &'static Map<String, Value> {
             "smart_kills": true, "smart_fights": true, "smart_objectives": true, "smart_escapes": true,
             "smart_assists": false, "smart_deaths": false,
             "smart_length": 120, "smart_tight": true, "smart_beat": true,
-            "learn": true, "weekly": true, "vision": false,
+            "learn": true, "weekly": true, "vision": false, "editor": true,
             "pre_seconds": 15, "post_seconds": 5, "manual_seconds": 30,
             "quality": "standard", "fps": 30, "encoder": "auto", "monitor": 0, "show_cursor": true,
             "capture_target": "game", "game_audio": true, "game_volume": 100, "audio_source": "game",

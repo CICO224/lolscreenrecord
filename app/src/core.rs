@@ -38,7 +38,7 @@ pub struct App {
     pub microphones: RwLock<Vec<String>>,
     pub ready: AtomicBool,
     pub hotkey: Mutex<crate::hotkey::Hotkey>,
-    pub tasks: Mutex<Vec<(u64, String)>>,
+    pub tasks: crate::progress::Tasks,
     pub this: OnceLock<Weak<App>>,
     // after the game (exports.rs)
     pub taste: crate::smart::Taste,
@@ -54,6 +54,7 @@ pub struct App {
     // voice, vision, updates (extras.rs)
     pub voice_setup: Arc<crate::addons::Setup>,
     pub voice: Mutex<Option<crate::voice::Listener>>,
+    pub mic: Mutex<Option<crate::mic::MicMeter>>, // your mic's loudness while a game is recorded
     pub vision_setup: Arc<crate::addons::Setup>,
     pub vision_lock: Mutex<()>,
     pub update: Mutex<Option<Value>>,
@@ -80,11 +81,11 @@ impl App {
         let app = Arc::new(App { settings, library: RwLock::new(library), ddragon: DataDragon::new(data_dir().join("ddragon")),
             music_dir, ffmpeg: find_ffmpeg(), rec: Mutex::new(Default::default()), feed: Mutex::new(VecDeque::new()),
             error: Mutex::new(None), notice: Mutex::new(None), encoders: RwLock::new(vec![]), microphones: RwLock::new(vec![]),
-            ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Mutex::new(vec![]), this: OnceLock::new(),
+            ready: AtomicBool::new(false), hotkey: Mutex::new(crate::hotkey::Hotkey::new()), tasks: Default::default(), this: OnceLock::new(),
             taste: crate::smart::Taste::new(data_dir().join("taste.json")), exports: Mutex::new(None), nav: Mutex::new(None), close_window_hook: OnceLock::new(), hotkey_pause: Mutex::new(0.0),
             region_cache: OnceLock::new(), review_tried: Mutex::new(Default::default()), storage_warned: Mutex::new(false), quitting: AtomicBool::new(false),
             smart_after: Mutex::new(Default::default()),
-            voice_setup: Arc::new(crate::addons::Setup::new(crate::voice::ready())), voice: Mutex::new(None),
+            voice_setup: Arc::new(crate::addons::Setup::new(crate::voice::ready())), voice: Mutex::new(None), mic: Mutex::new(None),
             vision_setup: Arc::new(crate::addons::Setup::new(crate::vision::ready())), vision_lock: Mutex::new(()),
             update: Mutex::new(None), update_progress: Mutex::new(None), quit_hook: OnceLock::new(), window_open_hook: OnceLock::new() });
         let _ = app.this.set(Arc::downgrade(&app));
@@ -109,7 +110,8 @@ impl App {
         // each value is read on its own (one lock at a time): a status request must never wait on two
         let feed: Vec<Value> = self.feed.lock().iter().take(25).cloned().collect();
         let (error, notice) = (self.error.lock().clone(), self.notice.lock().clone());
-        let busy = self.tasks.lock().last().map(|t| t.1.clone());
+        let job = self.tasks.current();
+        let busy = job.as_ref().map(|j| j["label"].clone());
         let hotkey_ok = self.hotkey.lock().ok;
         let voice = self.voice_info();
         let (nav, update, update_progress) = (self.nav.lock().clone(), self.update.lock().clone(), self.update_progress.lock().clone());
@@ -121,7 +123,7 @@ impl App {
             "encoder": if ready { json!(crate::capture::encoder_name(&self.encoder())) } else { Value::Null },
             "cpu": (cpu * 10.0).round() / 10.0, "memory": app_mb + ffmpeg_mb + window_mb, "memory_parts": {"app": app_mb, "recorder": ffmpeg_mb, "window": window_mb},
             "vision": if self.settings.bool("vision") { self.vision_setup.info() } else { Value::Null }, "feed": feed,
-            "error": error, "notice": notice, "busy": busy,
+            "error": error, "notice": notice, "busy": busy, "job": job,
             "hotkey": self.settings.str("hotkey"), "hotkey_ok": hotkey_ok,
             "voice": voice,
             "storage_over": self.storage_over(), "storage_full": self.settings.str("storage_full"),
@@ -231,7 +233,8 @@ impl App {
             (_, Some(e)) if !e.is_empty() => (json!(e), json!("client")),
             _ => (json!([]), Value::Null),
         };
-        json!({"events": events, "source": source, "me_team": me_team, "clock0": g["clock0"]})
+        json!({"events": events, "source": source, "me_team": me_team, "clock0": g["clock0"],
+               "notes": g.get("notes").cloned().filter(Value::is_array).unwrap_or_else(|| json!([]))})
     }
 
     pub fn music(&self) -> Vec<Value> {

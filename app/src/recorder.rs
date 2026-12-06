@@ -15,6 +15,7 @@ use crate::core::App;
 use crate::highlights::{threshold, Collector, Detector, Moment};
 #[allow(unused_imports)]
 use crate::exports;
+use crate::progress;
 use crate::live::{self, name_key, same_player, Feed};
 use crate::settings::data_dir;
 
@@ -177,11 +178,8 @@ impl App {
     }
 
     fn task<T>(&self, label: &str, f: impl FnOnce() -> T) -> T {
-        let id = now().to_bits();
-        self.tasks.lock().push((id, label.to_string()));
-        let out = f();
-        self.tasks.lock().retain(|(i, _)| *i != id);
-        out
+        let _job = self.tasks.start(label);
+        f()
     }
 
     fn handle(&self, client: &live::LiveClient, feed: Feed) {
@@ -389,6 +387,7 @@ impl App {
         let (key, me, teams) = {
             let mut r = self.rec.lock();
             if let Some(g) = client.game_time() { r.clock = Some((now(), g)); }
+            if let Some(d) = r.detector.as_mut() { d.set_power(&players); }
             (r.game_key.clone(), r.player.clone(), r.objectives.clone())
         };
         let Some(key) = key else { return };
@@ -508,10 +507,17 @@ impl App {
         r.restarts = 0;
         let app = self.me();
         std::thread::spawn(move || app.voice_start()); // "clip that", while you play
+        if s.bool("learn") {
+            if let (Some(mic), Some(ff)) = (Some(s.str("microphone")).filter(|m| !m.is_empty()), self.ffmpeg.clone()) {
+                let app = self.me();
+                std::thread::spawn(move || { let m = crate::mic::MicMeter::start(&ff, &mic); *app.mic.lock() = m; });
+            }
+        }
     }
 
     fn stop_capture(&self, r: &mut Rec, assemble: bool) {
         self.voice_stop();
+        let mic = self.mic.lock().take(); if let Some(m) = mic { m.stop(); }
         r.collector = None;
         let Some(mut session) = r.session.take() else { return };
         session.stop();
@@ -534,11 +540,14 @@ impl App {
             let segs = capture::segments_in(work);
             // the wall-clock time of the video's first frame: the first segment's end minus its length
             let video_t0 = segs.first().map(|(t, p)| t - probe_duration(&ffmpeg, p));
-            if capture::save_full(&ffmpeg, work, &out) {
+            let total = match (segs.last(), video_t0) { (Some((t, _)), Some(t0)) => t - t0, _ => 0.0 };
+            // joining the game's pieces is most of it; then the sound of each play, the thumbnail and the rest
+            if progress::part(0.0, 0.85, || capture::save_full(&ffmpeg, work, &out, total)) {
                 if let Some(k) = &game_key {
                     if lib.game(k).map_or(false, |g| g["discarded"] == true) { let _ = std::fs::remove_file(&out); let _ = std::fs::remove_dir_all(work); return; }
                     let mut i = Map::new(); i.insert("video".into(), json!(out.file_name().unwrap().to_string_lossy())); i.insert("video_t0".into(), json!(video_t0));
                     lib.set_game(k, i);
+                    if let Some(t0) = video_t0 { progress::part(0.85, 0.97, || self.measure_moments(k, &ffmpeg, &out, t0)); }
                 }
                 let dur = probe_duration(&ffmpeg, &out);
                 make_thumbnail(&ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())), (dur / 2.0).min(60.0));
@@ -591,7 +600,7 @@ impl App {
         };
         if let Some(w) = work { self.assemble(&w, champ, key, "Full game", None); }
         let until = std::time::Instant::now() + Duration::from_secs(600); // never cut off a full game or video that's still saving
-        while !self.tasks.lock().is_empty() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(250)); }
+        while !self.tasks.is_empty() && std::time::Instant::now() < until { std::thread::sleep(Duration::from_millis(250)); }
     }
 
     /// ffmpeg stopped mid-game: restart it (up to 3 times; window capture falls back to the screen).
@@ -621,13 +630,15 @@ impl App {
     /// - Clips: a clip file, when it's a highlight you keep.
     /// - Smart clipper without Full game: the clip (or, without Clips, a copy kept aside) goes into the
     ///   video it makes after the game. With Full game it picks from the markers once the game is saved.
-    fn on_window(&self, start: f64, end: f64, meta: Value) {
+    fn on_window(&self, start: f64, end: f64, mut meta: Value) {
+        let lift = self.mic.lock().as_ref().and_then(|m| m.lift(start, end));
+        if let (Some(l), Some(sig)) = (lift, meta.get_mut("sig").and_then(Value::as_object_mut)) { sig.insert("mic".into(), json!(l)); }
         let full = { let r = self.rec.lock(); match &r.session { Some(s) => s.mode == "editor", None => return } };
         if full { self.add_moment(start, end, &meta); }
         let to_video = self.settings.bool("rec_auto") && !full && self.wants_scored(&meta, "smart");
         if self.settings.bool("rec_clips") && self.wants_scored(&meta, "clips") {
             self.save_clip(start, end, meta["title"].as_str().unwrap_or("Highlight"), meta["kind"].as_str().unwrap_or("kill"),
-                           meta["key_at"].as_f64().unwrap_or(end), meta["score"].as_f64(), meta["tags"].clone(), to_video);
+                           meta["key_at"].as_f64().unwrap_or(end), meta["score"].as_f64(), meta["tags"].clone(), to_video, meta["sig"].clone());
         } else if to_video {
             self.smart_keep(start, end, &meta);
         }
@@ -637,6 +648,24 @@ impl App {
         json!({"key": (meta["key_at"].as_f64().unwrap_or(clip_start) - clip_start).max(0.0), "score": meta["score"].as_f64().unwrap_or(0.0),
                "kind": meta["kind"], "kinds": if meta["kinds"].is_array() { meta["kinds"].clone() } else { json!([meta["kind"]]) },
                "manual": meta["kind"] == "manual"})
+    }
+
+    /// How loud the game got in each marked moment of a full recording, for the keep model.
+    fn measure_moments(&self, key: &str, ffmpeg: &Path, video: &Path, t0: f64) {
+        let lib = self.library();
+        let Some(mut ms) = lib.game(key).and_then(|g| g["moments"].as_array().cloned()) else { return };
+        let mut changed = false;
+        let n = ms.len();
+        for (i, m) in ms.iter_mut().enumerate() {
+            progress::report(i as f64 / n as f64);
+            let (a, b) = (m["start"].as_f64().unwrap_or(0.0) - t0, m["end"].as_f64().unwrap_or(0.0) - t0);
+            if b - a < 3.0 || a < 0.0 || m["kind"] == "manual" { continue; }
+            let Some(l) = crate::smart::audio_lift(&crate::smart::loudness_curve(ffmpeg, video, a, b - a)) else { continue };
+            if !m["sig"].is_object() { m["sig"] = json!({}); }
+            m["sig"]["game"] = json!(l);
+            changed = true;
+        }
+        if changed { let mut i = Map::new(); i.insert("moments".into(), json!(ms)); lib.set_game(key, i); }
     }
 
     /// A highlight kept aside (not in your library) for the Smart clipper's video.
@@ -671,7 +700,7 @@ impl App {
         let id: String = format!("{:x}", (now() * 1e6) as u64 ^ (std::process::id() as u64) << 20).chars().rev().take(10).collect();
         let m = json!({"id": id, "start": start, "end": end, "key": key_at, "title": meta["title"], "kind": kind,
             "kinds": meta.get("kinds").cloned().unwrap_or_else(|| json!([kind])), "score": score,
-            "tags": meta.get("tags").cloned().unwrap_or_else(|| json!([])), "game_time": r.game_clock(key_at), "picked": picked});
+            "tags": meta.get("tags").cloned().unwrap_or_else(|| json!([])), "game_time": r.game_clock(key_at), "picked": picked, "sig": meta["sig"]});
         r.moments.push(m);
         r.game_clips.push(json!({"marker": true, "title": meta["title"], "kind": kind, "score": score.unwrap_or(5.0)}));
         let mut i = Map::new(); i.insert("moments".into(), json!(r.moments));
@@ -705,12 +734,12 @@ impl App {
             return marked;
         }
         let app = self.me();
-        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, json!([]), false));
+        std::thread::spawn(move || app.save_clip(t - secs, t, "Saved moment", "manual", t - 2.0, None, json!([]), false, Value::Null));
         true
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Value, smart: bool) {
+    fn save_clip(&self, start: f64, end: f64, title: &str, kind: &str, key_at: f64, score: Option<f64>, tags: Value, smart: bool, mut sig: Value) {
         let (ffmpeg, work, seg, champ, key, game_time, editor) = {
             let r = self.rec.lock();
             let Some(s) = &r.session else { return };
@@ -724,8 +753,11 @@ impl App {
         let dur = Some(probe_duration(&ffmpeg, &out)).filter(|d| *d > 0.0).unwrap_or(end - start);
         make_thumbnail(&ffmpeg, &out, &lib.thumbs().join(format!("{}.jpg", out.file_stem().unwrap().to_string_lossy())),
                        (key_at - clip_start).max(0.5).min(dur - 0.2));
+        if let Some(o) = sig.as_object_mut() { // how loud the game got in it
+            if let Some(l) = crate::smart::audio_lift(&crate::smart::loudness_curve(&ffmpeg, &out, 0.0, dur)) { o.insert("game".into(), json!(l)); }
+        }
         lib.add(&out, obj(json!({"title": title, "kind": kind, "champion": champ, "duration": dur, "score": score,
-            "tags": tags, "game": key, "game_time": game_time})));
+            "tags": tags, "game": key, "game_time": game_time, "sig": sig})));
         {
             let mut r = self.rec.lock();
             r.game_clips.push(json!({"title": title, "kind": kind, "score": score.unwrap_or(5.0), "at": start}));

@@ -26,6 +26,28 @@ fn qp(quality: &str) -> u32 { match quality { "low" => 28, "high" => 19, _ => 23
 
 pub fn now() -> f64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) }
 
+/// Run ffmpeg like `run_quiet`, reporting how far it is through `total` seconds of output to the current
+/// job's progress (ffmpeg writes its position to stdout with -progress).
+pub fn run_tracked(ffmpeg: &Path, args: &[&str], low_priority: bool, total: f64) -> (bool, String) {
+    let rep = crate::progress::reporter();
+    if !(total > 0.0) { return run_quiet(ffmpeg, args, low_priority); }
+    let child = Command::new(ffmpeg).args(["-progress", "pipe:1", "-nostats"]).args(args)
+        .creation_flags(NO_WINDOW | if low_priority { BELOW_NORMAL } else { 0 })
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let mut child = match child { Ok(c) => c, Err(e) => return (false, e.to_string()) };
+    // stderr on its own thread, so neither pipe can fill up and stall ffmpeg
+    let mut stderr = child.stderr.take();
+    let err = std::thread::spawn(move || { let mut s = String::new(); if let Some(e) = stderr.as_mut() { let _ = std::io::Read::read_to_string(e, &mut s); } s });
+    if let Some(out) = child.stdout.take() {
+        for line in std::io::BufRead::lines(std::io::BufReader::new(out)).map_while(Result::ok) {
+            // out_time_us (out_time_ms is the same number, misnamed by ffmpeg)
+            if let Some(us) = line.strip_prefix("out_time_us=").and_then(|v| v.trim().parse::<f64>().ok()) { rep.set(us / 1e6 / total); }
+        }
+    }
+    let ok = child.wait().map_or(false, |s| s.success());
+    (ok, err.join().unwrap_or_default())
+}
+
 /// Run ffmpeg (or anything) without a console window; (success, stderr).
 pub fn run_quiet(exe: &Path, args: &[&str], low_priority: bool) -> (bool, String) {
     let out = Command::new(exe).args(args).creation_flags(NO_WINDOW | if low_priority { BELOW_NORMAL } else { 0 })
@@ -65,8 +87,8 @@ pub fn make_thumbnail(ffmpeg: &Path, video: &Path, thumb: &Path, at: f64) {
         &video.to_string_lossy(), "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "5", &thumb.to_string_lossy()], false);
 }
 
-/// Join files that share one encoding into `out`, without re-encoding.
-pub fn concat(ffmpeg: &Path, files: &[PathBuf], out: &Path, tmp_dir: &Path) -> bool {
+/// Join files that share one encoding into `out`, without re-encoding (progress through `total` seconds, if known).
+pub fn concat(ffmpeg: &Path, files: &[PathBuf], out: &Path, tmp_dir: &Path, total: f64) -> bool {
     let _ = std::fs::create_dir_all(tmp_dir);
     let list = tmp_dir.join(format!("concat_{:?}.txt", std::thread::current().id()).replace(['(', ')'], ""));
     let body: String = files.iter().map(|p| {
@@ -76,8 +98,8 @@ pub fn concat(ffmpeg: &Path, files: &[PathBuf], out: &Path, tmp_dir: &Path) -> b
     }).collect();
     if std::fs::write(&list, body).is_err() { return false; }
     let tmp = out.with_extension("part.mp4");
-    let (ok, err) = run_quiet(ffmpeg, &["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i",
-        &list.to_string_lossy(), "-c", "copy", "-movflags", "+faststart", &tmp.to_string_lossy()], false);
+    let (ok, err) = run_tracked(ffmpeg, &["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i",
+        &list.to_string_lossy(), "-c", "copy", "-movflags", "+faststart", &tmp.to_string_lossy()], false, total);
     let _ = std::fs::remove_file(&list);
     if !ok || !tmp.exists() {
         eprintln!("concat failed: {}", err.chars().rev().take(400).collect::<String>().chars().rev().collect::<String>());
@@ -335,7 +357,7 @@ pub fn save_range(ffmpeg: &Path, work_dir: &Path, seg: f64, out: &Path, start: f
     static LOCK: Mutex<()> = Mutex::new(());
     let _g = LOCK.lock();
     let segs: Vec<(f64, PathBuf)> = segments_in(work_dir).into_iter().filter(|(t, _)| *t >= start && t - seg <= end + 0.5).collect();
-    if segs.is_empty() || !concat(ffmpeg, &segs.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(), out, work_dir) {
+    if segs.is_empty() || !concat(ffmpeg, &segs.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(), out, work_dir, 0.0) {
         return None;
     }
     Some(segs[0].0 - seg)
@@ -356,9 +378,9 @@ pub fn segments_in(dir: &Path) -> Vec<(f64, PathBuf)> {
 }
 
 /// Join every segment of a finished full game (and delete them).
-pub fn save_full(ffmpeg: &Path, work_dir: &Path, out: &Path) -> bool {
+pub fn save_full(ffmpeg: &Path, work_dir: &Path, out: &Path, total: f64) -> bool {
     let segs: Vec<PathBuf> = segments_in(work_dir).into_iter().map(|(_, p)| p).collect();
-    let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, work_dir);
+    let ok = !segs.is_empty() && concat(ffmpeg, &segs, out, work_dir, total);
     if ok { for p in segs { let _ = std::fs::remove_file(p); } }
     ok
 }

@@ -13,7 +13,19 @@
 .kind.fight { background: rgba(255,149,0,.94); } .kind.objective { background: rgba(48,176,199,.94); }
 .kind.escape { background: rgba(212,162,0,.94); }
 .kind.reel { background: linear-gradient(135deg, #5e5ce6, #bf5af2); }
-.clip .thumb .score { position: absolute; right: 7px; top: 7px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+/* top right: the gold favorite star, then the highlight score */
+.clip .thumb .tr { position: absolute; right: 7px; top: 7px; z-index: 1; display: flex; gap: 5px; align-items: center; }
+.clip .thumb .fav { width: 21px; height: 21px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: linear-gradient(135deg, #ffd60a, #ff9f0a); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.clip .thumb .fav svg { width: 12px; height: 12px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.clip .thumb .fav:hover { filter: brightness(1.08); transform: scale(1.06); }
+/* liked: a pink heart (no ring: a like isn't kept forever, so it shouldn't look like a favorite) */
+.clip .thumb .like { width: 21px; height: 21px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: linear-gradient(135deg, #ff375f, #ff2d92); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.clip .thumb .like svg { width: 12px; height: 12px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.clip .thumb .like:hover { filter: brightness(1.08); transform: scale(1.06); }
+.clip.is-fav .thumb, .clip.is-fav:hover .thumb { box-shadow: 0 0 0 2px #ffd60a, var(--shadow); }
+.clip .thumb .score { font-size: 11px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .clip .thumb .score.hot { background: linear-gradient(135deg, #ff9f0a, #ff375f); }
 .clip .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .2s; background: rgba(0,0,0,.15); }
 .clip:hover .thumb .play { opacity: 1; }
@@ -39,6 +51,7 @@
 .icon-btn { border: 0; background: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn.on { color: var(--yellow); }
+.icon-btn.like.on { color: #ff375f; }
 .icon-btn.on svg { fill: currentColor; }
 .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
 

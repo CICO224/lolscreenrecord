@@ -27,11 +27,23 @@ pub struct Moment {
     pub champ_kill: bool,
     pub used: bool,
     pub mine: bool, // a kill you got, assisted or died in
+    pub sig: Sig,
+}
+
+/// What the game says about a play beyond its events, for the keep model: how close you came to dying,
+/// how strong the other side was, how long since you last died, and who was in it.
+#[derive(Clone, Debug, Default)]
+pub struct Sig {
+    pub hp_min: Option<f64>,      // your lowest HP (0..1) in the 6 s before
+    pub lvl_diff: Option<f64>,    // their level minus yours (the champion you killed, or who killed you)
+    pub gold_diff: Option<f64>,   // their items' worth minus yours, in gold
+    pub since_death: Option<f64>, // seconds since you last died (None: not yet this game)
+    pub champs: Vec<String>,      // everyone in the kill
 }
 
 impl Moment {
     fn new(at: f64, score: f64, tags: Vec<(i32, String, &'static str)>) -> Self {
-        Moment { at, score, tags, involved: true, force: false, side: None, champ_kill: false, used: false, mine: false }
+        Moment { at, score, tags, involved: true, force: false, side: None, champ_kill: false, used: false, mine: false, sig: Sig::default() }
     }
 }
 
@@ -47,6 +59,8 @@ pub struct Detector {
     hp: VecDeque<(f64, f64)>,
     burst_at: Option<f64>,
     last_escape: f64,
+    power: HashMap<String, (f64, f64)>, // name -> (level, what their items are worth), from the scoreboard
+    my_death: Option<f64>,
 }
 
 impl Detector {
@@ -59,7 +73,8 @@ impl Detector {
             }
         }
         let my_team = me.as_deref().and_then(|m| map.get(&name_key(m))).map(|i| i.1.clone());
-        Detector { me, opt, players: map, my_team, streak: HashMap::new(), hp: VecDeque::new(), burst_at: None, last_escape: 0.0 }
+        Detector { me, opt, players: map, my_team, streak: HashMap::new(), hp: VecDeque::new(), burst_at: None, last_escape: 0.0,
+                   power: HashMap::new(), my_death: None }
     }
 
     fn on(&self, k: &str) -> bool { self.opt.get(k).copied().unwrap_or(false) }
@@ -72,6 +87,27 @@ impl Detector {
     fn team(&self, name: Option<&str>) -> Option<String> { self.info(name).map(|i| i.1.clone()) }
     fn is_me(&self, name: Option<&str>) -> bool { same_player(name, self.me.as_deref()) }
     fn low_hp_recently(&self, now: f64) -> bool { self.hp.iter().any(|(t, r)| now - t <= 3.0 && *r > 0.0 && *r < 0.25) }
+
+    /// Everyone's level and items' worth, from the game's scoreboard (refreshed every 30 s or so).
+    pub fn set_power(&mut self, players: &[Value]) {
+        for p in players {
+            let gold: f64 = p["items"].as_array().into_iter().flatten()
+                .map(|it| it["price"].as_f64().unwrap_or(0.0) * it["count"].as_f64().unwrap_or(1.0).max(1.0)).sum();
+            let v = (p["level"].as_f64().unwrap_or(0.0), gold);
+            for k in ["riotId", "riotIdGameName", "summonerName"] {
+                if let Some(n) = p[k].as_str().filter(|n| !n.is_empty()) { self.power.insert(name_key(n), v); }
+            }
+        }
+    }
+
+    /// The signals for a play with `other` (the champion you fought) at `now`.
+    fn sig(&self, now: f64, other: Option<&str>, champs: Vec<String>) -> Sig {
+        let hp_min = self.hp.iter().filter(|(t, r)| now - t <= 6.0 && *r > 0.0).map(|(_, r)| *r).fold(None, |m: Option<f64>, r| Some(m.map_or(r, |m| m.min(r))));
+        let mine = self.me.as_deref().and_then(|m| self.power.get(&name_key(m)));
+        let theirs = other.and_then(|o| self.power.get(&name_key(o)));
+        let (lvl_diff, gold_diff) = match (mine, theirs) { (Some(a), Some(b)) => (Some(b.0 - a.0), Some(b.1 - a.1)), _ => (None, None) };
+        Sig { hp_min, lvl_diff, gold_diff, since_death: self.my_death.map(|d| now - d), champs }
+    }
 
     /// Replay events from before CLIPCO connected, to know the current kill streaks.
     pub fn prime(&mut self, backlog: &[Value]) {
@@ -139,8 +175,12 @@ impl Detector {
         let side = self.my_team.as_ref().map(|m| if killer_team.as_ref() == Some(m) { "ours" } else { "theirs" });
         let me_assist = assists.iter().any(|a| self.is_me(Some(a)));
         let mine = self.is_me(killer) || self.is_me(victim) || me_assist;
+        let champs: Vec<String> = killer.into_iter().chain(victim).chain(assists.iter().copied()).filter_map(|n| self.info(Some(n)).map(|i| i.0.clone())).collect();
+        let other = if self.is_me(victim) { killer } else { victim };
+        let sig = self.sig(now, other, champs);
+        if self.is_me(victim) { self.my_death = Some(now); }
         let base = |score: f64, tags: Vec<(i32, String, &'static str)>| {
-            let mut m = Moment::new(now, score, tags); m.side = side; m.champ_kill = true; m.mine = mine; m
+            let mut m = Moment::new(now, score, tags); m.side = side; m.champ_kill = true; m.mine = mine; m.sig = sig.clone(); m
         };
         if self.is_me(killer) && self.on("clip_kills") {
             let mut m = base(3.0, vec![(10, format!("Kill on {v}"), "kill")]);
@@ -165,9 +205,12 @@ impl Detector {
         let stolen = ev["Stolen"].as_str().map_or(false, |s| s.eq_ignore_ascii_case("true")) || ev["Stolen"] == true;
         let big = label == "Baron" || label == "Atakhan";
         if mine {
+            let champs = killer.into_iter().chain(ev["Assisters"].as_array().into_iter().flatten().filter_map(Value::as_str)).filter_map(|n| self.info(Some(n)).map(|i| i.0.clone())).collect();
+            let sig = self.sig(now, None, champs);
             let mut m = Moment::new(now, 4.0 + if big { 2.0 } else { 0.0 } - if label == "Void Grubs" { 2.0 } else { 0.0 },
                                     vec![(if big { 50 } else { 30 }, format!("{label} secured"), "objective")]);
             if stolen { m.score += 6.0; m.tags.push((if big { 90 } else { 85 }, format!("{label} steal"), "objective")); }
+            m.sig = sig;
             return Some(m);
         }
         if ours && stolen { let mut m = Moment::new(now, 4.0, vec![(85, format!("{label} steal"), "objective")]); m.involved = false; return Some(m); }
@@ -185,7 +228,11 @@ impl Detector {
             self.burst_at = Some(now);
         }
         if let Some(at) = self.burst_at {
-            if now - at >= 4.0 { self.burst_at = None; self.last_escape = now; return Some(Moment::new(at, 3.0, vec![(35, "Close escape".into(), "escape")])); }
+            if now - at >= 4.0 {
+                self.burst_at = None; self.last_escape = now;
+                let mut m = Moment::new(at, 3.0, vec![(35, "Close escape".into(), "escape")]); m.sig = self.sig(now, None, vec![]);
+                return Some(m);
+            }
         }
         None
     }
@@ -305,7 +352,7 @@ impl Collector {
         let mut seen = vec![];
         for t in &tags { if !seen.contains(&t.1) { seen.push(t.1.clone()); } }
         json!({"title": title, "kind": kind, "kinds": kinds, "score": (score * 10.0).round() / 10.0,
-               "tags": seen, "force": ms.iter().any(|m| m.force), "key_at": best})
+               "tags": seen, "force": ms.iter().any(|m| m.force), "key_at": best, "sig": window_sig(ms)})
     }
 
     fn finish(&self, w: Window) {
@@ -328,6 +375,17 @@ impl Collector {
         all.sort_by(|a, b| a.first.total_cmp(&b.first));
         for w in all { self.finish(w); }
     }
+}
+
+/// One play's signals from its moments: the closest call, the strongest opponent, everyone involved.
+fn window_sig(ms: &[Moment]) -> Value {
+    let r2 = |x: f64| (x * 100.0).round() / 100.0;
+    let min = |f: fn(&Sig) -> Option<f64>| ms.iter().filter_map(|m| f(&m.sig)).reduce(f64::min).map(r2);
+    let max = |f: fn(&Sig) -> Option<f64>| ms.iter().filter_map(|m| f(&m.sig)).reduce(f64::max).map(r2);
+    let mut champs: Vec<&String> = ms.iter().flat_map(|m| m.sig.champs.iter()).collect();
+    champs.sort(); champs.dedup();
+    json!({"hp_min": min(|s| s.hp_min), "lvl_diff": max(|s| s.lvl_diff), "gold_diff": max(|s| s.gold_diff),
+           "since_death": min(|s| s.since_death), "champs": champs.len()})
 }
 
 fn absorb(w: &mut Window, m: Moment) {
@@ -378,5 +436,23 @@ mod tests {
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].2["title"], "Solo kill on Zed");
         assert_eq!((s[0].0, s[0].1), (85.0, 108.0));
+    }
+
+    #[test]
+    fn plays_carry_the_games_signals() {
+        let mut d = Detector::new(Some("Me".into()), &players(), opts());
+        d.set_power(&[json!({"riotId": "Me#EUW", "level": 9, "items": [{"price": 1100, "count": 1}]}),
+                      json!({"riotId": "Foe#EUW", "level": 11, "items": [{"price": 3000, "count": 1}, {"price": 50, "count": 2}]})]);
+        d.on_event(&json!({"EventName": "ChampionKill", "KillerName": "Foe", "VictimName": "Me", "Assisters": []}), 100.0);
+        d.on_health(Some(0.9), 196.0);
+        d.on_health(Some(0.12), 198.0);
+        let m = d.on_event(&json!({"EventName": "ChampionKill", "KillerName": "Me", "VictimName": "Foe", "Assisters": []}), 200.0).unwrap();
+        assert_eq!(m.sig.hp_min, Some(0.12));
+        assert_eq!((m.sig.lvl_diff, m.sig.gold_diff), (Some(2.0), Some(2000.0)));
+        assert_eq!(m.sig.since_death, Some(100.0));
+        assert_eq!(m.sig.champs, vec!["Ahri", "Zed"]);
+        let w = window_sig(&[m]);
+        assert_eq!(w["champs"], 2);
+        assert_eq!(w["hp_min"], 0.12);
     }
 }

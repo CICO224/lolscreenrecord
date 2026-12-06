@@ -29,9 +29,11 @@
   <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10C19.5 15.4 12 20 12 20z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.4L20 18M8.2 15.6L20 6"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></symbol>
   <symbol id="k-kill" viewBox="0 0 24 24"><g transform="rotate(-45 12 12)" fill="currentColor" stroke="none"><path d="M12 .4l3 3.2V14.8H9V3.6z"/><rect x="5.6" y="14.6" width="12.8" height="2.9" rx="1.45"/><rect x="10.7" y="17.2" width="2.6" height="3.8" rx=".7"/><circle cx="12" cy="22" r="1.9"/></g></symbol>
   <symbol id="k-death" viewBox="0 0 24 24"><path fill="currentColor" stroke-width="1.5" fill-rule="evenodd" d="M12 3.5a7 7 0 0 0-7 7c0 2.3 1.1 4 2.8 5.1V19h8.4v-3.4C17.9 14.5 19 12.8 19 10.5a7 7 0 0 0-7-7zM8 10.8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM13 10.8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z"/><path d="M10.5 19v1.8M13.5 19v1.8"/></symbol>
@@ -76,6 +78,7 @@
     <button data-page="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
   </nav>
   <div class="side-status">
+    <div class="sb-job" id="sb-job"><div class="row"><span id="sb-job-label"></span><span id="sb-job-pct"></span></div><span class="upd-bar" id="sb-job-bar"><i></i></span></div>
     <div class="row"><span>Status</span><span id="sb-status">—</span></div>
     <div class="row"><span>CPU</span><span id="sb-cpu">—</span></div>
     <div class="row"><span>Memory</span><span id="sb-mem">—</span></div>
@@ -95,6 +98,7 @@
     </div>
     <div class="banner" id="banner"><svg class="i"><use href="#i-warn"/></svg><span id="banner-text"></span></div>
     <div class="banner full" id="full-banner"><svg class="i"><use href="#i-warn"/></svg><span id="full-text"></span><button class="btn primary" id="full-fix">Choose what to delete</button></div>
+    <div class="banner update busy job" id="job-banner"><svg class="i"><use href="#i-film"/></svg><span class="upd-body"><span id="job-text"></span><span class="upd-bar" id="job-bar"><i></i></span></span></div>
     <div class="banner update" id="update-banner"><svg class="i"><use href="#i-save"/></svg><span class="upd-body"><span id="update-text"></span><span class="upd-bar" id="update-bar"><i id="update-fill"></i></span></span><button class="btn primary" id="update-now">Update now</button></div>
     <button class="details-tog" id="details-tog">Show details</button>
     <div class="tiles" id="tiles">
@@ -125,7 +129,8 @@
       <div class="spacer"></div>
       <div class="seg" id="filter">
         <button data-f="all" class="on">All</button>
-        <button data-f="fav">★ Favorites</button>
+        <button data-f="liked" title="Clips you liked">♥ Liked</button>
+        <button data-f="fav" title="Kept forever, never cleaned up to save space">★ Favorites</button>
         <button data-f="video" title="Highlight videos you made in the editor">Highlight videos</button>
         <button data-f="smart" title="Clips the Smart clipper saved by itself">Smart clips</button>
         <button data-f="mine" title="Clips you saved with the shortcut or your voice">My clips</button>
@@ -181,8 +186,10 @@
     <div class="ed-wrap" id="ed-main" style="display:none">
       <div class="card ed-qnote" id="ed-qnote"></div>
       <div class="ed-fs" id="ed-fs">
-      <div class="card ed-stage">
+      <div class="card ed-stage" id="ed-stage">
         <video id="ed-video" preload="metadata"></video>
+        <canvas id="nt-canvas"></canvas>
+        <div class="nt-tools" id="nt-tools"></div>
         <div class="ed-bar">
           <button class="icon-btn" id="ed-back5" title="Back 5 s (←)"><svg class="i" viewBox="0 0 24 24"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg></button>
           <button class="icon-btn" id="ed-fb" title="Previous frame (,)"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -196,6 +203,8 @@
           <input type="range" class="range sm ed-vol" id="ed-vol" min="0" max="100" step="1" title="Volume (scroll to adjust)">
           <span class="ed-sep"></span>
           <button class="icon-btn" id="ed-undo" title="Undo (Ctrl+Z)"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+          <button class="btn nt-btn" id="nt-mark" title="Mark a part you didn’t like: press at the start, again at the end (M)"><svg class="i"><use href="#i-flag"/></svg> Mark</button>
+          <button class="btn nt-btn" id="nt-draw" title="Draw on the video (D)"><svg class="i"><use href="#i-edit"/></svg> Draw</button>
           <button class="icon-btn" id="rv-show" title="Show what happened"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16M11 10l-2 2 2 2"/></svg></button>
           <button class="icon-btn" id="ed-full" title="Fullscreen (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
         </div>
@@ -367,9 +376,9 @@
         <div class="item"><div class="label">Tighter cuts<small>Trims each play to the action, using the game’s sound, so there’s less walking up and no dead time after</small></div><label class="switch"><input type="checkbox" data-k="smart_tight"><i></i></label></div>
         <div class="item"><div class="label">Cut to the beat<small>Each play ends on one of the song’s drops (needs a song in Settings › Editor)</small></div><label class="switch"><input type="checkbox" data-k="smart_beat"><i></i></label></div>
         </div>
-        <div class="item adv"><div class="label">Learn what I like<small id="taste-note">Favorites, exports and the clips you delete teach it which plays you like</small></div>
+        <div class="item adv"><div class="label">Learn what I like<small id="taste-note">Likes, favorites, exports and the clips you delete teach it which plays you like</small></div>
           <button class="btn" id="taste-reset">Reset</button><label class="switch"><input type="checkbox" data-k="learn"><i></i></label></div>
-        <div class="item adv"><div class="label">Vision model<small id="vision-note">Looks at a few frames of each play after the game to see how much is happening, and helps it learn what you like</small></div><label class="switch"><input type="checkbox" data-k="vision"><i></i></label></div>
+        <div class="item adv"><div class="label">Vision model<small id="vision-note">Looks at a few frames of each play after the game (skipping the scoreboard and shop) to see how much is happening, and helps it learn what you like</small></div><label class="switch"><input type="checkbox" data-k="vision"><i></i></label></div>
         <div class="item adv"><div class="label">Best of the week<small>Every Monday, a montage of last week’s top plays across all your games</small></div>
           <button class="btn" id="weekly-now">Make one now</button><label class="switch"><input type="checkbox" data-k="weekly"><i></i></label></div>
         <p class="sub-foot" id="smart-foot"></p>
@@ -403,6 +412,7 @@
     <div class="pane" data-pane="editor" data-title="Editor" data-color="#af52de" data-icon="i-cut" data-desc="What every new highlight video starts with">
     <h2 data-same="1">Editor</h2>
     <div class="list">
+    <div class="item"><div class="label">Editor<small>Quick and Fine-tune, for making highlight videos. Off: games open straight in Review, which is lighter</small></div><label class="switch"><input type="checkbox" data-k="editor"><i></i></label></div>
     <div class="item"><div class="label">Music<small>The song every new highlight video starts with. You can still change it in the editor</small></div><select class="pop" data-k="editor_music" id="def-music"><option value="">No music</option></select></div>
       <div class="item adv"><div class="label">Music volume</div>
         <input type="range" class="range" id="def-mvol" data-rk="editor_music_volume" min="0" max="100" step="1"><span class="range-val" id="def-mvol-val"></span></div>
@@ -504,7 +514,8 @@
     <div class="bar">
       <input class="name" id="v-name" spellcheck="false">
       <span class="meta" id="v-meta"></span>
-      <button class="icon-btn" id="v-fav" title="Favorite (never auto-deleted)"><svg class="i"><use href="#i-star"/></svg></button>
+      <button class="icon-btn like" id="v-like" title="Like: more plays like this (it can still be cleaned up to save space)"><svg class="i"><use href="#i-heart"/></svg></button>
+      <button class="icon-btn" id="v-fav" title="Favorite: kept forever, never auto-deleted"><svg class="i"><use href="#i-star"/></svg></button>
       <button class="icon-btn" id="v-trim" title="Trim"><svg class="i"><use href="#i-cut"/></svg></button>
       <button class="icon-btn" id="v-editor" title="Edit in Editor"><svg class="i"><use href="#i-edit"/></svg></button>
       <div class="menu-wrap">
@@ -557,6 +568,7 @@
 <script src="/ui/clips.js"></script>
 <script src="/ui/editor.js"></script>
 <script src="/ui/review.js"></script>
+<script src="/ui/notes.js"></script>
 <script src="/ui/preview.js"></script>
 <script src="/ui/settings.js"></script>
 <script src="/ui/command.js"></script>

@@ -59,6 +59,15 @@ pub fn loudness_curve(ffmpeg: &Path, path: &Path, start: f64, length: f64) -> Ve
         .map(|c| if &c[1] == "-inf" { -90.0 } else { c[1].parse::<f64>().unwrap_or(-90.0).max(-90.0) }).collect()
 }
 
+/// How much louder the game got than usual in this stretch: its loudest second minus its median, in dB.
+pub fn audio_lift(curve: &[f64]) -> Option<f64> {
+    if curve.len() < 30 { return None; } // under 3 s: nothing to compare with
+    let mut v = curve.to_vec(); v.sort_by(f64::total_cmp);
+    let typical = v[v.len() / 2];
+    let peak = curve.windows(10).map(|w| w.iter().sum::<f64>() / 10.0).fold(f64::MIN, f64::max);
+    Some(((peak - typical).max(0.0) * 10.0).round() / 10.0)
+}
+
 /// Where the action is: the louder-than-usual stretch around the key second (quiet gaps up to 5 s are
 /// fine), with a lead-in and a tail. Gentle: removes at most half of the build-up, keeps 6 s before and
 /// 3 s after the key second, never shorter than `min_len`. Returns (start, end) inside [0, length].
@@ -94,7 +103,10 @@ pub fn tighten(curve: &[f64], key: f64, length: f64) -> (f64, f64) {
 }
 
 pub fn tighten_parts(ffmpeg: &Path, parts: &mut [Part]) {
-    for p in parts.iter_mut().filter(|p| !p.manual) {
+    let n = parts.len();
+    for (i, p) in parts.iter_mut().enumerate() {
+        crate::progress::report(i as f64 / n as f64);
+        if p.manual { continue; }
         let curve = loudness_curve(ffmpeg, &p.path, p.start, p.length);
         let (a, b) = tighten(&curve, p.key, p.length);
         if b - a < p.length - 0.3 {
@@ -141,7 +153,11 @@ fn dead_flags(stats: &[(f64, f64, f64)], normal: (f64, f64, f64)) -> Vec<bool> {
 /// move plays that are mostly dead time down the list. `dead`: when your HP was 0, in the parts' time base.
 pub fn avoid_dead(parts: &mut [Part], ffmpeg: &Path, dead: &[(f64, f64)]) {
     let rate = 2u32;
-    let stats: Vec<Vec<(f64, f64, f64)>> = parts.iter().map(|p| screen_stats(ffmpeg, &p.path, p.start, p.length, rate)).collect();
+    let n = parts.len();
+    let stats: Vec<Vec<(f64, f64, f64)>> = parts.iter().enumerate().map(|(i, p)| {
+        crate::progress::report(i as f64 / n as f64);
+        screen_stats(ffmpeg, &p.path, p.start, p.length, rate)
+    }).collect();
     let pool: Vec<&(f64, f64, f64)> = stats.iter().flatten().collect();
     if pool.len() < 10 { return; }
     let normal = (median(pool.iter().map(|s| s.0).collect()), median(pool.iter().map(|s| s.1).collect()), median(pool.iter().map(|s| s.2).collect()));
@@ -263,9 +279,12 @@ pub fn beat_sync(parts: &mut [Part], drops: &[f64], card: f64) -> (f64, usize) {
 }
 
 // -- what you like --------------------------------------------------------------------------------
-/// What you keep, favorite, export and share (+) and what you delete or untick (-), per kind of play,
-/// in %LOCALAPPDATA%\CLIPCO\taste.json (the same file as the Python app).
-pub struct Taste { path: PathBuf, data: Mutex<Map<String, Value>>, model: Mutex<Option<KeepModel>> }
+/// What you keep, favorite, share, trim, rename, file, rewatch (+) and delete or untick (-), one opinion per
+/// clip, in %LOCALAPPDATA%\CLIPCO\taste.json. The per-kind "taste" and the keep model both learn from it.
+pub struct Taste { path: PathBuf, data: Mutex<Map<String, Value>>, model: Mutex<Option<KeepModel>>, counts: Mutex<Option<Counts>> }
+
+/// Per kind of play: how much you liked and disliked it (sum of the weights).
+type Counts = std::collections::HashMap<String, (f64, f64)>;
 
 fn kinds_of(v: &Value) -> Vec<String> {
     match v { Value::Array(a) => a.iter().filter_map(|k| k.as_str().map(String::from)).collect(),
@@ -274,56 +293,97 @@ fn kinds_of(v: &Value) -> Vec<String> {
 
 impl Taste {
     pub fn new(path: PathBuf) -> Self {
-        let data = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        let data = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).ok())
             .and_then(|v| if let Value::Object(m) = v { Some(m) } else { None }).unwrap_or_default();
-        Taste { path, data: Mutex::new(data), model: Mutex::new(None) }
+        Taste { path, data: Mutex::new(data), model: Mutex::new(None), counts: Mutex::new(None) }
     }
     fn save(&self, d: &Map<String, Value>) {
         if let Some(p) = self.path.parent() { let _ = std::fs::create_dir_all(p); }
         let _ = std::fs::write(&self.path, Value::Object(d.clone()).to_string());
     }
-    pub fn note(&self, kinds: &Value, weight: f64) {
-        let ks = kinds_of(kinds);
-        if ks.is_empty() { return; }
-        let mut d = self.data.lock();
-        for k in ks {
-            let cur = d.get(&k).and_then(Value::as_array).map(|a| (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0))).unwrap_or((0.0, 0.0));
-            let (mut pos, mut neg) = cur;
-            if weight > 0.0 { pos += weight } else { neg -= weight }
-            d.insert(k, json!([(pos * 100.0).round() / 100.0, (neg * 100.0).round() / 100.0]));
+    fn examples(&self) -> Vec<Value> { self.data.lock().get("_examples").and_then(Value::as_array).cloned().unwrap_or_default() }
+
+    fn counts(&self) -> Counts {
+        if let Some(c) = self.counts.lock().as_ref() { return c.clone(); }
+        let mut c = Counts::new();
+        for e in self.examples() {
+            let (y, w) = (e["y"].as_f64().unwrap_or(0.0) > 0.0, e["w"].as_f64().unwrap_or(1.0).abs());
+            for k in kinds_of(&e["s"]["kinds"]) { let s = c.entry(k).or_default(); if y { s.0 += w } else { s.1 += w } }
         }
-        self.save(&d);
+        *self.counts.lock() = Some(c.clone());
+        c
     }
-    /// 0.6..1.6: how much more (or less) you seem to like this kind of play.
+    /// 0.6..1.6: how much more (or less) you like this kind of play than the others. Relative, so deleting a
+    /// lot of everything doesn't push every kind down; a kind with no opinions yet stays at 1.
     pub fn factor(&self, kinds: &Value) -> f64 {
         let ks = kinds_of(kinds);
-        if ks.is_empty() { return 1.0; }
-        let d = self.data.lock();
-        let f = ks.iter().map(|k| { let a = d.get(k).and_then(Value::as_array);
-            let (p, n) = a.map(|a| (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0))).unwrap_or((0.0, 0.0)); (p + 3.0) / (n + 3.0) })
-            .fold(f64::MIN, f64::max);
-        (f.sqrt().clamp(0.6, 1.6) * 100.0).round() / 100.0
+        let c = self.counts();
+        if ks.is_empty() || !ks.iter().any(|k| c.contains_key(k)) { return 1.0; }
+        let ratio = |k: &str| c.get(k).map_or(1.0, |(p, n)| (p + 3.0) / (n + 3.0));
+        // the middle: the geometric mean over the kinds you've rated, plus one neutral "unknown" kind
+        let lns: Vec<f64> = c.keys().map(|k| ratio(k).ln()).chain([0.0]).collect();
+        let mid = (lns.iter().sum::<f64>() / lns.len() as f64).exp();
+        let f = ks.iter().filter(|k| c.contains_key(*k)).map(|k| ratio(k)).fold(f64::MIN, f64::max);
+        ((f / mid).sqrt().clamp(0.6, 1.6) * 100.0).round() / 100.0
     }
     pub fn summary(&self) -> Value {
-        let keys: Vec<String> = self.data.lock().keys().filter(|k| KINDS.contains(&k.as_str())).cloned().collect();
+        let mut keys: Vec<String> = self.counts().into_keys().collect();
+        keys.sort();
         Value::Object(keys.into_iter().map(|k| { let f = self.factor(&json!(k)); (k, json!(f)) }).collect())
     }
-    pub fn reset(&self) { let mut d = self.data.lock(); d.clear(); self.save(&d); *self.model.lock() = Some(KeepModel::default()); }
+    pub fn reset(&self) {
+        let mut d = self.data.lock(); d.clear(); self.save(&d);
+        *self.model.lock() = Some(KeepModel::default()); *self.counts.lock() = None;
+    }
 
-    pub fn add_example(&self, item: &Value, weight: f64, key: &str) {
-        let ex = json!({"y": if weight > 0.0 { 1 } else { 0 }, "w": weight.abs(), "s": summarize(item), "key": key, "t": crate::capture::now().round()});
+    /// Your opinion of a clip or a moment. One per clip: a delete or untick replaces anything before it,
+    /// while a like only replaces a weaker like (watching a favorite again doesn't water it down).
+    /// Returns false when nothing changed.
+    pub fn add_example(&self, item: &Value, weight: f64, key: &str) -> bool {
+        self.add_examples(&[(item.clone(), weight, key.to_string())]) > 0
+    }
+    pub fn add_examples(&self, items: &[(Value, f64, String)]) -> usize {
+        let mut changed = 0;
         {
             let mut d = self.data.lock();
             let exs = d.entry("_examples").or_insert_with(|| json!([])).as_array_mut().unwrap();
-            if !key.is_empty() { exs.retain(|e| e["key"] != key); } // the latest opinion on a clip wins
-            exs.push(ex);
+            for (item, weight, key) in items {
+                if *weight == 0.0 { continue; }
+                let like = *weight > 0.0;
+                let old = (!key.is_empty()).then(|| exs.iter().find(|e| e["key"] == key.as_str())).flatten();
+                if like && old.map_or(false, |o| o["y"].as_i64().unwrap_or(0) > 0 && o["w"].as_f64().unwrap_or(0.0) >= *weight) { continue; }
+                let vis = old.map(|o| o["s"]["vis"].clone()).filter(|v| !v.is_null());
+                let mut s = summarize(item);
+                if s.get("vis").is_none() { if let Some(v) = vis { s["vis"] = v; } }
+                if !key.is_empty() { exs.retain(|e| e["key"] != key.as_str()); }
+                exs.push(json!({"y": if like { 1 } else { 0 }, "w": weight.abs(), "s": s, "key": key, "t": crate::capture::now().round()}));
+                changed += 1;
+            }
             let n = exs.len(); if n > 1000 { exs.drain(..n - 1000); }
+            if changed > 0 { let snapshot = d.clone(); self.save(&snapshot); }
+        }
+        if changed > 0 { self.retrain(); }
+        changed
+    }
+    /// You took a like back (unliked or unfavorited): the clip has no opinion again. A dislike stays.
+    pub fn forget_like(&self, key: &str) {
+        {
+            let mut d = self.data.lock();
+            let Some(exs) = d.get_mut("_examples").and_then(Value::as_array_mut) else { return };
+            let n = exs.len();
+            exs.retain(|e| !(e["key"] == key && e["y"].as_i64().unwrap_or(0) > 0));
+            if exs.len() == n { return; }
             let snapshot = d.clone(); self.save(&snapshot);
         }
         self.retrain();
     }
+    /// Has this clip had an opinion yet? (any, or one seen by the vision model)
+    pub fn has_example(&self, key: &str) -> bool { self.examples().iter().any(|e| e["key"] == key) }
+    pub fn has_visual(&self, key: &str) -> bool { self.examples().iter().any(|e| e["key"] == key && current_vis(&e["s"])) }
+
     fn retrain(&self) {
-        let exs: Vec<Value> = self.data.lock().get("_examples").and_then(Value::as_array).cloned().unwrap_or_default();
+        let exs = self.examples();
+        *self.counts.lock() = None;
         let mut m = KeepModel::default(); m.train(&exs);
         *self.model.lock() = Some(m);
     }
@@ -345,12 +405,13 @@ impl Taste {
         self.model.lock().as_ref().and_then(|m| m.predict(&summarize(item)))
     }
     pub fn model_info(&self) -> Value {
-        let d = self.data.lock();
-        let exs = d.get("_examples").and_then(Value::as_array).cloned().unwrap_or_default();
+        let exs = self.examples();
+        if self.model.lock().is_none() { self.retrain(); }
         let m = self.model.lock();
         json!({"examples": exs.len(), "liked": exs.iter().filter(|e| e["y"].as_i64().unwrap_or(0) > 0).count(),
                "trained": m.as_ref().map_or(false, |m| m.w.is_some()), "accuracy": m.as_ref().map_or(0.0, |m| m.accuracy),
-               "with_vision": exs.iter().filter(|e| e["s"].get("vis").is_some()).count()})
+               "baseline": m.as_ref().map_or(0.0, |m| m.baseline),
+               "with_vision": exs.iter().filter(|e| current_vis(&e["s"])).count()})
     }
 }
 
@@ -362,10 +423,18 @@ pub fn summarize(item: &Value) -> Value {
         "length": item["length"].as_f64().or(item["duration"].as_f64()).unwrap_or(0.0),
         "minute": item["game_time"].as_f64().unwrap_or(0.0) / 60.0});
     if !item["vis"].is_null() { s["vis"] = item["vis"].clone(); }
+    if item["sig"].is_object() { s["sig"] = item["sig"].clone(); }
     s
 }
 
-const FEATURES: usize = 20; // k_* (6), score, multikill, shutdown, solo, outplay, steal, ace, length, minute, has_vis, motion, flash, color, looks_liked
+// k_* (6), score, multikill, shutdown, solo, outplay, steal, ace, length, minute, has_vis, motion, flash, color, looks_liked,
+// then the play's signals: has_sig, close call, level gap, gold gap, time since your death, players in it,
+// has_mic, mic lift, has_game_audio, game lift, then what CLIP saw: has_clip, busy, flashy, dead screen
+const FEATURES: usize = 34;
+const VISION_MODEL: &str = "clip-b32";
+
+/// Was this play looked at by the current vision model? (Older fingerprints aren't comparable.)
+fn current_vis(s: &Value) -> bool { s["vis"]["model"] == VISION_MODEL }
 
 fn cos(a: &[f64], b: &[f64]) -> f64 {
     let d: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
@@ -373,7 +442,10 @@ fn cos(a: &[f64], b: &[f64]) -> f64 {
     if n == 0.0 { d } else { d / n }
 }
 
-fn emb(v: &Value) -> Option<Vec<f64>> { v["vis"]["emb"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()) }
+fn emb(v: &Value) -> Option<Vec<f64>> {
+    if !current_vis(v) { return None; }
+    v["vis"]["emb"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect())
+}
 
 fn features(s: &Value, centroids: &(Option<Vec<f64>>, Option<Vec<f64>>)) -> Vec<f64> {
     let mut f = vec![0.0; FEATURES];
@@ -390,54 +462,98 @@ fn features(s: &Value, centroids: &(Option<Vec<f64>>, Option<Vec<f64>>)) -> Vec<
     f[13] = (s["length"].as_f64().unwrap_or(0.0) / 60.0).min(2.0);
     f[14] = (s["minute"].as_f64().unwrap_or(0.0) / 40.0).min(1.5);
     if let Some(vis) = s.get("vis").filter(|v| v.is_object()) {
-        f[15] = 1.0; f[16] = vis["motion"].as_f64().unwrap_or(0.0); f[17] = vis["flash"].as_f64().unwrap_or(0.0); f[18] = vis["color"].as_f64().unwrap_or(0.0);
+        // no motion: the scoreboard or shop covered nearly all of it, so it counts as unseen (not as a dull play)
+        if let Some(m) = vis["motion"].as_f64() {
+            f[15] = 1.0; f[16] = m; f[17] = vis["flash"].as_f64().unwrap_or(0.0); f[18] = vis["color"].as_f64().unwrap_or(0.0);
+        }
         if let Some(e) = emb(s) {
             f[19] = centroids.0.as_ref().map_or(0.0, |p| cos(&e, p)) - centroids.1.as_ref().map_or(0.0, |n| cos(&e, n));
         }
+        if current_vis(s) && vis["busy"].is_number() {
+            let sc = |k: &str| (vis[k].as_f64().unwrap_or(0.0) / 5.0).clamp(-1.5, 1.5);   // about +-5 is a clear call
+            f[30] = 1.0; f[31] = sc("busy"); f[32] = sc("flashy"); f[33] = sc("dead");
+        }
+    }
+    if let Some(sig) = s.get("sig").filter(|v| v.is_object()) {
+        let num = |k: &str| sig[k].as_f64();
+        f[20] = 1.0;
+        f[21] = num("hp_min").map_or(0.0, |h| 1.0 - h.clamp(0.0, 1.0));                // how close you came to dying
+        f[22] = num("lvl_diff").map_or(0.0, |d| (d / 3.0).clamp(-1.0, 1.0));            // beat someone stronger
+        f[23] = num("gold_diff").map_or(0.0, |d| (d / 3000.0).clamp(-1.0, 1.0));
+        f[24] = num("since_death").map_or(1.0, |t| (t / 600.0).min(1.0));                // just back from dying
+        f[25] = (num("champs").unwrap_or(0.0) / 10.0).min(1.0);                           // how big the fight was
+        if let Some(m) = num("mic") { f[26] = 1.0; f[27] = (m / 20.0).clamp(0.0, 1.5); } // you got loud
+        if let Some(g) = num("game") { f[28] = 1.0; f[29] = (g / 20.0).clamp(0.0, 1.5); } // the game got loud
     }
     f
 }
 
-/// Logistic regression on your own examples: about 20 numbers, trained in milliseconds.
+/// Logistic regression on your own examples: about 20 numbers, trained in milliseconds. Likes and dislikes
+/// count equally in total (you delete far more than you favorite), and the accuracy it reports is on plays
+/// it didn't learn from (5-fold cross-validation), next to what always guessing the commoner answer gets.
 #[derive(Default)]
-pub struct KeepModel { w: Option<Vec<f64>>, centroids: (Option<Vec<f64>>, Option<Vec<f64>>), accuracy: f64 }
+pub struct KeepModel { w: Option<Vec<f64>>, centroids: (Option<Vec<f64>>, Option<Vec<f64>>), accuracy: f64, baseline: f64 }
+
+fn centroid(es: &[&Value]) -> Option<Vec<f64>> {
+    let embs: Vec<Vec<f64>> = es.iter().filter_map(|e| emb(&e["s"])).collect();
+    if embs.is_empty() { return None; }
+    let n = embs[0].len();
+    Some((0..n).map(|j| embs.iter().map(|e| e.get(j).copied().unwrap_or(0.0)).sum::<f64>() / embs.len() as f64).collect())
+}
+
+fn sigmoid(w: &[f64], x: &[f64]) -> f64 { 1.0 / (1.0 + (-w.iter().zip(x).map(|(a, b)| a * b).sum::<f64>().clamp(-30.0, 30.0)).exp()) }
+
+/// Fit on these examples: (weights, centroids).
+fn fit(examples: &[&Value]) -> (Vec<f64>, (Option<Vec<f64>>, Option<Vec<f64>>)) {
+    let liked = |e: &&Value| e["y"].as_f64().unwrap_or(0.0) > 0.0;
+    let pos: Vec<&Value> = examples.iter().copied().filter(liked).collect();
+    let neg: Vec<&Value> = examples.iter().copied().filter(|e| !liked(e)).collect();
+    let cents = (centroid(&pos), centroid(&neg));
+    let x: Vec<Vec<f64>> = examples.iter().map(|e| { let mut f = features(&e["s"], &cents); f.push(1.0); f }).collect();
+    let y: Vec<f64> = examples.iter().map(|e| if liked(e) { 1.0 } else { 0.0 }).collect();
+    let raw = |e: &Value| e["w"].as_f64().unwrap_or(1.0).abs();
+    let (pw, nw) = (pos.iter().map(|e| raw(e)).sum::<f64>().max(1e-9), neg.iter().map(|e| raw(e)).sum::<f64>().max(1e-9));
+    let wt: Vec<f64> = examples.iter().map(|e| raw(e) / if liked(e) { pw } else { nw }).collect(); // each side sums to 1
+    let mut w = vec![0.0; FEATURES + 1];
+    for _ in 0..400 {
+        let mut grad = vec![0.0; w.len()];
+        for ((xi, yi), wi) in x.iter().zip(&y).zip(&wt) {
+            let err = (sigmoid(&w, xi) - yi) * wi;
+            for (g, xj) in grad.iter_mut().zip(xi) { *g += err * xj; }
+        }
+        for (wj, g) in w.iter_mut().zip(&grad) { *wj -= 0.5 * (g / 2.0 + 0.01 * *wj); }
+    }
+    (w, cents)
+}
 
 impl KeepModel {
     fn train(&mut self, examples: &[Value]) -> bool {
-        let pos: Vec<&Value> = examples.iter().filter(|e| e["y"].as_f64().unwrap_or(0.0) > 0.0).collect();
-        let neg: Vec<&Value> = examples.iter().filter(|e| e["y"].as_f64().unwrap_or(0.0) <= 0.0).collect();
-        if examples.len() < 20 || pos.len() < 5 || neg.len() < 5 { self.w = None; return false; }
-        let centroid = |es: &[&Value]| -> Option<Vec<f64>> {
-            let embs: Vec<Vec<f64>> = es.iter().filter_map(|e| emb(&e["s"])).collect();
-            if embs.is_empty() { return None; }
-            let n = embs[0].len();
-            Some((0..n).map(|j| embs.iter().map(|e| e.get(j).copied().unwrap_or(0.0)).sum::<f64>() / embs.len() as f64).collect())
-        };
-        self.centroids = (centroid(&pos), centroid(&neg));
-        let x: Vec<Vec<f64>> = examples.iter().map(|e| { let mut f = features(&e["s"], &self.centroids); f.push(1.0); f }).collect();
-        let y: Vec<f64> = examples.iter().map(|e| if e["y"].as_f64().unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 }).collect();
-        let wt: Vec<f64> = examples.iter().map(|e| e["w"].as_f64().unwrap_or(1.0).abs()).collect();
-        let tot: f64 = wt.iter().sum::<f64>().max(1e-9);
-        let mut w = vec![0.0; FEATURES + 1];
-        for _ in 0..400 {
-            let mut grad = vec![0.0; w.len()];
-            for ((xi, yi), wi) in x.iter().zip(&y).zip(&wt) {
-                let z: f64 = w.iter().zip(xi).map(|(a, b)| a * b).sum::<f64>().clamp(-30.0, 30.0);
-                let err = (1.0 / (1.0 + (-z).exp()) - yi) * wi;
-                for (g, xj) in grad.iter_mut().zip(xi) { *g += err * xj; }
+        let liked = |e: &Value| e["y"].as_f64().unwrap_or(0.0) > 0.0;
+        let pos = examples.iter().filter(|e| liked(e)).count();
+        let neg = examples.len() - pos;
+        if examples.len() < 20 || pos < 5 || neg < 5 { self.w = None; return false; }
+        // accuracy on unseen plays: each fifth is guessed by a model trained on the other four
+        let (mut right, mut seen) = (0, 0);
+        for fold in 0..5 {
+            let train: Vec<&Value> = examples.iter().enumerate().filter(|(i, _)| i % 5 != fold).map(|(_, e)| e).collect();
+            let (w, cents) = fit(&train);
+            for e in examples.iter().enumerate().filter(|(i, _)| i % 5 == fold).map(|(_, e)| e) {
+                let mut f = features(&e["s"], &cents); f.push(1.0);
+                if (sigmoid(&w, &f) >= 0.5) == liked(e) { right += 1; }
+                seen += 1;
             }
-            for (wj, g) in w.iter_mut().zip(&grad) { *wj -= 0.5 * (g / tot + 0.01 * *wj); }
         }
-        let p = |xi: &Vec<f64>| 1.0 / (1.0 + (-w.iter().zip(xi).map(|(a, b)| a * b).sum::<f64>().clamp(-30.0, 30.0)).exp());
-        let right = x.iter().zip(&y).filter(|(xi, yi)| (p(xi) >= 0.5) == (**yi > 0.5)).count();
-        self.accuracy = (right as f64 / x.len() as f64 * 100.0).round() / 100.0;
-        self.w = Some(w);
+        self.accuracy = (right as f64 / seen.max(1) as f64 * 100.0).round() / 100.0;
+        self.baseline = (pos.max(neg) as f64 / examples.len() as f64 * 100.0).round() / 100.0;
+        let all: Vec<&Value> = examples.iter().collect();
+        let (w, cents) = fit(&all);
+        self.w = Some(w); self.centroids = cents;
         true
     }
     fn predict(&self, s: &Value) -> Option<f64> {
         let w = self.w.as_ref()?;
         let mut f = features(s, &self.centroids); f.push(1.0);
-        Some(1.0 / (1.0 + (-w.iter().zip(&f).map(|(a, b)| a * b).sum::<f64>().clamp(-30.0, 30.0)).exp()))
+        Some(sigmoid(w, &f))
     }
 }
 
@@ -472,14 +588,100 @@ mod tests {
         assert!(hits >= 1);
     }
 
+    fn fresh(name: &str) -> Taste {
+        let t = Taste::new(std::env::temp_dir().join(format!("clipco-taste-{name}-{}.json", std::process::id())));
+        t.reset(); t
+    }
+    fn rate(t: &Taste, kind: &str, n: usize, w: f64, tag: &str) {
+        let items: Vec<(Value, f64, String)> = (0..n).map(|i| (json!({"kind": kind, "score": 3.0, "tags": [tag], "duration": 30.0}), w, format!("{kind}{tag}{w}-{i}"))).collect();
+        t.add_examples(&items);
+    }
+
     #[test]
-    fn taste_factor_like_the_python_app() {
-        let t = Taste::new(std::env::temp_dir().join(format!("clipco-taste-{}.json", std::process::id())));
-        t.reset();
-        for _ in 0..6 { t.note(&json!("kill"), 1.0); }
-        assert_eq!(t.factor(&json!(["kill"])), 1.6); // sqrt((6+3)/3) = 1.73 -> capped
-        t.note(&json!("death"), -1.0);
-        assert_eq!(t.factor(&json!("death")), 0.87);
+    fn taste_is_relative() {
+        let t = fresh("rel");
+        rate(&t, "kill", 6, 1.0, "");
+        assert_eq!(t.factor(&json!(["kill"])), 1.32); // sqrt(3 / sqrt(3)): liked, against a neutral middle
+        rate(&t, "death", 1, -1.0, "");
+        assert_eq!(t.factor(&json!("death")), 0.76);
+        assert_eq!(t.factor(&json!("kill")), 1.51);
         assert_eq!(t.factor(&json!("nothing")), 1.0);
+        assert_eq!(t.factor(&json!("escape")), 1.0); // no opinions on it yet
+    }
+
+    #[test]
+    fn deleting_everything_still_tells_kinds_apart() {
+        // what one real library looked like: 88 deletes, no likes
+        let t = fresh("del");
+        for (k, n) in [("fight", 43), ("assist", 24), ("kill", 13), ("objective", 6), ("escape", 2)] { rate(&t, k, n, -1.0, ""); }
+        let f = |k: &str| t.factor(&json!(k));
+        assert!(f("fight") < f("assist") && f("assist") < f("kill") && f("kill") < f("objective") && f("objective") < f("escape"));
+        assert!(f("escape") > 1.0 && f("kill") > 0.6, "{} {}", f("escape"), f("kill"));
+    }
+
+    #[test]
+    fn one_opinion_per_clip() {
+        let t = fresh("one");
+        let clip = json!({"kind": "kill", "score": 3.0});
+        assert!(t.add_example(&clip, 1.0, "a.mp4"));            // favorite
+        assert!(!t.add_example(&clip, 0.3, "a.mp4"));           // watching it again doesn't water it down
+        assert_eq!(t.counts().get("kill").copied(), Some((1.0, 0.0)));
+        assert!(t.add_example(&clip, -1.0, "a.mp4"));           // deleted after all
+        assert_eq!(t.counts().get("kill").copied(), Some((0.0, 1.0)));
+        assert!(t.has_example("a.mp4") && !t.has_example("b.mp4"));
+        // a like taken back: no opinion again (a dislike isn't touched)
+        assert!(t.add_example(&clip, 1.0, "b.mp4"));             // liked
+        t.forget_like("b.mp4");
+        assert!(!t.has_example("b.mp4"));
+        t.forget_like("a.mp4");
+        assert_eq!(t.counts().get("kill").copied(), Some((0.0, 1.0)));
+    }
+
+    #[test]
+    fn keep_model_learns_from_few_likes() {
+        let t = fresh("km");
+        rate(&t, "fight", 60, -1.0, "Teamfight traded 2-2");
+        rate(&t, "kill", 8, 1.0, "Outplay on Zed");
+        let info = t.model_info();
+        assert_eq!(info["trained"], true);
+        assert!(info["accuracy"].as_f64().unwrap() > info["baseline"].as_f64().unwrap(), "{info}");
+        let like = t.keep_chance(&json!({"kind": "kill", "score": 3.0, "tags": ["Outplay on Ahri"], "duration": 30.0})).unwrap();
+        let dislike = t.keep_chance(&json!({"kind": "fight", "score": 3.0, "tags": ["Teamfight traded 1-1"], "duration": 30.0})).unwrap();
+        assert!(like > 0.5 && dislike < 0.5, "{like} {dislike}");
+    }
+
+    #[test]
+    fn keep_model_hears_you_yell() {
+        let t = fresh("mic");
+        let items: Vec<(Value, f64, String)> = (0..40).map(|i| {
+            let loud = i % 4 == 0;
+            (json!({"kind": "fight", "score": 4.0, "tags": ["Teamfight won 3-2"], "duration": 30.0,
+                    "sig": {"hp_min": 0.5, "champs": 6, "mic": if loud { 22.0 } else { 2.0 }, "game": 12.0}}), if loud { 1.0 } else { -1.0 }, format!("m{i}"))
+        }).collect();
+        t.add_examples(&items);
+        let chance = |mic: f64| t.keep_chance(&json!({"kind": "fight", "score": 4.0, "tags": ["Teamfight won 3-2"], "duration": 30.0,
+                                                      "sig": {"hp_min": 0.5, "champs": 6, "mic": mic, "game": 12.0}})).unwrap();
+        assert!(chance(25.0) > 0.6 && chance(1.0) < 0.4, "{} {}", chance(25.0), chance(1.0));
+        assert!(t.model_info()["accuracy"].as_f64().unwrap() >= 0.9);
+    }
+
+    #[test]
+    fn scoreboard_and_old_fingerprints_dont_count() {
+        let cent = (Some(vec![1.0, 0.0]), Some(vec![0.0, 1.0]));
+        let play = |vis: Value| features(&summarize(&json!({"kind": "kill", "score": 3.0, "vis": vis})), &cent);
+        // the scoreboard covered nearly all of it: as if unseen, not a dull play
+        let covered = play(json!({"model": "clip-b32", "seen": 0.17, "emb": [1.0, 0.0], "color": 0.4, "busy": 3.0, "flashy": 1.0, "dead": 0.2}));
+        let unseen = play(Value::Null);
+        assert_eq!(covered[15..19], unseen[15..19]);
+        assert!(covered[19] > 0.9 && covered[30] == 1.0);
+        // MobileNet fingerprints (before 1.21.4) aren't comparable with CLIP's
+        let old = play(json!({"emb": [1.0, 0.0], "motion": 0.4, "flash": 0.1, "color": 0.4}));
+        assert_eq!((old[15], old[19], old[30]), (1.0, 0.0, 0.0));
+        let t = fresh("oldvis");
+        t.add_examples(&[(json!({"kind": "kill", "score": 3.0}), 1.0, "k".into())]);
+        t.add_visual("k", json!({"emb": [1.0, 0.0], "motion": 0.4}));
+        assert!(!t.has_visual("k"), "an old fingerprint is looked at again with CLIP");
+        t.add_visual("k", json!({"model": "clip-b32", "emb": [1.0, 0.0], "motion": 0.4}));
+        assert!(t.has_visual("k"));
     }
 }

@@ -103,6 +103,12 @@ $('#accent-hex').addEventListener('keydown', e => { if (e.key === 'Enter') e.tar
 $$('#accents button').forEach(b => b.onclick = () => { applyLook(S.appearance, b.dataset.accent); set('accent', b.dataset.accent); });
 function renderSettings() {
   applyLook(S.appearance, S.accent);
+  { // Editor off: the page is just Review
+    const on = S.editor !== false, nav = $('nav [data-page="editor"] span');
+    if (nav) { nav.textContent = on ? 'Editor' : 'Review'; nav.previousElementSibling.innerHTML = `<use href="#i-${on ? 'cut' : 'look'}"/>`; }
+    $$('[data-pane="editor"] .item').forEach((it, i) => { if (i) it.style.display = on ? '' : 'none'; });
+    if (typeof ED !== 'undefined' && !ED && $('#editor').classList.contains('on')) showEditorHome();
+  }
   document.documentElement.classList.toggle('compact', S.density === 'compact');
   // the Smart clipper's own settings: dimmed (still editable) while it's off
   // a mode's own settings only show while it's on
@@ -113,12 +119,13 @@ function renderSettings() {
   { // what it has learned: kinds you like more or less than average
     const t = O.taste || {}, names = { kill: 'kills', fight: 'teamfights', objective: 'objectives', escape: 'escapes', assist: 'assists', death: 'deaths' };
     const more = Object.keys(t).filter(k => t[k] >= 1.15).map(k => names[k]), less = Object.keys(t).filter(k => t[k] <= 0.87).map(k => names[k]);
+    const why = [more.length && `You like ${more.join(', ')} more`, less.length && `${less.join(', ')} less`].filter(Boolean).join('; ');
+    const km = O.keep_model || {}, disliked = (km.examples || 0) - (km.liked || 0);
+    const model = km.trained
+      ? `Your model guesses right ${Math.round(km.accuracy * 100)}% of the time on plays it hasn't learned from (always guessing the same would get ${Math.round((km.baseline || 0) * 100)}%). Learned from ${km.examples} plays, ${km.liked} liked${km.with_vision ? `, ${km.with_vision} seen by the vision model` : ''}`
+      : km.examples ? `Your model starts once it has 5 liked and 5 disliked plays (so far ${km.liked} liked, ${disliked} disliked)` : '';
     $('#taste-note').textContent = !S.learn ? 'Off: every kind of play is scored the same'
-      : more.length || less.length ? [more.length && `You like ${more.join(', ')} more`, less.length && `${less.join(', ')} less`].filter(Boolean).join('; ') + '. It keeps learning from your favorites, exports and deletes'
-      : 'Favorites, exports and the clips you delete teach it which plays you like';
-    const km = O.keep_model || {};
-    if (S.learn && km.trained) $('#taste-note').textContent = `Personal model trained on ${km.examples} plays you rated (${km.liked} liked, ${Math.round(km.accuracy * 100)}% right on them)${km.with_vision ? `, ${km.with_vision} seen by the vision model` : ''}. It keeps learning`;
-    else if (S.learn && km.examples) $('#taste-note').textContent = ($('#taste-note').textContent.replace(/\.$/, '')) + `. Personal model: ${km.examples} of 20 plays rated (keep favoriting, exporting and deleting)`;
+      : [why, model, 'Favorites, sharing, trimming, renaming, folders, watching to the end and clips you keep count as likes; deletes as dislikes'].filter(Boolean).join('. ');
     $('#taste-reset').style.display = S.learn && (Object.keys(t).length || km.examples) ? '' : 'none';
     $('#weekly-now').style.display = S.weekly ? '' : 'none';
   }
@@ -345,12 +352,12 @@ function voiceUI(v) {
 // vision model: download progress, then what it costs (from the 1 s state poll)
 function visionUI(v) {
   const n = $('#vision-note'); if (!n) return;
-  const base = 'Looks at a few frames of each play after the game to see how much is happening, and helps it learn what you like';
+  const base = 'Looks at a few frames of each play after the game (skipping the scoreboard and shop) to see how much is happening, and helps it learn what you like';
   n.classList.toggle('warn', !!(S.vision && v && v.status === 'error'));
-  n.textContent = !S.vision || !v ? base + '. About 120 MB while it runs, only after a game, then it closes; 55 MB download the first time'
+  n.textContent = !S.vision || !v ? base + '. About 190 MB while it runs, only after a game, then it closes; 130 MB download the first time'
     : v.status === 'downloading' ? `Downloading the vision model… ${Math.round(v.progress * 100)}%`
     : v.status === 'error' ? `Couldn’t download it: ${v.error}. Turn it off and on to try again`
-    : 'Ready. Runs after each game for about half a second per play, using about 120 MB, then closes';
+    : 'Ready. Runs after each game for about 1.5 seconds per play, using about 190 MB, then closes';
 }
 
 /* ---------- simple first, advanced one click away ----------

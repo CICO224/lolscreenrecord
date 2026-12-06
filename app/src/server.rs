@@ -225,10 +225,12 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
         "/api/clip/folder" => {
             let ids: Vec<String> = body.get("ids").and_then(Value::as_array).into_iter().flatten()
                 .filter_map(|v| v.as_str().map(String::from)).take(500).collect();
-            ok(app.library().set_folder(&ids, &s(&body, "folder")))
+            ok(app.file_clips(&ids, &s(&body, "folder")))
         }
         "/api/clip/favorite" => { app.set_favorite(&s(&body, "id"), body.get("fav").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
-        "/api/clip/rename" => { app.library().rename(&s(&body, "id"), &s(&body, "title")); ok(true) }
+        "/api/clip/like" => { app.set_liked(&s(&body, "id"), body.get("liked").and_then(Value::as_bool).unwrap_or(false)); ok(true) }
+        "/api/clip/rename" => { app.rename_clip(&s(&body, "id"), &s(&body, "title")); ok(true) }
+        "/api/clip/watched" => { app.watched_clip(&s(&body, "id")); ok(true) }
         "/api/clip/delete" => { app.delete_clip(&s(&body, "id")); ok(true) }
         "/api/clip/edit" => {
             let id = s(&body, "id");
@@ -278,6 +280,15 @@ async fn post(cx: Ctx, path: &str, body: Map<String, Value>) -> Response {
             let url = crate::lcu::opgg_url(&region, &s(&body, "name"), &s(&body, "tag"));
             if let Some(u) = &url { winutil::open_url(u); }
             ok(url.is_some())
+        }
+        "/api/game/notes" => {
+            let key = s(&body, "game");
+            let lib = app.library();
+            if lib.game(&key).is_none() { return json_resp(json!({"ok": false})); }
+            let notes = crate::notes::clean(&body["notes"]);
+            let mut i = serde_json::Map::new(); i.insert("notes".into(), json!(notes));
+            lib.set_game(&key, i);
+            json_resp(json!({"ok": true, "notes": notes}))
         }
         "/api/game/keep" => ok(app.keep_game(&s(&body, "game"), body.get("keep").and_then(Value::as_bool).unwrap_or(false))),
         "/api/storage/clean" => { let w = s(&body, "what"); json_resp(json!({"removed": blocking(move || app.clean(&w)).await})) }

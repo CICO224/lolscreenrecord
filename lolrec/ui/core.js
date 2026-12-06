@@ -38,7 +38,7 @@ function clipCat(c) {
   return 'smart';
 }
 const badgeKind = c => (clipCat(c) === 'video' ? 'video' : c.kind);
-const matches = (c, f) => f === 'all' || (f === 'fav' ? !!c.fav : clipCat(c) === f);
+const matches = (c, f) => f === 'all' || (f === 'fav' ? !!c.fav : f === 'liked' ? !!c.liked : clipCat(c) === f);
 
 /* ---------- navigation ---------- */
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));
@@ -118,8 +118,8 @@ function render(s) {
     $('#update-fill').style.width = (up.stage === 'install' ? 100 : pct || 0) + '%';
   } else if (s.update) $('#update-text').textContent = `CLIPCO ${s.update.version} is available.`;
   if (s.version) $('#app-version').textContent = s.version;
-  const banner = s.error || (up && s.busy === up.label ? null : s.busy); // the update banner shows its own progress
-  $('#banner').classList.toggle('show', !!banner); $('#banner-text').textContent = banner || '';
+  $('#banner').classList.toggle('show', !!s.error); $('#banner-text').textContent = s.error || '';
+  showJob(up && s.job && s.job.label === up.label ? null : s.job); // the update banner shows its own progress
 
   setHTML($('#t-cpu'), `${s.cpu.toFixed(1)}<em>%</em>`);
   setHTML($('#t-mem'), `${s.memory}<em>MB</em>`);
@@ -158,6 +158,31 @@ $('#save-btn').onclick = async () => { const r = await api.post('/api/clip/save'
 
 // "name this" dialog; resolves to the typed text, or null when cancelled.
 // opts: { text, icon (symbol id), placeholder, validate(v) -> error message or '' }
+/* background work (making a video, saving the game, uploading…): a progress bar on Now and in the sidebar */
+function jobText(j) {
+  if (j.progress == null) return '';
+  const pct = Math.floor(j.progress * 100);
+  // time left from the pace so far, once there's enough of it to go by
+  const left = j.progress > .04 && j.elapsed > 4 ? j.elapsed * (1 - j.progress) / j.progress : null;
+  const eta = left == null ? '' : left < 60 ? ` · about ${Math.max(5, Math.round(left / 5) * 5)} s left` : ` · about ${Math.round(left / 60)} min left`;
+  return `${pct}%${eta}`;
+}
+function showJob(j) {
+  const on = !!j, label = on ? j.label + (j.more ? ` (+${j.more} more)` : '') : '';
+  const pct = on && j.progress != null ? Math.min(100, j.progress * 100) : null;
+  for (const [box, bar] of [['#job-banner', '#job-bar'], ['#sb-job', '#sb-job-bar']]) {
+    $(box).classList.toggle('show', on);
+    $(bar).classList.toggle('indet', on && pct == null);
+    $(bar + ' i').style.width = (pct || 0) + '%';
+  }
+  if (!on) return;
+  const info = jobText(j);
+  $('#job-text').textContent = label + (info ? ' ' + info : '');
+  setText($('#sb-job-label'), j.label.replace(/…$/, ''));
+  setText($('#sb-job-pct'), j.progress != null ? Math.floor(j.progress * 100) + '%' : '');
+  $('#sb-job').title = label + (info ? ' — ' + info : '');
+}
+
 function ask(title, value = '', ok = 'OK', opts = {}) {
   return new Promise(resolve => {
     const box = $('#askbox'), inp = $('#ask-input'), okb = $('#ask-ok'), err = $('#ask-err');
@@ -167,7 +192,7 @@ function ask(title, value = '', ok = 'OK', opts = {}) {
     inp.value = value; inp.placeholder = opts.placeholder || ''; okb.textContent = ok;
     const check = () => {
       const v = inp.value.trim(), msg = v ? (opts.validate ? opts.validate(v) : '') : '';
-      err.textContent = msg; inp.classList.toggle('bad', !!msg); okb.disabled = !v || !!msg;
+      err.textContent = msg; inp.classList.toggle('bad', !!msg); okb.disabled = (!v && !opts.optional) || !!msg;  // optional: an empty answer is fine
       return !okb.disabled;
     };
     const done = r => { box.classList.remove('show'); inp.oninput = box.onmousedown = $('#ask-form').onsubmit = $('#ask-cancel').onclick = inp.onkeydown = null; resolve(r); };

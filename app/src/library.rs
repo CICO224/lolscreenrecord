@@ -77,6 +77,7 @@ impl Library {
                 "size": p.metadata().map(|m| m.len()).unwrap_or(0),
                 "thumb": self.thumbs().join(format!("{}.jpg", stem(&name))).exists(),
                 "fav": m.get("fav").and_then(Value::as_bool).unwrap_or(false),
+                "liked": m.get("liked").and_then(Value::as_bool).unwrap_or(false),
                 "game": g("game"),
                 "game_time": g("game_time"),
                 "folder": m.get("folder").and_then(Value::as_str).unwrap_or(""),
@@ -217,7 +218,9 @@ impl Library {
         games.extend(data.get("_games").and_then(Value::as_object).cloned().unwrap_or_default());
         merged.insert("_games".into(), Value::Object(games));
         let mut moved = 0;
-        for e in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+        let files: Vec<_> = std::fs::read_dir(&self.folder).into_iter().flatten().flatten().collect();
+        for (i, e) in files.iter().enumerate() {
+            crate::progress::report(i as f64 / files.len() as f64);  // (another drive: a copy, so it takes a while)
             let n = e.file_name().to_string_lossy().into_owned();
             if !(n.ends_with(".mp4") || n.ends_with(SIDECAR)) || target.join(&n).exists() { continue; }
             if std::fs::rename(e.path(), target.join(&n)).is_ok() || (std::fs::copy(e.path(), target.join(&n)).is_ok() && std::fs::remove_file(e.path()).is_ok()) { moved += 1; }
@@ -364,8 +367,16 @@ impl Library {
         let mut out = vec![];
         for (key, info) in all {
             let Some(info) = info.as_object() else { continue };
-            let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client")
+            // your Review notes: just how many of each kind and where the first is (Review loads the rest)
+            let notes: Vec<&Value> = info.get("notes").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
+            let count = |k: &str| notes.iter().filter(|n| n["kind"] == k).count();
+            let first = notes.iter().filter_map(|n| n["t"].as_f64()).fold(f64::INFINITY, f64::min);
+            let mut info: Map<String, Value> = info.iter().filter(|(k, _)| *k != "events" && *k != "events_client" && *k != "notes")
                 .map(|(k, v)| (k.clone(), v.clone())).collect();
+            if !notes.is_empty() {
+                info.insert("notes_summary".into(), json!({"mistakes": count("mistake"), "good": count("good"), "drawings": count("draw"),
+                                                           "first": first.is_finite().then_some(first)}));
+            }
             let ids: Vec<Value> = clips.iter().filter(|c| c["game"].as_str() == Some(key.as_str())).map(|c| c["id"].clone()).collect();
             if info.get("edit_of").map_or(false, |v| !v.is_null() && v != &json!(false) && v != &json!("")) {
                 if info.get("video").and_then(Value::as_str).map_or(false, |v| self.folder.join(v).exists()) {

@@ -465,3 +465,10 @@ svg.ki { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-wid
 .hl-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .hl-btns .btn svg { width: 13px; height: 13px; }
 @media (max-width: 860px) { .hl-card { flex-direction: column; align-items: stretch; } .hl-card .clip.hl { width: auto; } }
+
+/* background work: progress in the sidebar (the Now page has the bigger banner) */
+.sb-job { display: none; margin-bottom: 8px; padding-bottom: 9px; border-bottom: .5px solid var(--hairline); }
+.sb-job.show { display: grid; gap: 6px; }
+.sb-job .row span:first-child { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sb-job .upd-bar { display: block; height: 4px; }
+.banner.job .upd-bar { display: block; }
