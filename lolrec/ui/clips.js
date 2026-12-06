@@ -588,6 +588,14 @@ function showCtx(c, x, y) {
     <button data-a="reveal">${I('i-folder')}Show in Explorer</button>
     <hr>
     <button data-a="delete" class="danger">${I('i-trash')}Delete…</button>`;
+  placeCtx(x, y);
+  $$('button[data-a]', ctx).forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    hideCtx(); clipAction(c, b.dataset.a, b.dataset.f);
+  });
+}
+// show the menu at the pointer (kept on screen) and wire its submenus
+function placeCtx(x, y) {
   ctx.classList.add('show');
   const w = ctx.offsetWidth, h = ctx.offsetHeight;
   ctx.style.left = Math.min(x, innerWidth - w - 8) + 'px';
@@ -606,17 +614,71 @@ function showCtx(c, x, y) {
     mi.onmouseleave = () => { clearTimeout(mi._t); mi._t = setTimeout(() => { mi.classList.remove('open'); sub.classList.remove('show'); sub.style.top = ''; }, 450); };
     mi.onclick = e => { e.stopPropagation(); mi.onmouseenter(); };
   });
-  $$('button[data-a]', ctx).forEach(b => b.onclick = e => {
-    e.stopPropagation();
-    hideCtx(); clipAction(c, b.dataset.a, b.dataset.f);
-  });
+}
+// right-click a game's folder: the match, and everything in the folder at once
+function showGameCtx(sec, x, y) {
+  const g = gamesCache.find(k => 'g' + k.key === sec.dataset.tk); if (!g) return hideCtx();
+  const items = $$('.clip', sec).map(el => clips[+el.dataset.i]).filter(Boolean);  // what the folder shows
+  const full = items.find(c => c.kind === 'game'), allFav = items.length && items.every(c => c.fav);
+  const closed = sec.classList.contains('closed'), inFolder = items.some(c => c.folder);
+  const res = g.result === 'win' ? 'Victory' : g.result === 'lose' ? 'Defeat' : '';
+  ctx.innerHTML = `
+    <div class="ctx-title">${esc([g.champion || 'Match', res].filter(Boolean).join(' · '))}</div>
+    ${g.video ? `<button data-g="review">${I('i-play')}Review Game</button>` : ''}
+    ${full ? `<button data-g="play">${I('i-play')}Play Full Game</button>` : ''}
+    ${g.video ? `<button data-g="editor">${I('i-cut')}Open Match in Editor</button>` : ''}
+    <button data-g="fold">${I(closed ? 'i-down' : 'i-up')}${closed ? 'Expand' : 'Collapse'}</button>
+    <hr>
+    <button data-g="fav">${I('i-star')}${allFav ? 'Remove All from Favorites' : 'Add All to Favorites'}</button>
+    <div class="mi has-sub" role="menuitem">${I('i-folder')}Move All to Folder<span class="chev">›</span>
+      <div class="ctx sub">
+        ${folders.map(f => `<button data-g="folder" data-f="${esc(f)}">${I('i-folder')}${esc(f)}</button>`).join('')}
+        ${inFolder ? `<button data-g="folder" data-f="">${I('i-film')}Remove from Folder</button>` : ''}
+        ${folders.length || inFolder ? '<hr>' : ''}<button data-g="newfolder">${I('i-plus')}New Folder…</button>
+      </div></div>
+    <hr>
+    <button data-g="reveal">${I('i-folder')}Show in Explorer</button>
+    <hr>
+    <button data-g="delete" class="danger">${I('i-trash')}Delete ${items.length === 1 ? 'Video' : `All ${items.length} Videos`}…</button>`;
+  placeCtx(x, y);
+  $$('button[data-g]', ctx).forEach(b => b.onclick = e => { e.stopPropagation(); hideCtx(); gameAction(g, sec, items, full, b.dataset.g, b.dataset.f); });
+}
+async function gameAction(g, sec, items, full, act, arg) {
+  const ids = items.map(c => c.id), n = ids.length, vids = `${n} video${n === 1 ? '' : 's'}`;
+  switch (act) {
+    case 'review': return openReview(g.key, 'library');
+    case 'editor': return openEditor(g.key);
+    case 'play': return openViewer(clips.indexOf(full));
+    case 'fold': return $('.thead', sec).click();
+    case 'fav': {
+      const on = !items.every(c => c.fav);
+      for (const c of items) if (!!c.fav !== on) await api.post('/api/clip/favorite', { id: c.id, fav: on });
+      toast(on ? 'Added to favorites' : 'Removed from favorites'); return loadClips();
+    }
+    case 'folder':
+      await api.post('/api/clip/folder', { ids, folder: arg || '' });
+      toast(arg ? `Moved ${vids} to ${arg}` : 'Removed from folder'); return loadClips();
+    case 'newfolder': return newFolder(ids);
+    case 'reveal': return api.post('/api/reveal', { id: (full || items[0] || {}).id || '' });
+    case 'delete': {
+      const k = n - (full ? 1 : 0);
+      const ok = await sheet(`Delete ${n === 1 ? 'this video' : `all ${n} videos`} from this game?`,
+        `${full ? 'The full game and ' : ''}${k} clip${k === 1 ? '' : 's'} will be deleted from your PC. This can’t be undone.`, [
+        { label: `Delete ${vids}`, value: true, primary: true }, { label: 'Cancel', value: false }]);
+      if (!ok) return;
+      for (const id of ids) await api.post('/api/clip/delete', { id });
+      toast(`Deleted ${vids}`); return loadClips();
+    }
+  }
 }
 document.addEventListener('contextmenu', e => {
   if (e.target.closest('input, textarea')) return; // keep copy/paste in text fields
   e.preventDefault();
   const el = e.target.closest('.clip');
   ctxEl = el;
-  if (el && clips[+el.dataset.i]) showCtx(clips[+el.dataset.i], e.clientX, e.clientY); else hideCtx();
+  const gf = !el && e.target.closest('.gfolder > .thead');
+  if (el && clips[+el.dataset.i]) showCtx(clips[+el.dataset.i], e.clientX, e.clientY);
+  else if (gf) showGameCtx(gf.parentElement, e.clientX, e.clientY); else hideCtx();
 });
 document.addEventListener('mousedown', e => { if (!e.target.closest('#ctx')) hideCtx(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtx(); });
