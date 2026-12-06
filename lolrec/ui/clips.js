@@ -4,7 +4,9 @@
 /* ---------- library ---------- */
 let clips = [], filter = 'all', current = -1;
 async function loadClips() {
-  [clips, folders] = await Promise.all([api.get('/api/clips'), api.get('/api/folders')]);
+  const [rawClips, rawFolders] = await Promise.all([api.get('/api/clips'), api.get('/api/folders')]);
+  clips = typeof filterPendingDeletes === 'function' ? filterPendingDeletes(rawClips) : rawClips;
+  folders = rawFolders;
   if (folderSel && !folders.includes(folderSel)) folderSel = '';
   renderGrid(); renderRecent();
   api.get('/api/games').then(g => { gamesCache = g; if (clips.some(c => c.kind === 'game')) renderGrid(); renderLastMatch(g.filter(isMatch)); renderKeep(g); if ($('#editor').classList.contains('on') && !ED) showEditorHome(); });
@@ -38,8 +40,10 @@ function gameBadge(c) {
 }
 function card(c, i) {
   const g = clipGame(c);
-  return `<div class="clip${c.fav ? ' is-fav' : ''}" data-i="${i}">
+  const sel = window.isClipSelected && window.isClipSelected(c.id);
+  return `<div class="clip${c.fav ? ' is-fav' : ''}${sel ? ' selected' : ''}" data-i="${i}" data-id="${esc(c.id)}">
     <div class="thumb" ${thumbStyle(c)}><span class="kind ${badgeKind(c)}">${KICON(badgeKind(c))}${KIND[badgeKind(c)] || 'Clip'}</span>${gameBadge(c)}
+      <span class="sel-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
       ${c.duration ? `<span class="dur">${mmss(c.duration)}</span>` : ''}
       <span class="tr">${c.liked ? `<button class="like" data-unlike title="Liked (click to remove)"><svg><use href="#i-heart"/></svg></button>` : ''}${c.fav ? `<button class="fav" data-unfav title="Favorite (click to remove)"><svg><use href="#i-star"/></svg></button>` : ''}${c.score && c.kind !== 'reel' ? `<span class="score${c.score >= HOT ? ' hot' : ''}" title="Highlight score">★ ${Math.round(c.score)}</span>` : ''}</span>
       <div class="play"><span><svg><use href="#i-play"/></svg></span></div></div>
@@ -112,7 +116,7 @@ $('#folders').addEventListener('contextmenu', e => {
 // drag a clip onto a folder to file it (pointer-based; native drag & drop is off)
 let dragClip = null;
 document.addEventListener('pointerdown', e => {
-  const el = e.target.closest('#grid .clip'); if (!el || e.button !== 0 || e.target.closest('input')) return;
+  const el = e.target.closest('#grid .clip'); if (!el || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('input')) return;
   dragClip = { i: +el.dataset.i, x: e.clientX, y: e.clientY, on: false, ghost: null };
 });
 document.addEventListener('pointermove', e => {
@@ -120,8 +124,13 @@ document.addEventListener('pointermove', e => {
   if (!dragClip.on && Math.hypot(e.clientX - dragClip.x, e.clientY - dragClip.y) < 8) return;
   if (!dragClip.on) {
     dragClip.on = true;
+    if (window.clipHoverStop) window.clipHoverStop();
+    const c = clips[dragClip.i];
+    const multi = c && window.isClipSelected && window.isClipSelected(c.id) && window.selectedClipIds ? window.selectedClipIds() : null;
     const g = dragClip.ghost = document.createElement('div');
-    g.className = 'drag-ghost'; g.textContent = clips[dragClip.i].title; document.body.appendChild(g);
+    g.className = 'drag-ghost';
+    g.textContent = multi && multi.length > 1 ? `${multi.length} clips` : (c ? c.title : '');
+    document.body.appendChild(g);
   }
   dragClip.ghost.style.left = e.clientX + 12 + 'px'; dragClip.ghost.style.top = e.clientY + 8 + 'px';
   const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-fold]');
@@ -136,9 +145,12 @@ document.addEventListener('pointerup', async e => {
   window.__noClick = Date.now();
   const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-fold]'); if (!over) return;
   const c = clips[d.i], f = over.dataset.fold;
-  if ((c.folder || '') === f) return;
-  await api.post('/api/clip/folder', { ids: [c.id], folder: f });
-  toast(f ? `Moved to ${f}` : 'Removed from folder'); loadClips();
+  if (!c) return;
+  const multi = window.isClipSelected && window.isClipSelected(c.id) && window.selectedClipIds ? window.selectedClipIds() : null;
+  const ids = multi && multi.length > 1 ? multi : [c.id];
+  if (ids.length === 1 && (c.folder || '') === f) return;
+  await api.post('/api/clip/folder', { ids, folder: f });
+  toast(f ? `Moved ${ids.length > 1 ? ids.length + ' clips ' : ''}to ${f}` : 'Removed from folder'); loadClips();
 });
 document.addEventListener('dragstart', e => { if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault(); });
 const dayStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000;
@@ -267,6 +279,7 @@ function renderGrid() {
   }
   $('#grid').innerHTML = list.length ? (byDay ? timeTree(entries, 'video', 'cgrid') : entries.map(e => e.html).join(''))
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${folderSel && !clips.some(c => c.folder === folderSel) ? 'This folder is empty. Drag clips onto it, or right-click a clip → Move to Folder.' : clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
+  if (window.syncClipSelection) window.syncClipSelection();
 }
 // a highlight's tags ("Triple kill", "Teamfight won 3–1", "Baron steal"…) -> the kind of play
 function playTag(t) {
@@ -302,10 +315,11 @@ function renderRecent() {
 }
 document.addEventListener('click', e => {
   if (e.target.closest('[data-hl-watch]')) { $('#hl-card .clip').click(); return; }
-  if (e.target.closest('[data-hl-all]')) { go('library'); const b = $('#filter [data-f="video"]'); if (b) b.click(); }
-});
-$$('#filter button').forEach(b => b.onclick = () => {
-  filter = b.dataset.f; $$('#filter button').forEach(x => x.classList.toggle('on', x === b)); renderGrid();
+  if (e.target.closest('[data-hl-all]')) {
+    go('library');
+    if (typeof setClipFilter === 'function') setClipFilter('video');
+    else { const b = $('#filter [data-f="video"]'); if (b) b.click(); }
+  }
 });
 document.addEventListener('click', e => {
   const u = e.target.closest('[data-unfav], [data-unlike]'); if (!u) return;
@@ -314,6 +328,7 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => {
   const c = e.target.closest('.clip'); if (!c || e.target.closest('input.rn')) return;
   if (window.__noClick && Date.now() - window.__noClick < 300) return; // that was a drag onto a folder
+  if (window.handleClipSelectClick && window.handleClipSelectClick(e, c)) return;
   const cl = clips[+c.dataset.i], g = cl && cl.kind === 'game' && clipGame(cl);
   if (g && g.video === cl.id) return openReview(g.key, 'library');  // a full game opens in Review
   openViewer(+c.dataset.i);
@@ -342,8 +357,6 @@ function openViewer(i) {
   $('#player').src = '/media/' + encodeURIComponent(c.id);
   $('#v-name').value = clipName(c);
   $('#v-meta').textContent = [c.champion, c.game_time != null ? 'at ' + mmss(c.game_time) : '', dates(c), size(c.size)].filter(Boolean).join(' · ');
-  $('#v-delete').dataset.confirm = '';
-  $('#v-delete').style.color = '';
   $('#v-fav').classList.toggle('on', !!c.fav);
   $('#v-like').classList.toggle('on', !!c.liked);
   endTrim(); $('#share-menu').classList.remove('show');
@@ -497,11 +510,9 @@ $('#v-name').addEventListener('blur', async e => {
 });
 $('#v-editor').onclick = () => editClip(clips[current]);
 $('#v-reveal').onclick = () => api.post('/api/reveal', { id: clips[current].id });
-$('#v-delete').onclick = async e => {
-  const b = e.currentTarget;
-  if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.style.color = 'var(--red)'; b.title = 'Click again to delete'; toast('Click delete again to confirm'); return; }
-  const id = clips[current].id; closeViewer();
-  await api.post('/api/clip/delete', { id }); toast('Deleted'); loadClips();
+$('#v-delete').onclick = () => {
+  const c = clips[current]; if (!c) return;
+  requestDeleteClips([c], { onHidden: closeViewer });
 };
 
 /* ---------- context menu ---------- */
@@ -576,12 +587,8 @@ async function clipAction(c, act, arg) {
       return toast(r.ok ? 'Uploading — the link will be copied when it’s done' : 'Couldn’t start the upload', !r.ok);
     }
     case 'reveal': return api.post('/api/reveal', { id: c.id });
-    case 'delete': {
-      const ok = await sheet(`Delete “${clipName(c)}”?`, 'The video is deleted from your PC. This can’t be undone.', [
-        { label: 'Delete', value: true, primary: true }, { label: 'Cancel', value: false }]);
-      if (!ok) return;
-      await api.post('/api/clip/delete', { id: c.id }); toast('Deleted'); return loadClips();
-    }
+    case 'delete':
+      return requestDeleteClips([c]);
   }
 }
 function showCtx(c, x, y) {
@@ -692,12 +699,10 @@ async function gameAction(g, sec, items, full, act, arg) {
     case 'reveal': return api.post('/api/reveal', { id: (full || items[0] || {}).id || '' });
     case 'delete': {
       const k = n - (full ? 1 : 0);
-      const ok = await sheet(`Delete ${n === 1 ? 'this video' : `all ${n} videos`} from this game?`,
-        `${full ? 'The full game and ' : ''}${k} clip${k === 1 ? '' : 's'} will be deleted from your PC. This can’t be undone.`, [
-        { label: `Delete ${vids}`, value: true, primary: true }, { label: 'Cancel', value: false }]);
-      if (!ok) return;
-      for (const id of ids) await api.post('/api/clip/delete', { id });
-      toast(`Deleted ${vids}`); return loadClips();
+      return requestDeleteClips(items, {
+        confirmTitle: `Delete ${n === 1 ? 'this video' : `all ${n} videos`} from this game?`,
+        confirmBody: `${full ? 'The full game and ' : ''}${k} clip${k === 1 ? '' : 's'} will be deleted from your PC.`,
+      });
     }
   }
 }
@@ -716,22 +721,3 @@ window.addEventListener('blur', hideCtx);
 $('main').addEventListener('scroll', hideCtx, { passive: true });
 
 $('#f-tog').onclick = () => $('#fbar').classList.toggle('open');
-
-/* ---------- hover a clip for a moment: it plays, muted, right on its card (one at a time) ---------- */
-{ let timer = null, live = null;
-  const stop = () => { clearTimeout(timer); timer = null; if (live) { live.pause(); live.removeAttribute('src'); live.load(); live.remove(); live = null; } };
-  document.addEventListener('mouseover', e => {
-    const th = e.target.closest && e.target.closest('.clip .thumb'); if (!th || th.contains(live)) return;
-    stop();
-    const c = clips[+th.parentElement.dataset.i]; if (!c || c.kind === 'game') return;  // not whole games
-    timer = setTimeout(() => {
-      live = document.createElement('video'); live.className = 'hover-vid'; live.muted = true; live.loop = true; live.playsInline = true;
-      live.preload = 'auto'; live.src = '/media/' + encodeURIComponent(c.id);
-      live.addEventListener('loadedmetadata', () => { if (live && live.duration > 8 && c.kind !== 'reel') live.currentTime = Math.max(0, live.duration * .35); }, { once: true });
-      live.addEventListener('playing', () => live && live.classList.add('on'), { once: true });
-      th.appendChild(live); live.play().catch(() => {});
-    }, 450);
-  });
-  document.addEventListener('mouseout', e => { const th = e.target.closest && e.target.closest('.clip .thumb'); if (th && !th.contains(e.relatedTarget)) stop(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-  window.clipHoverStop = stop; }

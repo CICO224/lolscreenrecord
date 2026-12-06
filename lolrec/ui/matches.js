@@ -82,47 +82,46 @@ function sparkline(tl) {
     <path d="${line(p => p.k + p.a)}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${line(p => p.d)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
 }
-// match filters, op.gg style: queue tabs, champion, result
-const MF = { group: 'all', champ: '', result: 'all' };
+// match filters, op.gg style: queue tabs, role, date range, champion, recording toggle, result
+const MF = { group: 'all', champ: '', result: 'all', rec: false, date: 'all', role: '' };
 const GROUPS = [['all', 'All'], ['solo', 'Ranked Solo/Duo'], ['flex', 'Ranked Flex'], ['normal', 'Normal'], ['aram', 'ARAM'], ['arena', 'Arena'], ['other', 'Other']];
 const groupOf = g => g.queue_group || (g.mode === 'ARAM' ? 'aram' : g.mode === 'CHERRY' ? 'arena' : 'other');
-const matchVisible = g => (MF.group === 'all' || groupOf(g) === MF.group) && (!MF.champ || g.champion === MF.champ)
-  && (MF.result === 'all' || g.result === MF.result);
+const matchVisible = g => (MF.group === 'all' || groupOf(g) === MF.group)
+  && (!MF.champ || g.champion === MF.champ)
+  && (MF.result === 'all' || g.result === MF.result)
+  && (!MF.rec || !!g.video)
+  && (MF.date === 'all' || (g.started || 0) >= matchDateMin(MF.date))
+  && (!MF.role || roleOf(g) === MF.role);
 function renderMatchFilters(all) {
   const count = k => k === 'all' ? all.length : all.filter(g => groupOf(g) === k).length;
   if (MF.group !== 'all' && !count(MF.group)) MF.group = 'all';
   const champs = [...new Set(all.map(g => g.champion).filter(Boolean))].sort();
   if (MF.champ && !champs.includes(MF.champ)) MF.champ = '';
+  const roles = POS_ORDER.filter(r => all.some(g => roleOf(g) === r));
+  if (MF.role && !roles.includes(MF.role)) MF.role = '';
   $('#mfilters').innerHTML = `<div class="qtabs">${GROUPS.filter(([k]) => k === 'all' || count(k)).map(([k, l]) =>
       `<button class="${MF.group === k ? 'on' : ''}" data-mg="${k}">${l}<small>${count(k)}</small></button>`).join('')}</div>
     <span class="spacer"></span>
-    <select class="pop" id="mf-champ"><option value="">All champions</option>${champs.map(c => `<option ${MF.champ === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    ${roles.length ? `<select class="pop" id="mf-role" title="Role"><option value="">All roles</option>${roles.map(r => `<option value="${r}" ${MF.role === r ? 'selected' : ''}>${POS[r]}</option>`).join('')}</select>` : ''}
+    <select class="pop" id="mf-date" title="Date range">${[['all', 'All time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month']]
+      .map(([k, l]) => `<option value="${k}" ${MF.date === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select class="pop" id="mf-champ" title="Champion"><option value="">All champions</option>${champs.map(c => `<option ${MF.champ === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <button class="mf-tog ${MF.rec ? 'on' : ''}" data-mrec="1" title="Show only matches with a full-game recording">${I('i-cam')}Has recording</button>
     <div class="seg" id="mf-result">${[['all', 'All'], ['win', 'Wins'], ['lose', 'Losses']].map(([k, l]) => `<button class="${MF.result === k ? 'on' : ''}" data-mr="${k}">${l}</button>`).join('')}</div>`;
-  const shown = all.filter(matchVisible), stat = shown.filter(g => g.kills != null || (g.board || {}).players);
-  if (!shown.length) { $('#msum').style.display = 'none'; return; }
-  const kda = g => { const me = ((g.board || {}).players || []).find(p => p.me) || {}; return [me.k ?? g.kills, me.d ?? g.deaths, me.a ?? g.assists]; };
-  const w = shown.filter(g => g.result === 'win').length, l = shown.filter(g => g.result === 'lose').length;
-  const wr = w + l ? Math.round(w / (w + l) * 100) : null;
-  const tot = stat.map(kda).filter(x => x[0] != null).reduce((t, x) => [t[0] + x[0], t[1] + x[1], t[2] + x[2], t[3] + 1], [0, 0, 0, 0]);
-  const avg = i => tot[3] ? (tot[i] / tot[3]).toFixed(1) : '—';
-  const ratio = tot[3] ? ((tot[0] + tot[2]) / Math.max(1, tot[1])).toFixed(2) : null;
-  const byChamp = {};
-  for (const g of shown) { const c = byChamp[g.champion || '?'] ||= { n: 0, w: 0, k: 0, d: 0, a: 0, s: 0 }; c.n++; if (g.result === 'win') c.w++;
-    const [k, d, a] = kda(g); if (k != null) { c.k += k; c.d += d; c.a += a; c.s++; } }
-  const top = Object.entries(byChamp).filter(([c]) => c !== '?').sort((a, b) => b[1].n - a[1].n).slice(0, 3);
-  $('#msum').style.display = '';
-  $('#msum').innerHTML = `<div class="ring" style="--p:${wr ?? 0}"><span>${wr != null ? wr + '%' : '—'}</span></div>
-    <div class="ms-main"><small>${shown.length} game${shown.length === 1 ? '' : 's'} · ${w}W ${l}L</small>
-      <b>${avg(0)} / <em>${avg(1)}</em> / ${avg(2)}</b><small class="${ratio >= 3 ? 'good' : ''}">${ratio != null ? ratio + ':1 KDA' : 'No stats yet'}</small></div>
-    <div class="ms-champs">${top.map(([c, s]) => `<div class="ms-ch"><i ${bg(dd('champion', c))}></i><div><b>${esc(c)}</b>
-      <small><span class="${s.w / s.n >= .5 ? 'good' : 'bad'}">${Math.round(s.w / s.n * 100)}%</span> (${s.w}W ${s.n - s.w}L)${s.s ? ' · ' + ((s.k + s.a) / Math.max(1, s.d)).toFixed(2) + ' KDA' : ''}</small></div></div>`).join('')}</div>`;
+  renderMatchSummary(all.filter(matchVisible));
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-mg], [data-mr]'); if (!t) return;
-  if (t.dataset.mg) MF.group = t.dataset.mg; else MF.result = t.dataset.mr;
+  const t = e.target.closest('[data-mg], [data-mr], [data-mrec]'); if (!t) return;
+  if (t.dataset.mg) MF.group = t.dataset.mg;
+  else if (t.dataset.mr) MF.result = t.dataset.mr;
+  else MF.rec = !MF.rec;
   loadMatches(false);
 });
-document.addEventListener('change', e => { if (e.target.id === 'mf-champ') { MF.champ = e.target.value; loadMatches(false); } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'mf-champ') { MF.champ = e.target.value; loadMatches(false); }
+  else if (e.target.id === 'mf-date') { MF.date = e.target.value; loadMatches(false); }
+  else if (e.target.id === 'mf-role') { MF.role = e.target.value; loadMatches(false); }
+});
 const queueLabel = g => g.queue_name || modeName(g);
 const MODES = { CLASSIC: "Summoner's Rift", ARAM: 'ARAM', CHERRY: 'Arena', URF: 'URF', ARURF: 'ARURF',
   ONEFORALL: 'One for All', NEXUSBLITZ: 'Nexus Blitz', ULTBOOK: 'Ultimate Spellbook', PRACTICETOOL: 'Practice Tool', TUTORIAL: 'Tutorial' };
@@ -159,7 +158,7 @@ async function loadMatches(refreshClips = true) {
   const games = all.filter(matchVisible);
   if (matchToOpen) { openMatches.clear(); openMatches.add(matchToOpen); matchToOpen = null; }
   const index = Object.fromEntries(clips.map((c, i) => [c.id, i]));
-  $('#match-list').innerHTML = games.length ? games.map(g => {
+  const renderRow = g => {
     const ps = (g.board || {}).players || [];
     const me = ps.find(p => p.me) || {};
     const result = g.result === 'win' ? 'win' : g.result === 'lose' ? 'lose' : 'unknown';
@@ -175,14 +174,28 @@ async function loadMatches(refreshClips = true) {
     const vision = ps.some(p => p.wards) ? (me.wards ?? g.wards) : null;
     const teams = ['ORDER', 'CHAOS'].map(t => ps.filter(p => p.team === t));
     const ten = ps.length ? `<div class="ten">${[0, 1, 2, 3, 4].map(i => teams.map(tp => tp[i] ? `<div class="${tp[i].me ? 'me' : ''}" title="${esc(tp[i].name)} · ${esc(tp[i].champion)}"><i ${bg(dd('champion', tp[i].champion_id || tp[i].champion))}></i>${tp[i].tag && !tp[i].bot ? `<button class="plink" data-opgg="${esc(JSON.stringify([tp[i].name, tp[i].tag, g.region || '']))}">${esc(tp[i].name)}</button>` : `<span>${esc(tp[i].name || tp[i].champion)}</span>`}</div>` : '<div></div>').join('')).join('')}</div>` : '<div></div>';
-    const strip = g.clips.filter(id => id in index).map(id => card(clips[index[id]], index[id])).join('');
-    const reelable = g.clips.filter(id => id in index && !['reel', 'game'].includes(clips[index[id]].kind));
+    const gameClips = (g.clips || []).filter(id => id in index);
+    const strip = gameClips.map(id => card(clips[index[id]], index[id])).join('');
+    const rowClips = gameClips.map(id => [clips[index[id]], index[id]]).filter(([c]) => c.kind !== 'game');
+    const fullIdx = g.video && g.video in index ? index[g.video] : clips.findIndex(c => c.kind === 'game' && c.game === g.key);
+    const reelable = gameClips.filter(id => !['reel', 'game'].includes(clips[index[id]].kind));
+    const notesTxt = formatNotesSummary(g.notes_summary);
+    const thumbs = rowClips.slice(0, 5).map(([c, idx]) =>
+      `<button class="mthumb" data-mclip="${idx}" ${thumbStyle(c)} title="${esc([clipName(c), c.game_time != null ? 'at ' + mmss(c.game_time) : ''].filter(Boolean).join(' · '))}"><span class="mp">${I('i-play')}</span></button>`).join('')
+      + (rowClips.length > 5 ? `<button class="mthumb-more" data-mmore="${esc(g.key)}" title="Show all ${rowClips.length} clips">+${rowClips.length - 5}</button>` : '');
+    const notesEl = notesTxt ? (g.video
+      ? `<button class="mnotes" data-rjump="${esc(g.key)}" data-rt="${g.notes_summary.first ?? 0}" data-rpause="1" title="Open Review at your first note">${I('i-flag')}<span>${esc(notesTxt)}</span></button>`
+      : `<span class="mnotes static">${I('i-flag')}<span>${esc(notesTxt)}</span></span>`) : '';
+    const hasMedia = rowClips.length || g.video || fullIdx >= 0 || notesTxt;
+    const mediaBar = hasMedia ? `<div class="mrow-media">${thumbs ? `<div class="mthumbs">${thumbs}</div>` : ''}${notesEl}<span class="spacer"></span>
+      ${g.video ? `<button class="btn sm" data-mrev="${esc(g.key)}" title="Watch this game in Review">${I('i-play')}Review</button>` : ''}
+      ${fullIdx >= 0 ? `<button class="btn sm" data-playfull="${fullIdx}" title="Play the full-game recording">${I('i-film')}Play full game</button>` : ''}</div>` : '';
     const open = openMatches.has(g.key);
     const stats = [
       g.level && ['Level', g.level], ratio != null && ['KDA', ratio.toFixed(2)],
       cs != null && g.game_seconds && ['CS / min', (cs / mins).toFixed(1)], vision != null && ['Vision', vision]]
       .filter(Boolean).map(([l, v]) => `<div class="stat"><small>${l}</small><b>${esc(v)}</b></div>`).join('');
-    return `<div class="mrow ${result} ${open ? 'open' : ''}">
+    return `<div class="mrow ${result} ${open ? 'open' : ''} ${hasMedia ? 'has-media' : ''}">
         <div class="mbar"></div>
         <div class="info"><div class="mode">${esc(queueLabel(g))}</div><div>${esc(ago(g.started))}</div><hr>
           <div class="res">${result === 'win' ? 'Victory' : result === 'lose' ? 'Defeat' : 'Played'}</div><div>${g.game_seconds ? mmss(g.game_seconds) : '—'}</div></div>
@@ -193,19 +206,26 @@ async function loadMatches(refreshClips = true) {
           </div>
           <div class="it">${slots.slice(0, 6).map(i => `<i ${i ? bg(dd('item', i)) : ''}></i>`).join('')}<i class="trinket" ${slots[6] ? bg(dd('item', slots[6])) : ''}></i></div></div>
         <div class="kda">${k != null ? `<b>${k} / <em>${d}</em> / ${a}</b><small class="${cls}">${d ? ratio.toFixed(2) + ':1' : 'Perfect'} KDA</small>` : '<small>No stats</small>'}</div>
-        <div class="nums">${kp != null ? `<div>P/Kill <b>${kp}%</b></div>` : ''}${cs != null ? `<div>CS ${cs} (${(cs / mins).toFixed(1)})</div>` : ''}${vision != null ? `<div>Vision ${vision}</div>` : ''}<div>${(g.moments || []).length ? `${g.moments.length} moment${g.moments.length === 1 ? '' : 's'}` : `${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}`}</div></div>
+        <div class="nums">${kp != null ? `<div>P/Kill <b>${kp}%</b></div>` : ''}${cs != null ? `<div>CS ${cs} (${(cs / mins).toFixed(1)})</div>` : ''}${vision != null ? `<div>Vision ${vision}</div>` : ''}<div>${(g.moments || []).length ? `${g.moments.length} moment${g.moments.length === 1 ? '' : 's'}` : `${(g.clips || []).length} clip${(g.clips || []).length === 1 ? '' : 's'}`}</div></div>
         ${ten}
         <button class="chev" data-match="${esc(g.key)}" title="Details"><svg class="i"><use href="#i-down"/></svg></button>
+        ${mediaBar}
       </div>
       <div class="mdetail" style="${open ? '' : 'display:none'}">
         <div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
           ${g.pending ? `<button class="btn" data-keep="${esc(g.key)}" data-val="0">Discard</button><button class="btn" data-keep="${esc(g.key)}" data-val="1">Keep</button>` : ''}
+          ${g.video ? `<button class="btn" data-mrev="${esc(g.key)}">${I('i-play')}Review</button>` : ''}
+          ${fullIdx >= 0 ? `<button class="btn" data-playfull="${fullIdx}">${I('i-film')}Play full game</button>` : ''}
           ${g.video ? `<button class="btn primary" data-editor="${esc(g.key)}">Open editor${(g.moments || []).length ? ` · ${g.moments.length} moments` : ''}</button>` : ''}
           ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>
+        ${renderDeathsTimeline(g)}
         ${g.board ? `<div class="boards">${scoreboard(g)}</div>` : ''}
         <div class="strip">${strip}</div>
       </div>`;
-  }).join('') : all.length ? '<div class="list"><div class="empty">No matches with these filters.</div></div>'
+  };
+  $('#match-list').innerHTML = games.length
+    ? groupSessions(games).map(s => sessionHeaderHTML(s) + s.games.map(renderRow).join('')).join('')
+    : all.length ? '<div class="list"><div class="empty">No matches with these filters.</div></div>'
     : '<div class="list"><div class="empty">Your matches show up here after your next game, with the result, KDA and every clip from it.</div></div>';
 }
 /* ---------- op.gg profile links ---------- */

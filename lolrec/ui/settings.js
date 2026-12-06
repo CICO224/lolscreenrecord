@@ -479,6 +479,7 @@ $$('#welcome [data-wel]').forEach(b => b.onclick = async () => {
   const r = await api.post('/api/settings', changes); S = r.settings; O = r.options; renderSettings();
   $('#welcome').classList.remove('show');
   toast(simple ? 'All set. Play a game and your highlight video is made for you' : 'All set. Everything is in Settings');
+  if (lsGet('cicora.tour') !== '1') startTour();  // then a quick look around
 });
 
 /* ---------- panes: a row of icon tabs like a Mac app's Settings window, one pane at a time ---------- */

@@ -44,7 +44,8 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .qtabs button small { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
 .qtabs button:hover { color: var(--text); }
 .qtabs button.on { background: var(--accent); color: var(--on-accent); } .qtabs button.on small { color: inherit; opacity: .8; }
-.msum { display: flex; align-items: center; gap: 22px; padding: 14px 18px; margin-bottom: 12px; flex-wrap: wrap; }
+.msum { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; margin-bottom: 12px; }
+.ms-top { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .ring { --p: 0; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: conic-gradient(var(--blue) calc(var(--p) * 1%), var(--red) 0); }
 .ring span { width: 50px; height: 50px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
@@ -60,7 +61,7 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
   gap: 0 14px; border-radius: 10px; overflow: hidden; margin-bottom: 8px; box-shadow: var(--shadow);
   background: color-mix(in srgb, var(--rc) 9%, var(--card)); min-height: 96px; }
 .mrow.win { --rc: var(--blue); } .mrow.lose { --rc: var(--red); } .mrow.unknown { --rc: var(--graphite); }
-.mrow .mbar { align-self: stretch; background: var(--rc); }
+.mrow .mbar { align-self: stretch; background: var(--rc); grid-row: 1 / -1; }
 .mrow .info { font-size: 12px; color: var(--text-2); line-height: 1.5; }
 .mrow .info .mode { font-weight: 700; color: var(--rc); font-size: 12.5px; }
 .mrow .info hr { border: 0; border-top: .5px solid var(--hairline); margin: 5px 24px 5px 0; }
@@ -85,7 +86,7 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .mrow .ten span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow .ten div.me span { color: var(--text); font-weight: 600; }
 .mrow .chev { align-self: stretch; border: 0; display: grid; place-items: center; color: var(--rc);
-  background: color-mix(in srgb, var(--rc) 16%, transparent); }
+  background: color-mix(in srgb, var(--rc) 16%, transparent); grid-column: 7; grid-row: 1 / -1; }
 .mrow .chev svg { width: 14px; height: 14px; transition: transform .2s; }
 .mrow.open .chev svg { transform: rotate(180deg); }
 .mrow { cursor: pointer; } .mrow .plink { cursor: pointer; }
@@ -119,3 +120,77 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .reel-row .n small { display: block; color: var(--text-2); font-size: 11px; }
 .reel-row.off { opacity: .45; }
 .sheet .box.wide { width: min(560px, 100%); text-align: left; }
+
+/* filters: "Has recording" toggle */
+.mf-tog { border: 0; background: var(--fill); color: var(--text-2); border-radius: 7px; padding: 5px 10px; font-size: 12.5px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; transition: background .15s, color .15s; }
+.mf-tog svg.i { width: 14px; height: 14px; }
+.mf-tog:hover { color: var(--text); }
+.mf-tog.on { background: var(--accent); color: var(--on-accent); }
+
+/* trends chart & sortable champion table */
+.ms-trend { flex: 1 1 210px; max-width: 320px; padding-left: 20px; border-left: .5px solid var(--hairline); min-width: 190px; }
+.ms-thead { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-2); margin-bottom: 3px; }
+.ms-thead .leg { display: inline-flex; align-items: center; gap: 4px; }
+.ms-thead .leg:first-of-type { margin-left: auto; }
+.ms-thead i { width: 8px; height: 3px; border-radius: 2px; display: inline-block; }
+.ms-thead i.b { background: var(--blue); } .ms-thead i.o { background: var(--orange); }
+.trend-svg { width: 100%; height: 52px; display: block; overflow: visible; }
+.ms-ctable-wrap { width: 100%; padding-top: 8px; border-top: .5px solid var(--hairline); }
+table.ctable { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.ctable th { text-align: left; font-weight: 500; color: var(--text-3); font-size: 11px; padding: 4px 8px 6px; cursor: pointer; user-select: none; white-space: nowrap; }
+table.ctable th:hover, table.ctable th.on { color: var(--text); }
+table.ctable th.num, table.ctable td.num { text-align: right; }
+table.ctable td { padding: 5px 8px; border-top: .5px solid var(--hairline-soft); vertical-align: middle; white-space: nowrap; }
+table.ctable tr.active td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+table.ctable td small { color: var(--text-3); font-size: 11px; margin-left: 6px; }
+table.ctable td b.good { color: var(--blue); } table.ctable td b.great { color: var(--orange); } table.ctable td b.bad { color: var(--red); }
+.ct-ch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; font-weight: 600; }
+.ct-ch:hover b { color: var(--accent); }
+.ct-ch i { width: 22px; height: 22px; border-radius: 50%; background: var(--fill) center/cover; flex: none; display: block; }
+.ctable-more { margin-top: 6px; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; padding: 2px 8px; cursor: pointer; }
+.ctable-more:hover { text-decoration: underline; }
+
+/* play session headers */
+.msess { display: flex; align-items: baseline; gap: 7px; margin: 18px 2px 8px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.msess:first-child { margin-top: 4px; }
+.msess b { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.msess-dot { color: var(--text-3); }
+.msess-wl em { font-style: normal; font-weight: 600; }
+.msess-wl .w { color: var(--blue); } .msess-wl .l { color: var(--red); }
+
+/* match row media bar: clip thumbnails, notes badge, Review & Play full game */
+.mrow-media { grid-column: 2 / 7; grid-row: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 0 8px; border-top: .5px solid var(--hairline-soft); }
+.mthumbs { display: flex; align-items: center; gap: 5px; }
+.mthumb { position: relative; width: 46px; height: 26px; border-radius: 5px; border: 0; padding: 0; flex: none;
+  background: var(--thumb) center/cover; box-shadow: 0 0 0 .5px var(--hairline); cursor: pointer; overflow: hidden; }
+.mthumb .mp { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .38); color: #fff; opacity: 0; transition: opacity .12s; }
+.mthumb .mp svg.i { width: 12px; height: 12px; fill: currentColor; }
+.mthumb:hover .mp { opacity: 1; }
+.mthumb-more { height: 26px; padding: 0 8px; border-radius: 5px; border: 0; background: var(--fill); color: var(--text-2);
+  font-size: 11px; font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
+.mthumb-more:hover { background: var(--fill-2); color: var(--text); }
+.mnotes { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 980px; border: 0;
+  background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.mnotes svg.i { width: 12px; height: 12px; }
+.mnotes:hover:not(.static) { background: color-mix(in srgb, var(--orange) 22%, transparent); }
+.mnotes.static { cursor: default; }
+.mrow-media .btn.sm { padding: 3px 9px; font-size: 12px; gap: 5px; cursor: pointer; }
+.mrow-media .btn.sm svg.i { width: 13px; height: 13px; }
+
+/* deaths timeline inside expanded match */
+.deaths-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin: 0 0 14px;
+  border-radius: 9px; background: var(--fill); font-size: 12px; }
+.deaths-lbl { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text-2); flex: none; }
+.deaths-lbl svg.ki { color: var(--red); }
+.deaths-none { color: var(--text-3); }
+.deaths-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.death-chip { border: 0; padding: 2px 8px; border-radius: 980px; background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .12s, color .12s; }
+.death-chip:hover:not(.static) { background: var(--red); color: #fff; }
+.death-chip.static { background: var(--fill-2); color: var(--text-2); cursor: default; }
+
+@media (max-width: 720px) { .ms-trend { padding-left: 0; border-left: 0; max-width: none; } }
+.compact .msess { margin: 12px 2px 6px; }
+.compact .mrow-media { padding: 4px 0 6px; }

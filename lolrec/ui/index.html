@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/ui/editor.css">
 <link rel="stylesheet" href="/ui/review.css">
 <link rel="stylesheet" href="/ui/settings.css">
+<link rel="stylesheet" href="/ui/onboarding.css">
 </head>
 <body>
 <svg style="display:none">
@@ -131,11 +132,16 @@
         <button data-f="all" class="on">All</button>
         <button data-f="liked" title="Clips you liked">♥ Liked</button>
         <button data-f="fav" title="Kept forever, never cleaned up to save space">★ Favorites</button>
-        <button data-f="video" title="Highlight videos you made in the editor">Highlight videos</button>
-        <button data-f="smart" title="Clips the Smart clipper saved by itself">Smart clips</button>
-        <button data-f="mine" title="Clips you saved with the shortcut or your voice">My clips</button>
-        <button data-f="game" title="Whole games, for the editor">Full games</button>
-        <button data-f="reel" title="Each game's best clips, stitched together automatically">Reels</button>
+        <div class="f-type-wrap">
+          <button type="button" id="f-type-btn" class="f-type-btn" aria-haspopup="true" aria-expanded="false"><span id="f-type-label">Type</span><svg class="f-type-chev"><use href="#i-down"/></svg></button>
+          <div class="ctx f-type-menu" id="f-type-menu" role="menu">
+            <button type="button" data-f="video" title="Highlight videos you made in the editor">Highlight videos</button>
+            <button type="button" data-f="smart" title="Clips the Smart clipper saved by itself">Smart clips</button>
+            <button type="button" data-f="mine" title="Clips you saved with the shortcut or your voice">My clips</button>
+            <button type="button" data-f="game" title="Whole games, for the editor">Full games</button>
+            <button type="button" data-f="reel" title="Each game's best clips, stitched together automatically">Reels</button>
+          </div>
+        </div>
       </div>
       <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
     </div>
@@ -481,6 +487,7 @@
       <div class="item"><span class="logo" style="--s:44px"><svg viewBox="10 10 236 236" aria-hidden="true"><defs><linearGradient id="lg2g" x1="58" y1="58" x2="198" y2="198" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient><filter id="lg2sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0d0833" flood-opacity=".18"/></filter></defs><g filter="url(#lg2sh)" fill="url(#lg2g)"><path d="M177.5 78.5 A70 70 0 1 0 177.5 177.5" fill="none" stroke="url(#lg2g)" stroke-width="36" stroke-linecap="round"/><path d="M184 100 C187.36 124.64 187.36 124.64 212 128 C187.36 131.36 187.36 131.36 184 156 C180.64 131.36 180.64 131.36 156 128 C180.64 124.64 180.64 124.64 184 100 Z"/></g></svg></span><div class="label"><b>CLIPCO</b> <span id="app-version" style="color:var(--text-2)"></span>
         <small>Records your League of Legends games and finds the best moments for you. Free and open source.</small><small id="update-status">Checks for updates automatically</small></div>
         <button class="btn" id="update-check">Check for updates</button></div>
+      <div class="item"><div class="label">Quick tour<small>A one-minute look at what CLIPCO does and where things are</small></div><button class="btn" id="tour-again">Show the tour</button></div>
       <div class="item"><div class="label">Updates<small id="chan-note"></small></div>
         <div class="seg" data-k="update_channel"><button data-v="stable">Stable</button><button data-v="beta">Beta</button></div></div>
       <div class="item"><div class="label">Install updates automatically<small>Only while you're not in a game and the window is closed; CLIPCO restarts in the tray</small></div><label class="switch"><input type="checkbox" data-k="auto_update"><i></i></label></div>
@@ -557,6 +564,9 @@
   </div>
   <p class="wel-tip">Tip: play League in <b>Borderless</b> or <b>Windowed</b> mode so CLIPCO can record it.</p>
 </div></div>
+<div class="tour" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title"><div class="tour-hole" id="tour-hole"></div>
+  <div class="tour-card" id="tour-card"><small id="tour-step"></small><b id="tour-title"></b><p id="tour-text"></p>
+    <div class="tour-btns"><button class="btn" id="tour-skip">Skip</button><span></span><button class="btn" id="tour-back">Back</button><button class="btn primary" id="tour-next">Next</button></div></div></div>
 <div class="ctx" id="ctx"></div>
 <div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
 <div class="rz ne" data-rz="ne"></div><div class="rz nw" data-rz="nw"></div><div class="rz se" data-rz="se"></div><div class="rz sw" data-rz="sw"></div>
@@ -565,12 +575,16 @@
 <script src="/ui/core.js"></script>
 <script src="/ui/window.js"></script>
 <script src="/ui/matches.js"></script>
+<script src="/ui/matches-trends.js"></script>
 <script src="/ui/clips.js"></script>
+<script src="/ui/clips-ux.js"></script>
+<script src="/ui/clips-select.js"></script>
 <script src="/ui/editor.js"></script>
 <script src="/ui/review.js"></script>
 <script src="/ui/notes.js"></script>
 <script src="/ui/preview.js"></script>
 <script src="/ui/settings.js"></script>
+<script src="/ui/onboarding.js"></script>
 <script src="/ui/command.js"></script>
 <script src="/ui/start.js"></script>
 </body>
