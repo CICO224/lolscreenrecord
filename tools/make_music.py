@@ -3,7 +3,7 @@
     python tools/make_music.py --ffmpeg <ffmpeg.exe>
 
 Everything is synthesized here (no samples, no third-party music), so the
-tracks are ours to ship under the project's MIT license. Each track is a
+tracks are ours to ship under the project's license. Each track is a
 seamless loop; exports loop it for as long as the video runs.
 """
 
