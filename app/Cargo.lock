@@ -558,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "clipco"
-version = "1.21.7"
+version = "1.21.8"
 dependencies = [
  "axum",
  "chrono",
