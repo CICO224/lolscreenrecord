@@ -19,6 +19,7 @@
     "allow-win-fullscreen",
     "allow-win-drag",
     "allow-win-bounds",
-    "allow-win-set-bounds"
+    "allow-win-set-bounds",
+    "allow-win-backdrop"
   ]
 }
