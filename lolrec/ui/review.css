@@ -25,7 +25,7 @@
 .evobj.mine { box-shadow: 0 0 0 1.5px var(--card), 0 0 0 3px var(--green); }
 .evdot:hover, .evobj:hover { transform: scale(1.35); z-index: 4; }
 
-#ev-tip { position: fixed; z-index: 60; width: 208px; padding: 4px 4px 7px; border-radius: 10px; background: var(--card);
+#ev-tip { position: fixed; z-index: 60; width: 208px; padding: 4px 4px 7px; border-radius: var(--r-card, 10px); background: var(--card);
   box-shadow: 0 8px 28px rgba(0,0,0,.28), 0 0 0 .5px var(--hairline); pointer-events: none; opacity: 0; transform: translateY(4px);
   transition: opacity .12s, transform .12s; display: grid; gap: 1px; }
 #ev-tip.on { opacity: 1; transform: none; }

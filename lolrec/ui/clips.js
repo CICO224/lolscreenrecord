@@ -289,6 +289,7 @@ function renderGrid() {
   }
   $('#grid').innerHTML = list.length ? (byDay ? timeTree(entries, 'video', 'cgrid') : entries.map(e => e.html).join(''))
     : `<div class="list" style="grid-column:1/-1"><div class="empty">${folderSel && !clips.some(c => c.folder === folderSel) ? 'This folder is empty. Drag clips onto it, or right-click a clip → Move to Folder.' : clips.length ? 'Nothing here yet.' : 'Your clips will show up here after your first game.'}</div></div>`;
+  if (typeof updateFilterCounts === 'function') updateFilterCounts();
   if (window.syncClipSelection) window.syncClipSelection();
 }
 // a highlight's tags ("Triple kill", "Teamfight won 3–1", "Baron steal"…) -> the kind of play

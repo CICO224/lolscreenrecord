@@ -99,15 +99,15 @@ function renderMatchFilters(all) {
   if (MF.champ && !champs.includes(MF.champ)) MF.champ = '';
   const roles = POS_ORDER.filter(r => all.some(g => roleOf(g) === r));
   if (MF.role && !roles.includes(MF.role)) MF.role = '';
-  $('#mfilters').innerHTML = `<div class="qtabs">${GROUPS.filter(([k]) => k === 'all' || count(k)).map(([k, l]) =>
-      `<button class="${MF.group === k ? 'on' : ''}" data-mg="${k}">${l}<small>${count(k)}</small></button>`).join('')}</div>
+  $('#mfilters').innerHTML = `<div class="chips qtabs">${GROUPS.filter(([k]) => k === 'all' || count(k)).map(([k, l]) =>
+      `<button class="chip ${MF.group === k ? 'on' : ''}" data-mg="${k}">${l}<span class="n">${count(k)}</span></button>`).join('')}</div>
     <span class="spacer"></span>
     ${roles.length ? `<select class="pop" id="mf-role" title="Role"><option value="">All roles</option>${roles.map(r => `<option value="${r}" ${MF.role === r ? 'selected' : ''}>${POS[r]}</option>`).join('')}</select>` : ''}
     <select class="pop" id="mf-date" title="Date range">${[['all', 'All time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month']]
       .map(([k, l]) => `<option value="${k}" ${MF.date === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select class="pop" id="mf-champ" title="Champion"><option value="">All champions</option>${champs.map(c => `<option ${MF.champ === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-    <button class="mf-tog ${MF.rec ? 'on' : ''}" data-mrec="1" title="Show only matches with a full-game recording">${I('i-cam')}Has recording</button>
-    <div class="seg" id="mf-result">${[['all', 'All'], ['win', 'Wins'], ['lose', 'Losses']].map(([k, l]) => `<button class="${MF.result === k ? 'on' : ''}" data-mr="${k}">${l}</button>`).join('')}</div>`;
+    <button class="chip mf-tog ${MF.rec ? 'on' : ''}" data-mrec="1" title="Show only matches with a full-game recording">${I('i-cam')}Has recording</button>
+    <div class="chips" id="mf-result">${[['all', 'All'], ['win', 'Wins'], ['lose', 'Losses']].map(([k, l]) => `<button class="chip ${MF.result === k ? 'on' : ''}" data-mr="${k}">${l}</button>`).join('')}</div>`;
   renderMatchSummary(all.filter(matchVisible));
 }
 document.addEventListener('click', e => {
@@ -214,16 +214,20 @@ async function loadMatches(refreshClips = true) {
         <button class="chev" data-match="${esc(g.key)}" title="Details"><svg class="i"><use href="#i-down"/></svg></button>
         ${mediaBar}
       </div>
-      <div class="mdetail" style="${open ? '' : 'display:none'}">
-        <div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
+      <div class="mdetail card-grid" style="${open ? '' : 'display:none'}">
+        <div class="d-card md-head">
+          <div class="md-champ"><span class="ch" ${champ ? bg(dd('champion', champ)) : ''}></span>
+            <div class="md-who"><b>${esc(g.champion || 'Match')}</b><small>${esc(queueLabel(g))}${k != null ? ` · ${k} / ${d} / ${a}` : ''}</small></div>
+            <span class="md-res ${result}">${result === 'win' ? 'Victory' : result === 'lose' ? 'Defeat' : 'Played'}</span></div>
+          <div class="stats">${stats}${sparkline(g.timeline)}<span class="spacer"></span>
           ${g.pending ? `<button class="btn" data-keep="${esc(g.key)}" data-val="0">Discard</button><button class="btn" data-keep="${esc(g.key)}" data-val="1">Keep</button>` : ''}
           ${g.video ? `<button class="btn" data-mrev="${esc(g.key)}">${I('i-play')}Review</button>` : ''}
           ${fullIdx >= 0 ? `<button class="btn" data-playfull="${fullIdx}">${I('i-film')}Play full game</button>` : ''}
           ${g.video ? `<button class="btn primary" data-editor="${esc(g.key)}">Open editor${(g.moments || []).length ? ` · ${g.moments.length} moments` : ''}</button>` : ''}
-          ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div>
-        ${renderDeathsTimeline(g)}
-        ${g.board ? `<div class="boards">${scoreboard(g)}</div>` : ''}
-        <div class="strip">${strip}</div>
+          ${reelable.length >= 2 ? `<button class="btn" data-reel="${esc(g.key)}">Make highlight reel…</button>` : ''}</div></div>
+        <div class="d-card md-deaths">${renderDeathsTimeline(g)}</div>
+        ${g.board ? `<div class="d-card md-board"><h3>Scoreboard</h3><div class="boards">${scoreboard(g)}</div></div>` : ''}
+        ${strip ? `<div class="d-card md-clips"><h3>Clips</h3><div class="strip">${strip}</div></div>` : ''}
       </div>`;
   };
   $('#match-list').innerHTML = games.length

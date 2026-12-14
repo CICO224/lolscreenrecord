@@ -15,6 +15,15 @@ function closeTypeMenu() {
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
+// counts on the filter chips (All / Liked / Favorites / Type), from the whole library
+function updateFilterCounts() {
+  if (!$('#filter')) return;
+  const cnt = k => clips.reduce((t, c) => t + (matches(c, k) ? 1 : 0), 0);
+  $$('#filter > button[data-f]').forEach(b => { const n = b.querySelector('.n'); if (n) n.textContent = clips.length ? cnt(b.dataset.f) : ''; });
+  const tn = $('#f-type-n');
+  if (tn) tn.textContent = clips.length ? Object.keys(CLIP_TYPES).reduce((t, k) => t + cnt(k), 0) : '';
+}
+
 function setClipFilter(f) {
   filter = f || 'all';
   const isType = Object.prototype.hasOwnProperty.call(CLIP_TYPES, filter);

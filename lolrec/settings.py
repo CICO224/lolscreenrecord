@@ -96,6 +96,7 @@ DEFAULTS = {
     "region": "auto",           # op.gg region for profile links (auto = from the League client)
     "accent": "blue",
     "window_controls": "mac",   # mac (traffic lights, left) | windows (min/max/close, right)
+    "ui_style": "",             # mac | windows look (fonts, corners, sidebar); "" = follow window_controls
     "auto_update": True,        # install updates by itself when CLIPCO is idle
     "notifications": True,      # Windows notification when a clip is saved
     "sound_on_save": True,      # chime when you press the save-clip shortcut
@@ -115,6 +116,7 @@ CHOICES = {
     "appearance": {"auto", "light", "dark"},
     "density": {"comfortable", "compact"},
     "window_controls": {"mac", "windows"},
+    "ui_style": {"mac", "windows"},
     "region": {"auto", "na", "euw", "eune", "kr", "jp", "br", "lan", "las", "oce", "tr", "ru", "ph", "sg", "th", "tw", "vn", "me"},
     "accent": {"blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"},
     "quality": {"low", "standard", "high"},

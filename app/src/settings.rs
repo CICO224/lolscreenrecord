@@ -53,7 +53,7 @@ pub fn defaults() -> &'static Map<String, Value> {
             "editor_keys": "", "editor_music": "", "editor_music_volume": 60, "editor_game_volume": 70,
             "editor_rank": true, "auto_delete_days": 0, "launch_at_login": false, "close_in_game": false,
             "window_gpu": true, "appearance": "auto", "density": "comfortable", "region": "auto",
-            "accent": "blue", "window_controls": "mac", "auto_update": true, "notifications": true,
+            "accent": "blue", "window_controls": "mac", "ui_style": "", "auto_update": true, "notifications": true,
             "sound_on_save": true, "update_channel": "stable", "onboarded": false
         });
         match v { Value::Object(m) => m, _ => unreachable!() }
@@ -71,7 +71,7 @@ fn choices(key: &str) -> Option<&'static [&'static str]> {
         "audio_source" => &["game", "system"],
         "appearance" => &["auto", "light", "dark"],
         "density" => &["comfortable", "compact"],
-        "window_controls" => &["mac", "windows"],
+        "window_controls" | "ui_style" => &["mac", "windows"],
         "region" => &["auto", "na", "euw", "eune", "kr", "jp", "br", "lan", "las", "oce", "tr", "ru", "ph", "sg", "th", "tw", "vn", "me"],
         "accent" => &["blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"],
         "quality" => &["low", "standard", "high"],

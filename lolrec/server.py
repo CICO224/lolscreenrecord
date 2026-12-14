@@ -70,6 +70,8 @@ def make_handler(engine: Engine, on_quit):
                           f'--on-accent:{"#1d1d1f" if dark_text else "#ffffff"}"')
             elif accent != "blue":
                 attrs += f' data-accent="{accent}"'
+            style = look["ui_style"] or look["window_controls"]
+            attrs += f' data-style="{"windows" if style == "windows" else "mac"}"'
             if look["window_controls"] == "windows":
                 attrs += ' class="winctl"'
             html = html.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1)

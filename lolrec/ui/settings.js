@@ -75,13 +75,28 @@ async function loadSettings() { const r = await api.get('/api/settings'); S = r.
 async function set(k, v) {
   const r = await api.post('/api/settings', { [k]: v }); S = r.settings; O = r.options; renderSettings();
 }
-function applyControls(style) {
-  document.documentElement.classList.toggle('winctl', style === 'windows');
+// two separate choices: the caption buttons (window_controls) and the look (ui_style: data-style="mac|windows").
+// An unset look follows the buttons, so older settings keep the look they had.
+const uiStyle = () => (S.ui_style === 'mac' || S.ui_style === 'windows' ? S.ui_style : S.window_controls) === 'windows' ? 'windows' : 'mac';
+function applyControls(buttons) { document.documentElement.classList.toggle('winctl', buttons === 'windows'); }
+function applyStyle(style) { document.documentElement.dataset.style = style === 'windows' ? 'windows' : 'mac'; }
+// the resolved light/dark goes on <html> as data-appearance (the tokens in base.css key off it)
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+function syncAppearance() {
+  const el = document.documentElement;
+  el.dataset.appearance = el.dataset.theme === 'dark' || (el.dataset.theme !== 'light' && sysDark.matches) ? 'dark' : 'light';
+}
+sysDark.addEventListener('change', syncAppearance);
+// remembered for theme-boot.js, so the next start doesn't flash the default look
+function cacheLook() {
+  if (previewLook) return;
+  lsSet('clipco.look', JSON.stringify({ theme: S.appearance, style: uiStyle(), buttons: S.window_controls, density: S.density, accent: /^#/.test(S.accent || '') ? '' : S.accent }));
 }
 function applyLook(appearance, accent) {
   if (previewLook) ({ theme: appearance, accent } = { theme: previewLook.theme || appearance, accent: previewLook.accent || accent });
   const el = document.documentElement;
   if (appearance && appearance !== 'auto') el.dataset.theme = appearance; else delete el.dataset.theme;
+  syncAppearance();
   const hex = /^#[0-9a-f]{6}$/i.test(accent || '');
   if (accent && accent !== 'blue') el.dataset.accent = hex ? 'custom' : accent; else delete el.dataset.accent;
   if (hex) {
@@ -110,6 +125,8 @@ function renderSettings() {
     if (typeof ED !== 'undefined' && !ED && $('#editor').classList.contains('on')) showEditorHome();
   }
   document.documentElement.classList.toggle('compact', S.density === 'compact');
+  document.documentElement.dataset.density = S.density === 'compact' ? 'compact' : 'comfortable';
+  cacheLook();
   // the Smart clipper's own settings: dimmed (still editable) while it's off
   // a mode's own settings only show while it's on
   // a mode's own settings open inside its card while it's on
@@ -134,6 +151,7 @@ function renderSettings() {
       + (want && !MUSIC.some(m => m.id === want) ? `<option value="${esc(want)}">${esc(want)}</option>` : ''); }
   for (const r of $$('input[data-rk]')) { if (document.activeElement !== r) r.value = S[r.dataset.rk]; $('#' + r.id + '-val').textContent = S[r.dataset.rk] + '%'; }
   if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
+  applyStyle(uiStyle());
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
   { const hex = /^#[0-9a-f]{6}$/i.test(S.accent || ''), sw = $('#accent-custom');
     sw.classList.toggle('on', hex); sw.style.setProperty('--c', hex ? S.accent : '');
@@ -143,7 +161,7 @@ function renderSettings() {
   $$('input[type=checkbox][data-k]').forEach(i => i.checked = !!S[i.dataset.k]);
   if (document.activeElement !== $('#game-vol')) $('#game-vol').value = S.game_volume;
   $('#game-vol-val').textContent = S.game_volume + '%';
-  $$('.seg[data-k]').forEach(g => $$('button', g).forEach(b => b.classList.toggle('on', String(S[g.dataset.k]) === b.dataset.v)));
+  $$('.seg[data-k]').forEach(g => $$('button', g).forEach(b => b.classList.toggle('on', String(g.dataset.k === 'ui_style' ? uiStyle() : S[g.dataset.k]) === b.dataset.v)));
   $$('.stepper').forEach(st => $('span', st).textContent = S[st.dataset.k] + ' s');
   $('#sel-encoder').innerHTML = '<option value="auto">Automatic</option>' + (O.encoders || []).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   $('#sel-monitor').innerHTML = Array.from({ length: O.monitors || 1 }, (_, i) => `<option value="${i}">Display ${i + 1}${i ? '' : ' (main)'}</option>`).join('');
@@ -200,7 +218,12 @@ $$('.pill[data-pk]').forEach(b => b.onclick = () => { b.classList.toggle('on'); 
 $$('input[data-rk]').forEach(r => { r.oninput = () => { $('#' + r.id + '-val').textContent = r.value + '%'; }; r.onchange = () => set(r.dataset.rk, +r.value); });
 $('#game-vol').oninput = e => { $('#game-vol-val').textContent = e.target.value + '%'; };
 $('#game-vol').onchange = e => set('game_volume', +e.target.value);
-$$('.seg[data-k]').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (b) set(g.dataset.k, g.dataset.k === 'fps' ? +b.dataset.v : b.dataset.v); });
+$$('.seg[data-k]').forEach(g => g.onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  // changing the buttons while the look still follows them: pin the look first, so only the buttons move
+  if (g.dataset.k === 'window_controls' && !S.ui_style) api.post('/api/settings', { ui_style: uiStyle() });
+  set(g.dataset.k, g.dataset.k === 'fps' ? +b.dataset.v : b.dataset.v);
+});
 $$('.stepper').forEach(st => {
   const [minus, plus] = $$('button', st);
   const step = d => { const k = st.dataset.k, v = Math.min(+st.dataset.max, Math.max(+st.dataset.min, S[k] + d * +st.dataset.step)); if (v !== S[k]) set(k, v); };
@@ -396,7 +419,7 @@ $$('.seg[data-preset]').forEach(g => g.onclick = async e => {
 });
 
 // settings that are personal taste, not "recommended or not": no dot, no reset
-const NO_DOT = new Set(['accent', 'appearance', 'density', 'window_controls', 'launch_at_login', 'output_dir', 'editor_keys',
+const NO_DOT = new Set(['accent', 'appearance', 'density', 'window_controls', 'ui_style', 'launch_at_login', 'output_dir', 'editor_keys',
   'update_channel', 'onboarded', 'microphone', 'voice_mic', 'monitor', 'region', 'editor_music', 'hotkey', 'enabled',
   'rec_full', 'rec_clips', 'rec_auto', 'mode']);
 const keyOf = el => el.dataset.k || el.dataset.pk || el.dataset.rk || (el.id === 'game-vol' ? 'game_volume' : null);
@@ -485,7 +508,7 @@ $$('#welcome [data-wel]').forEach(b => b.onclick = async () => {
   if (lsGet('cicora.tour') !== '1') startTour();  // then a quick look around
 });
 
-/* ---------- panes: a row of icon tabs like a Mac app's Settings window, one pane at a time ---------- */
+/* ---------- panes: a category list in the Settings sheet, one pane at a time ---------- */
 const PANE_ORDER = ['general', 'recording', 'video', 'shortcuts', 'editor', 'storage', 'appearance', 'about'];
 const paneTile = (p, big) => `<span class="ptile${big ? ' big' : ''}" style="--c:${p.dataset.color}"><svg class="i"><use href="#${p.dataset.icon}"/></svg></span>`;
 function buildPanes() {
@@ -499,11 +522,12 @@ function buildPanes() {
 }
 function showPane(name, target) {
   if (!$(`#settings .pane[data-pane="${name}"]`)) name = 'general';
+  if (typeof clearSettingsSearch === 'function') clearSettingsSearch();
   $$('#settings .pane').forEach(p => p.classList.toggle('on', p.dataset.pane === name));
   $$('#set-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.pane === name); b.setAttribute('aria-selected', b.dataset.pane === name); });
   lsSet('cicora.setPane', name);
   if (name === 'about') loadSupporters();
-  if (!target) { $('main').scrollTop = 0; return; }
+  if (!target) { $('#set-scroll').scrollTop = 0; return; }
   if (target.classList.contains('adv-sec') && !target.classList.contains('open')) target.click();
   setTimeout(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
 }

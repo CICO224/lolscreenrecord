@@ -43,15 +43,16 @@ const matches = (c, f) => f === 'all' || (f === 'fav' ? !!c.fav : f === 'liked' 
 /* ---------- navigation ---------- */
 $$('nav button').forEach(b => b.onclick = () => go(b.dataset.page));
 function go(page, keepEditor) {
+  if (page === 'settings') { openSettings(); return; }  // Settings is a sheet over the current page
+  if (typeof closeSettings === 'function') closeSettings();
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $$('section').forEach(s => s.classList.toggle('on', s.id === page));
-  $('main').scrollTop = 0; $('main').classList.remove('scrolled');
+  $('main').scrollTop = 0; $('main').classList.remove('scrolled', 'is-solid');
   if (page !== 'editor' && $('#ed-video')) { $('#ed-video').pause(); if (edIsFull()) edFull(false); edPark(); }
   if (page === 'editor') edUnpark();
   if (page === 'library') loadClips();
   if (page === 'matches') { if (!matchToOpen) openMatches.clear(); loadMatches(); } // every visit starts collapsed
   if (page === 'editor' && !keepEditor && !ED) showEditorHome();
-  if (page === 'settings') { loadSettings(); loadStorage(); checkUpdates(false); }
 }
 
 /* ---------- toast ---------- */
@@ -152,7 +153,8 @@ function render(s) {
   else if (!s.nav) lastNav = 0;
   firstState = false;
 }
-$('main').addEventListener('scroll', e => e.target.classList.toggle('scrolled', e.target.scrollTop > 4), { passive: true });
+// the page toolbar (.title-row) is transparent at rest and frosted once the page has scrolled (is-solid)
+$('main').addEventListener('scroll', e => { const y = e.target.scrollTop > 4; e.target.classList.toggle('scrolled', y); e.target.classList.toggle('is-solid', y); }, { passive: true });
 
 $('#save-btn').onclick = async () => { const r = await api.post('/api/clip/save'); if (r.ok) toast('Saving clip…'); };
 

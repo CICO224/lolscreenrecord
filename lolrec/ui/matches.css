@@ -5,7 +5,7 @@
 .disclose::before { content: ""; width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
 .disclose.open::before { transform: rotate(90deg); }
 .boards { display: grid; gap: 12px; margin-bottom: 16px; }
-.team { border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 .5px var(--hairline); }
+.team { border-radius: var(--r-ctl, 10px); overflow: hidden; box-shadow: 0 0 0 .5px var(--hairline); }
 .team-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; background: color-mix(in srgb, var(--tc) 13%, transparent); flex-wrap: wrap; }
 .team-head b { font-size: 13px; color: var(--tc); }
 .team-head .obj { display: flex; gap: 12px; color: var(--text-2); margin-left: auto; flex-wrap: wrap; }
@@ -37,14 +37,13 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .last .txt small { display: block; color: var(--text-2); font-size: 12px; }
 
 /* op.gg-style match rows */
-.mfilters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 12px; }
-.qtabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.qtabs button { border: 0; background: var(--fill); color: var(--text-2); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600;
-  display: inline-flex; gap: 6px; align-items: center; }
-.qtabs button small { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.qtabs button:hover { color: var(--text); }
-.qtabs button.on { background: var(--accent); color: var(--on-accent); } .qtabs button.on small { color: inherit; opacity: .8; }
-.msum { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; margin-bottom: 12px; }
+.mfilters { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; margin: -4px 0 14px; }
+.mfilters .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mfilters .chip .n { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mfilters .chip.on .n { color: inherit; opacity: .8; }
+.mfilters .chip svg.i { width: 14px; height: 14px; }
+.msum { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; margin-bottom: 14px; border-radius: var(--r-card, 10px); background: var(--card-fill, var(--card)); box-shadow: var(--shadow), 0 0 0 1px var(--line, transparent); }
+html[data-density="compact"] .msum { padding: 10px 12px; }
 .ms-top { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
 .ring { --p: 0; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none;
   background: conic-gradient(var(--blue) calc(var(--p) * 1%), var(--red) 0); }
@@ -58,8 +57,11 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .ms-ch b { display: block; font-size: 12.5px; } .ms-ch small { color: var(--text-2); font-size: 11.5px; }
 .ms-ch .good { color: var(--blue); font-weight: 600; } .ms-ch .bad { color: var(--red); font-weight: 600; }
 .mrow { display: grid; grid-template-columns: 5px 112px 200px 128px 112px minmax(0, 1fr) 34px; align-items: center;
-  gap: 0 14px; border-radius: 10px; overflow: hidden; margin-bottom: 8px; box-shadow: var(--shadow);
-  background: color-mix(in srgb, var(--rc) 9%, var(--card)); min-height: 96px; }
+  gap: 0 14px; border-radius: var(--r-card, 10px); overflow: hidden; margin-bottom: 8px; box-shadow: var(--shadow), 0 0 0 1px var(--line, transparent);
+  background: color-mix(in srgb, var(--rc) 9%, var(--card-fill, var(--card))); min-height: 96px;
+  transition: transform var(--dur, .15s) var(--ease, ease), box-shadow var(--dur, .15s) var(--ease, ease); }
+.mrow:hover:not(.open) { transform: translateY(var(--card-lift, -2px)); box-shadow: var(--shadow-lift), 0 0 0 1px var(--line, transparent); }
+html[data-density="compact"] .mrow { min-height: 72px; margin-bottom: 6px; }
 .mrow.win { --rc: var(--blue); } .mrow.lose { --rc: var(--red); } .mrow.unknown { --rc: var(--graphite); }
 .mrow .mbar { align-self: stretch; background: var(--rc); grid-row: 1 / -1; }
 .mrow .info { font-size: 12px; color: var(--text-2); line-height: 1.5; }
@@ -90,7 +92,20 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .mrow .chev svg { width: 14px; height: 14px; transition: transform .2s; }
 .mrow.open .chev svg { transform: rotate(180deg); }
 .mrow { cursor: pointer; } .mrow .plink { cursor: pointer; }
-.mdetail { margin: -4px 0 16px; padding: 14px 16px 16px; border-radius: 0 0 10px 10px; background: var(--card); box-shadow: var(--shadow); }
+/* expanded match: a detail page of d-cards (header strip, deaths, scoreboard, clips) */
+.mdetail.card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--grid-gap, 14px); margin: 0 0 16px; padding: 4px 0 0; }
+.mdetail .d-card { min-width: 0; padding: 14px 16px; border-radius: var(--r-card, 10px); background: var(--card-fill, var(--card)); box-shadow: var(--shadow), 0 0 0 1px var(--line, transparent); }
+.mdetail .d-card h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.mdetail .md-head { display: grid; gap: 12px; }
+.mdetail .md-head .stats { margin: 0; }
+.md-champ { display: flex; align-items: center; gap: 12px; }
+.md-champ .ch { width: 44px; height: 44px; border-radius: var(--r-ctl, 10px); background: var(--fill) center/cover; flex: none; box-shadow: 0 0 0 1px var(--hairline); }
+.md-who { display: grid; gap: 1px; min-width: 0; } .md-who b { font-size: 16px; font-weight: 600; } .md-who small { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.md-res { font-size: 11.5px; font-weight: 700; padding: 2px 10px; border-radius: var(--r-pill, 980px); color: #fff; background: var(--graphite); }
+.md-res.win { background: var(--blue); } .md-res.lose { background: var(--red); }
+.mdetail .boards { margin-bottom: 0; }
+.mdetail .md-deaths .deaths-box { margin: 0; padding: 0; background: none; }
+html[data-style="windows"] .mdetail .d-card, html[data-style="windows"] .msum { border-radius: 8px; box-shadow: none; border: 1px solid var(--line); }
 @media (max-width: 1000px) { .mrow { grid-template-columns: 5px 104px 190px 120px 100px 0 34px; } .mrow .ten { display: none; } }
 
 /* matches */
@@ -120,13 +135,6 @@ table.board tr.me td { background: color-mix(in srgb, var(--accent) 9%, transpar
 .reel-row .n small { display: block; color: var(--text-2); font-size: 11px; }
 .reel-row.off { opacity: .45; }
 .sheet .box.wide { width: min(560px, 100%); text-align: left; }
-
-/* filters: "Has recording" toggle */
-.mf-tog { border: 0; background: var(--fill); color: var(--text-2); border-radius: 7px; padding: 5px 10px; font-size: 12.5px; font-weight: 500;
-  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; transition: background .15s, color .15s; }
-.mf-tog svg.i { width: 14px; height: 14px; }
-.mf-tog:hover { color: var(--text); }
-.mf-tog.on { background: var(--accent); color: var(--on-accent); }
 
 /* trends chart & sortable champion table */
 .ms-trend { flex: 1 1 210px; max-width: 320px; padding-left: 20px; border-left: .5px solid var(--hairline); min-width: 190px; }
@@ -192,5 +200,5 @@ table.ctable td b.good { color: var(--blue); } table.ctable td b.great { color: 
 .death-chip.static { background: var(--fill-2); color: var(--text-2); cursor: default; }
 
 @media (max-width: 720px) { .ms-trend { padding-left: 0; border-left: 0; max-width: none; } }
-.compact .msess { margin: 12px 2px 6px; }
-.compact .mrow-media { padding: 4px 0 6px; }
+html[data-density="compact"] .msess, .compact .msess { margin: 12px 2px 6px; }
+html[data-density="compact"] .mrow-media, .compact .mrow-media { padding: 4px 0 6px; }

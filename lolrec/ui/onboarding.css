@@ -6,7 +6,7 @@
 .tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55), 0 0 0 2px var(--accent);
   transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
 .tour-card { position: fixed; width: min(340px, calc(100vw - 24px)); background: var(--material); backdrop-filter: saturate(180%) blur(30px);
-  border-radius: 14px; box-shadow: var(--shadow-lg); padding: 16px 16px 12px; transition: left .25s ease, top .25s ease; }
+  border-radius: var(--r-modal); box-shadow: var(--shadow-lg); padding: 16px 16px 12px; transition: left .25s ease, top .25s ease; }
 .tour-card small { color: var(--accent); font-size: 11.5px; font-weight: 600; }
 .tour-card b { display: block; font-size: 15px; margin: 3px 0 6px; }
 .tour-card p { color: var(--text-2); margin: 0 0 14px; line-height: 1.45; }

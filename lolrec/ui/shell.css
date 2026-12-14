@@ -1,0 +1,212 @@
+/* CLIPCO — App shell: sidebar (with art glow, icon-only below 1000px), unified page toolbar (.title-row),
+   native window chrome, and the Now page. Tokens come from base.css. */
+
+/* ===== Sidebar ===== */
+aside {
+  width: var(--sidebar-w); flex: none; position: relative; isolation: isolate;
+  background: var(--sidebar);  /* no backdrop blur: nothing scrolls behind the sidebar, and a blur costs a GPU layer */
+  border-right: 1px solid var(--line);
+  display: flex; flex-direction: column;
+  padding: 16px 10px 12px;
+}
+/* the art glow: a soft radial wash of the accent (or --art-glow, if something sets one) from the top corner */
+aside::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(130% 60% at 0% 0%, var(--art-glow, color-mix(in srgb, var(--accent) 20%, transparent)), transparent 72%); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
+.logo { --s: 30px; width: var(--s); height: var(--s); border-radius: 23%; flex: none; display: block; overflow: hidden;
+  --lt: #fff; --lb: #ececf2; --le: rgba(0,0,0,.12);
+  --c1: color-mix(in srgb, var(--accent) 70%, #fff); --c2: color-mix(in srgb, var(--accent) 80%, #000);
+  background: linear-gradient(180deg, var(--lt), var(--lb));
+  box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 .5px var(--le); }
+/* the "c" follows the accent color, and the tile follows light or dark mode
+   (the icon files, tray and taskbar keep the indigo on white) */
+:root[data-appearance="dark"] .logo { --lt: #4a4a4e; --lb: #1c1c1e; --le: rgba(255,255,255,.16);
+  --c1: color-mix(in srgb, var(--accent) 45%, #fff); --c2: var(--accent); }
+.logo svg { display: block; width: 100%; height: 100%; }
+.brand b { font: 600 15px/1 var(--font-display); letter-spacing: .04em; color: var(--text); }
+.clip small.when { margin-top: 1px; color: var(--text-3); }
+nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-h { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--text-3); padding: 14px 10px 4px; }
+.nav-h:empty { height: 1px; padding: 0; margin: 10px 8px; background: var(--line); }
+nav button {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  height: var(--nav-h); border: 0; background: none; text-align: left;
+  padding: 0 10px; border-radius: var(--r-ctl); font-weight: 500; color: var(--text);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+nav button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav button svg { color: var(--accent); width: 17px; height: 17px; }
+nav button:hover { background: var(--hover); }
+nav button:active { background: var(--press); }
+nav button.on { background: var(--sel); color: var(--sel-text); }
+nav button.on svg { color: var(--sel-text); }
+/* Windows skin: the selected item also gets the Fluent indicator bar */
+html[data-style="windows"] nav button.on::before { content: ""; position: absolute; left: 2px; top: 50%; width: 3px; height: 16px; margin-top: -8px; border-radius: 2px; background: var(--sel-text); }
+/* a quiet footer */
+.side-status { margin-top: auto; padding: 12px 10px 2px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 11px; display: grid; gap: 4px; }
+.side-status .row { display: flex; justify-content: space-between; }
+.side-status .row span:last-child { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sb-job { display: none; margin-bottom: 8px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+.sb-job.show { display: grid; gap: 6px; }
+.sb-job .row span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sb-job .upd-bar { display: block; height: 4px; }
+
+/* the way into Ctrl+K */
+.cmdk-hint { display: flex; align-items: center; gap: 8px; width: 100%; margin: -4px 0 8px; padding: 6px 10px; border: 0; border-radius: var(--r-ctl);
+  background: var(--fill); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.cmdk-hint:hover { background: var(--fill-2); color: var(--text); }
+.cmdk-hint svg { width: 14px; height: 14px; flex: none; }
+.cmdk-hint span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-hint kbd { background: var(--card); color: var(--text-2); font-size: 10.5px; }
+
+/* icon-only sidebar: labels are hidden (the buttons carry a title tooltip) */
+@media (max-width: 1000px) {
+  html, html[data-density="compact"] { --sidebar-w: 64px; }
+  aside { padding: 16px 8px; }
+  .brand b, nav button span, .side-status, .cmdk-hint span, .cmdk-hint kbd { display: none; }
+  .brand { justify-content: center; padding: 0 0 18px; }
+  nav button, .cmdk-hint { justify-content: center; padding: 0; }
+  .nav-h { font-size: 0; height: 1px; padding: 0; margin: 8px 12px; background: var(--line); overflow: hidden; }
+}
+
+/* ===== Unified page toolbar: each section's .title-row ===== */
+.title-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 6;
+  min-height: var(--toolbar-h); margin: 0 calc(-1 * var(--pad-x)) 14px; padding: 10px var(--pad-x);
+  background: transparent; border-bottom: 1px solid transparent;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+/* once the page scrolls (core.js adds is-solid): frosted, with a hairline */
+main.is-solid .title-row { background: var(--toolbar-bg); backdrop-filter: saturate(180%) blur(20px); border-bottom-color: var(--line); }
+/* a segmented control inside the toolbar reads as header tabs */
+.title-row .seg { background: none; padding: 0; gap: 2px; }
+.title-row .seg button { padding: 5px 13px; border-radius: var(--r-pill); color: var(--text-2); }
+.title-row .seg button:hover { background: var(--hover); color: var(--text); }
+.title-row .seg button.on { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+/* "‹ Back" pill for sub-views (matches, editor, review) */
+.back-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r-pill);
+  background: var(--fill); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: background var(--dur) var(--ease); }
+.back-pill:hover { background: var(--fill-2); }
+.back-pill:active { background: var(--press); }
+.back-pill svg.i { width: 14px; height: 14px; }
+
+/* ===== Native frameless window: macOS traffic lights, Windows caption buttons, resize edges ===== */
+.traffic { display: none; gap: 8px; align-items: center; height: 28px; padding: 0 8px; margin: -6px 0 8px; }
+html.native:not(.winctl) .traffic { display: flex; }
+html.native:not(.winctl) aside { padding-top: 14px; }
+.caption { display: none; position: fixed; top: 0; right: 0; z-index: 70; }
+html.native.winctl .caption { display: flex; }
+.caption button { width: 46px; height: 32px; border: 0; background: transparent; color: var(--text); display: grid; place-items: center; }
+.caption button svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; overflow: visible; }
+.caption button svg * { vector-effect: non-scaling-stroke; }
+.caption button:hover { background: var(--fill); }
+.caption button:active { background: var(--fill-2); }
+.caption button.close:hover { background: #c42b1c; color: #fff; }
+.caption button.close:active { background: #c42b1ccc; color: #fff; }
+html.inactive .caption button { color: var(--text-3); }
+.caption .restore-ico { display: none; } html.zoomed .caption .restore-ico { display: block; } html.zoomed .caption .max-ico { display: none; }
+html.native.winctl aside { padding-top: 18px; }
+/* with Windows buttons the page gets a real title bar: the buttons sit in it, you drag the window by it,
+   and the page (and its scrollbar) start below it instead of running underneath the buttons */
+.titlebar { display: none; }
+html.native.winctl .titlebar { display: block; position: fixed; top: 0; right: 0; left: var(--sidebar-w); height: 32px; z-index: 65; background: var(--content-bg); }
+html.native.winctl main { margin-top: 32px; }
+html.native.winctl body:has(.ed-fs.full) .titlebar { display: none; }
+.tl { width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; position: relative; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18); display: grid; place-items: center; }
+.tl.close { background: #ff5f57; } .tl.min { background: #febc2e; } .tl.zoom { background: #28c840; }
+.tl svg { width: 8px; height: 8px; opacity: 0; stroke: rgba(0,0,0,.55); stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.traffic:hover .tl svg { opacity: 1; }
+html.inactive .tl { background: var(--fill-2); box-shadow: none; }
+html.inactive .traffic:hover .tl.close { background: #ff5f57; } html.inactive .traffic:hover .tl.min { background: #febc2e; } html.inactive .traffic:hover .tl.zoom { background: #28c840; }
+.rz { position: fixed; z-index: 60; display: none; }
+html.native:not(.zoomed) .rz { display: block; }
+.rz.n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; } .rz.s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.rz.e { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; } .rz.w { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.rz.ne, .rz.nw, .rz.se, .rz.sw { width: 10px; height: 10px; }
+.rz.ne { top: 0; right: 0; cursor: nesw-resize; } .rz.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.rz.nw { top: 0; left: 0; cursor: nwse-resize; } .rz.se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* ===== Now ===== */
+.hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 22px; padding: 28px 30px; min-height: 132px;
+  border-radius: calc(var(--r-card) + 6px);
+  background: radial-gradient(90% 170% at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 62%),
+              linear-gradient(135deg, color-mix(in srgb, var(--accent) 11%, var(--card)), var(--card) 68%); }
+.orb { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--text) 8%, transparent); position: relative; }
+.orb i { width: 22px; height: 22px; border-radius: 50%; background: var(--text-3); transition: background .3s; }
+.orb.rec i { background: var(--red); }
+.orb.rec::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--red); animation: pulse 2s ease-out infinite; }
+.orb.live i { background: var(--green); }
+@keyframes pulse { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.15); opacity: 0; } }
+.hero-text { flex: 1; min-width: 0; }
+.hero-text b { display: block; font: 650 24px/1.2 var(--font-display); letter-spacing: -.015em; }
+.hero-text span { color: var(--text-2); font-size: 13.5px; }
+.hero .btn.big { padding: 11px 24px; font-size: 14.5px; box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 .5px 0 rgba(255, 255, 255, .25); }
+.hero-modes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.hero-modes:empty { display: none; }
+.mchip { border: 0; border-radius: var(--r-pill); padding: 3px 10px; font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer;
+  background: var(--fill); color: var(--text-3); }
+.mchip.on { background: var(--accent-soft); color: var(--accent); }
+.mchip:hover { filter: brightness(1.08); }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.tiles:not(.show) { display: none; }
+.tile { padding: 14px 16px; }
+.tile small { display: block; color: var(--text-2); font-size: 11.5px; font-weight: 500; margin-bottom: 3px; }
+.tile b { font: 600 21px/1.1 var(--font-display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.tile b em { font-style: normal; font-size: 13px; color: var(--text-2); font-weight: 500; margin-left: 2px; }
+.details-tog { display: block; margin: 8px 2px 0 auto; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.details-tog:hover { color: var(--accent); }
+
+.cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; }
+#home h2 { font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--text-2); margin: 28px 0 10px 2px; }
+#home.idle .cols { grid-template-columns: 1fr; }
+#home.idle .cols > div:first-child { display: none; }
+#home.idle .recent { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#home.idle .recent .clip { display: block; }
+#home.idle .recent .clip .thumb { width: auto; }
+#home.idle .recent .clip b { margin-top: 9px; }
+.hl-card { display: flex; gap: 22px; align-items: center; padding: 16px; margin-top: 12px; }
+.hl-card .clip.hl { width: min(46%, 420px); flex: none; }
+.hl-card .clip.hl .thumb { box-shadow: var(--shadow-lift); }
+.hl-txt { min-width: 0; display: grid; gap: 4px; }
+.hl-txt .eyebrow { font-size: 12px; font-weight: 600; color: var(--accent); }
+.hl-txt b { font: 700 22px/1.2 var(--font-display); letter-spacing: -.01em; }
+.hl-txt > span { color: var(--text-2); }
+.hl-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.hl-btns .btn svg { width: 13px; height: 13px; }
+
+/* ===== Compact density: the tokens do most of it; these are the page-specific bits ===== */
+html[data-density="compact"] section { max-width: 1280px; }
+.compact .brand { padding-bottom: 10px; }
+.compact aside { padding: 12px 8px 10px; }
+.compact .nav-h { padding: 9px 9px 3px; }
+.compact h1 { font-size: 20px; }
+.compact h2 { margin: 18px 0 6px 2px; }
+.compact .item { min-height: 34px; padding: 4px 12px; gap: 10px; }
+.compact .item small { font-size: 11px; }
+.compact .hero { padding: 18px 20px; min-height: 0; }
+.compact .orb { width: 52px; height: 52px; }
+.compact .hero-text b { font-size: 20px; }
+.compact .tiles { gap: 8px; margin-top: 8px; }
+.compact .tile { padding: 9px 12px; }
+.compact .tile b { font-size: 18px; }
+.compact .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 12px; }
+.compact .grid .gday, .compact .eday { font-size: 16px; margin-top: 4px; }
+.compact .egames { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.compact .mrow { margin-bottom: 6px; min-height: 80px; }
+.compact .msum { padding: 10px 14px; gap: 16px; }
+
+/* off-screen cards and rows aren't drawn (and their images can be released) until you scroll near them */
+.grid .clip, .egame, .mrow { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.mrow { contain-intrinsic-size: auto 96px; }
+
+@media (max-width: 980px) { #home.idle .recent { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .cols { grid-template-columns: 1fr; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  :root, html[data-density="compact"] { --pad-x: 18px; --pad-b: 40px; }
+  .hl-card { flex-direction: column; align-items: stretch; } .hl-card .clip.hl { width: auto; }
+  .hero { flex-wrap: wrap; }
+}

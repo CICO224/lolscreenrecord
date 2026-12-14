@@ -141,6 +141,9 @@ fn page(app: &App) -> Response {
     } else if accent != "blue" {
         attrs += &format!(" data-accent=\"{accent}\"");
     }
+    // the look (ui_style) and the caption buttons (window_controls) are separate; an unset look follows the buttons
+    let style = match s.str("ui_style").as_str() { "mac" | "windows" => s.str("ui_style"), _ => s.str("window_controls") };
+    attrs += if style == "windows" { " data-style=\"windows\"" } else { " data-style=\"mac\"" };
     if s.str("window_controls") == "windows" { attrs += " class=\"winctl\""; }
     html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"en\"{attrs}>"), 1);
     static R: OnceLock<Regex> = OnceLock::new();

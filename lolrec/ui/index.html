@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLIPCO</title>
 <link rel="icon" href="/ui/icon.png" sizes="256x256" type="image/png">
+<script src="/ui/theme-boot.js"></script>
 <link rel="stylesheet" href="/ui/base.css">
+<link rel="stylesheet" href="/ui/shell.css">
 <link rel="stylesheet" href="/ui/clips.css">
 <link rel="stylesheet" href="/ui/matches.css">
 <link rel="stylesheet" href="/ui/editor.css">
@@ -70,13 +72,13 @@
   <button class="cmdk-hint" id="cmdk-hint" title="Jump anywhere or do anything (Ctrl+K)"><svg class="i"><use href="#i-search"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
   <nav>
     <span class="nav-h">Recorder</span>
-    <button data-page="home" class="on"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
+    <button data-page="home" class="on" title="Now"><svg class="i"><use href="#i-rec"/></svg><span>Now</span></button>
     <span class="nav-h">Library</span>
-    <button data-page="library"><svg class="i"><use href="#i-film"/></svg><span>Clips</span></button>
-    <button data-page="matches"><svg class="i"><use href="#i-trophy"/></svg><span>Matches</span></button>
-    <button data-page="editor"><svg class="i"><use href="#i-cut"/></svg><span>Editor</span></button>
-    <span class="nav-h" style="padding-top:18px"></span>
-    <button data-page="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
+    <button data-page="library" title="Clips"><svg class="i"><use href="#i-film"/></svg><span>Clips</span></button>
+    <button data-page="matches" title="Matches"><svg class="i"><use href="#i-trophy"/></svg><span>Matches</span></button>
+    <button data-page="editor" title="Editor"><svg class="i"><use href="#i-cut"/></svg><span>Editor</span></button>
+    <span class="nav-h"></span>
+    <button data-page="settings" title="Settings (Ctrl+,)"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></button>
   </nav>
   <div class="side-status">
     <div class="sb-job" id="sb-job"><div class="row"><span id="sb-job-label"></span><span id="sb-job-pct"></span></div><span class="upd-bar" id="sb-job-bar"><i></i></span></div>
@@ -128,22 +130,24 @@
     <div class="title-row">
       <h1>Clips</h1>
       <div class="spacer"></div>
-      <div class="seg" id="filter">
-        <button data-f="all" class="on">All</button>
-        <button data-f="liked" title="Clips you liked">♥ Liked</button>
-        <button data-f="fav" title="Kept forever, never cleaned up to save space">★ Favorites</button>
-        <div class="f-type-wrap">
-          <button type="button" id="f-type-btn" class="f-type-btn" aria-haspopup="true" aria-expanded="false"><span id="f-type-label">Type</span><svg class="f-type-chev"><use href="#i-down"/></svg></button>
-          <div class="ctx f-type-menu" id="f-type-menu" role="menu">
-            <button type="button" data-f="video" title="Highlight videos you made in the editor">Highlight videos</button>
-            <button type="button" data-f="smart" title="Clips the Smart clipper saved by itself">Smart clips</button>
-            <button type="button" data-f="mine" title="Clips you saved with the shortcut or your voice">My clips</button>
-            <button type="button" data-f="game" title="Whole games, for the editor">Full games</button>
-            <button type="button" data-f="reel" title="Each game's best clips, stitched together automatically">Reels</button>
-          </div>
+      <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
+    </div>
+    <div class="libchips">
+    <div class="chips" id="filter">
+      <button class="chip on" data-f="all">All<span class="n"></span></button>
+      <button class="chip" data-f="liked" title="Clips you liked">♥ Liked<span class="n"></span></button>
+      <button class="chip" data-f="fav" title="Kept forever, never cleaned up to save space">★ Favorites<span class="n"></span></button>
+      <div class="f-type-wrap">
+        <button type="button" id="f-type-btn" class="chip f-type-btn" aria-haspopup="true" aria-expanded="false"><span id="f-type-label">Type</span><span class="n" id="f-type-n"></span><svg class="f-type-chev"><use href="#i-down"/></svg></button>
+        <div class="ctx f-type-menu" id="f-type-menu" role="menu">
+          <button type="button" data-f="video" title="Highlight videos you made in the editor">Highlight videos</button>
+          <button type="button" data-f="smart" title="Clips the Smart clipper saved by itself">Smart clips</button>
+          <button type="button" data-f="mine" title="Clips you saved with the shortcut or your voice">My clips</button>
+          <button type="button" data-f="game" title="Whole games, for the editor">Full games</button>
+          <button type="button" data-f="reel" title="Each game's best clips, stitched together automatically">Reels</button>
         </div>
       </div>
-      <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
+    </div>
     </div>
     <div class="libbar">
     <div class="folders" id="folders"></div>
@@ -305,8 +309,15 @@
   </section>
 
   <!-- SETTINGS -->
-  <section id="settings">
-    <div class="title-row"><h1>Settings</h1><div class="set-tabs" id="set-tabs" role="tablist"></div></div>
+  <section id="settings" role="dialog" aria-modal="true" aria-label="Settings">
+   <div class="set-modal">
+    <div class="set-side">
+      <label class="set-search"><svg class="i"><use href="#i-search"/></svg><input id="set-search" type="search" placeholder="Search settings" autocomplete="off" spellcheck="false"></label>
+      <div class="set-tabs" id="set-tabs" role="tablist"></div>
+    </div>
+    <div class="set-body">
+     <button class="set-close" id="set-close" title="Close (Esc)" aria-label="Close settings"><svg class="i"><use href="#i-x"/></svg></button>
+     <div class="set-scroll" id="set-scroll">
 
     <div class="pane" data-pane="general" data-title="General" data-color="#8e8e93" data-icon="i-gear" data-desc="Startup, notifications and the app window">
     <h2 data-same="1">General</h2>
@@ -328,7 +339,9 @@
         <div class="seg" data-k="appearance"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
       <div class="item adv"><div class="label">Layout<small>Compact fits more on screen: tighter spacing, smaller cards and rows</small></div>
         <div class="seg" data-k="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
-      <div class="item adv"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
+      <div class="item"><div class="label">Style<small>The look of the app: macOS (rounded, SF font) or Windows (squarer, Segoe font)</small></div>
+        <div class="seg" data-k="ui_style"><button data-v="mac">macOS</button><button data-v="windows">Windows</button></div></div>
+      <div class="item"><div class="label">Window buttons<small>Where the close, minimize and maximize buttons sit</small></div>
         <div class="seg" data-k="window_controls"><button data-v="mac">● ● ●  macOS</button><button data-v="windows">—  ▢  ✕  Windows</button></div></div>
       <div class="item"><div class="label">Accent color</div>
         <div class="swatches" id="accents">
@@ -504,6 +517,10 @@
     <p class="foot">Free for noncommercial use (PolyForm Noncommercial 1.0.0). Bundles FFmpeg (GPL v3). CLIPCO isn't endorsed by Riot Games.</p>
     </div>
 
+     <div class="empty" id="set-none" hidden>No settings match your search</div>
+     </div>
+    </div>
+   </div>
   </section>
 </main>
 
@@ -584,6 +601,7 @@
 <script src="/ui/notes.js"></script>
 <script src="/ui/preview.js"></script>
 <script src="/ui/settings.js"></script>
+<script src="/ui/settings-modal.js"></script>
 <script src="/ui/onboarding.js"></script>
 <script src="/ui/command.js"></script>
 <script src="/ui/start.js"></script>
