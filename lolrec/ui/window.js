@@ -59,4 +59,7 @@ async function applyBackdrop() {
   if (key === backdropLast) return;
   backdropLast = key;
   try { root.dataset.backdrop = await win.backdrop(...args); } catch (_) { root.dataset.backdrop = 'none'; }
+  const now = $('#mat-now'), b = root.dataset.backdrop;
+  if (now) now.textContent = b === 'mica' ? 'Now: Mica' : b === 'acrylic' ? 'Now: Acrylic'
+    : !args[2] ? 'Now: off' : 'Now: not showing (needs Windows 11 and Graphics acceleration on; reopen the window after turning it on)';
 }

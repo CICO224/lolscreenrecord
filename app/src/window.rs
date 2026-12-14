@@ -46,12 +46,22 @@ pub fn backdrop_kind(style: &str, on: bool) -> &'static str {
 /// Put the material (or none) behind the page, and match the window's dark mode to the page's.
 pub fn apply_backdrop(w: &WebviewWindow, style: &str, dark: bool, on: bool) -> &'static str {
     use tauri::window::{Color, Effect, EffectsBuilder};
-    if let Ok(h) = w.hwnd() {
-        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
-        let dk = dark as i32;
-        unsafe { let _ = DwmSetWindowAttribute(windows::Win32::Foundation::HWND(h.0 as _), DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4); }
-    }
     let kind = backdrop_kind(style, on);
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
+        use windows::Win32::UI::Controls::MARGINS;
+        let hwnd = windows::Win32::Foundation::HWND(h.0 as _);
+        let dk = dark as i32;
+        unsafe {
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4);
+            // a frameless window with a shadow keeps Windows' frame outside the page: the material only
+            // shows inside the page once the frame is stretched over all of it
+            if kind != "none" {
+                let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+                let _ = DwmExtendFrameIntoClientArea(hwnd, &all);
+            }
+        }
+    }
     let effects = match kind {
         "mica" => Some(EffectsBuilder::new().effect(if dark { Effect::MicaDark } else { Effect::MicaLight }).build()),
         "acrylic" => Some(EffectsBuilder::new().effect(Effect::Acrylic)
