@@ -52,7 +52,7 @@ pub fn defaults() -> &'static Map<String, Value> {
             "output_dir": "", "storage_limit_gb": 20, "storage_full": "ask",
             "editor_keys": "", "editor_music": "", "editor_music_volume": 60, "editor_game_volume": 70,
             "editor_rank": true, "auto_delete_days": 0, "launch_at_login": false, "close_in_game": false,
-            "window_gpu": true, "appearance": "auto", "density": "comfortable", "region": "auto",
+            "window_gpu": true, "window_material": true, "appearance": "auto", "density": "comfortable", "region": "auto",
             "accent": "blue", "window_controls": "mac", "ui_style": "", "auto_update": true, "notifications": true,
             "sound_on_save": true, "update_channel": "stable", "onboarded": false
         });

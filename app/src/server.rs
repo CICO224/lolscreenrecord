@@ -145,6 +145,8 @@ fn page(app: &App) -> Response {
     let style = match s.str("ui_style").as_str() { "mac" | "windows" => s.str("ui_style"), _ => s.str("window_controls") };
     attrs += if style == "windows" { " data-style=\"windows\"" } else { " data-style=\"mac\"" };
     if s.str("window_controls") == "windows" { attrs += " class=\"winctl\""; }
+    // Windows 11's material behind the sidebar and title bar (the page goes see-through where it shows)
+    attrs += &format!(" data-backdrop=\"{}\"", crate::window::backdrop_kind(&style, s.bool("window_material")));
     html = html.replacen("<html lang=\"en\">", &format!("<html lang=\"en\"{attrs}>"), 1);
     static R: OnceLock<Regex> = OnceLock::new();
     let re = R.get_or_init(|| Regex::new(r#"(["'(])/ui/([\w.-]+)"#).unwrap());

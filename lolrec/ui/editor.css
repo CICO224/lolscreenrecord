@@ -227,7 +227,9 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 .egame .meta small.dim { color: var(--text-3); }
 .egame[disabled] { cursor: default; opacity: .5; }
 .egame[disabled]:hover .art { transform: none; }
-.egame .eauto { position: absolute; right: 8px; top: 8px; z-index: 2; font-size: 11.5px; font-weight: 600; color: #fff; padding: 4px 10px;
+.egame { position: relative; }
+.egame .eacts { position: absolute; right: 8px; top: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.egame .eauto { font-size: 11.5px; font-weight: 600; color: #fff; padding: 4px 10px; white-space: nowrap;
   border-radius: 980px; background: rgba(0,0,0,.62); opacity: 0; transition: opacity .15s, background .15s; }
 .egame:hover .eauto, .egame:focus-visible .eauto { opacity: 1; }
 .egame .eauto:hover { background: var(--accent); color: var(--on-accent); }
@@ -259,3 +261,16 @@ input.range.ed-vol { width: 80px; background: linear-gradient(to right, var(--ac
 #editor.quick .ed-out .fld { width: 100%; } #editor.quick .ed-out .fld input { flex: 1; min-width: 0; }
 #editor.quick #ed-export { order: 10; justify-content: center; padding: 10px; font-size: 14px; }
 @media (max-width: 980px) { #editor.quick #ed-main { grid-template-columns: 1fr; } #editor.quick .ed-foot { grid-column: 1; grid-row: 3; } }
+
+/* game list as List (View menu): one game per row, the buttons at the end, always visible */
+#ed-pick.as-list .egames { grid-template-columns: 1fr; gap: 2px; }
+#ed-pick.as-list .egame { grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 6px 8px; border-radius: var(--r-ctl, 8px); }
+#ed-pick.as-list .egame:hover, #ed-pick.as-list .egame:focus-visible { background: var(--hover, var(--fill)); }
+#ed-pick.as-list .egame .art { border-radius: calc(var(--r-ctl, 8px) - 2px); box-shadow: none; }
+#ed-pick.as-list .egame:hover .art, #ed-pick.as-list .egame:focus-visible .art { transform: none; box-shadow: none; }
+#ed-pick.as-list .egame .eres { left: 5px; bottom: 5px; font-size: 9.5px; padding: 1px 5px; }
+#ed-pick.as-list .egame .edur { right: 5px; bottom: 5px; font-size: 10px; padding: 1px 4px; }
+#ed-pick.as-list .egame .meta small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ed-pick.as-list .egame .eacts { position: static; flex-direction: row; }
+#ed-pick.as-list .egame .eauto { opacity: 1; background: var(--fill); color: var(--text); }
+#ed-pick.as-list .egame .eauto:hover { background: var(--accent); color: var(--on-accent); }

@@ -90,6 +90,7 @@ DEFAULTS = {
     "auto_delete_days": 0,      # delete non-favorite clips older than N days (0 = never)
     "launch_at_login": False,
     "close_in_game": False,     # close the app window when a game starts (frees its memory; recording goes on)
+    "window_material": True,    # Windows 11 Mica/Acrylic behind the sidebar (the Rust app; the Python window ignores it)
     "window_gpu": True,         # graphics acceleration in the app window (off: ~170 MB less, editor video on the CPU)
     "appearance": "auto",       # auto | light | dark
     "density": "comfortable",   # comfortable | compact (tighter spacing, more on screen)

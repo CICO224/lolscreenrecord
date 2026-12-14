@@ -71,7 +71,7 @@ fn main() {
     }
     builder
         .invoke_handler(tauri::generate_handler![
-            window::win_minimize, window::win_close, window::win_is_zoomed, window::win_zoom,
+            window::win_minimize, window::win_close, window::win_backdrop, window::win_is_zoomed, window::win_zoom,
             window::win_fullscreen, window::win_drag, window::win_bounds, window::win_set_bounds])
         .setup(move |app| {
             // CLIPCO's own songs: next to the installed app, or in the source tree while developing

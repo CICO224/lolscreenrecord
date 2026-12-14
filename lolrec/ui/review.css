@@ -38,7 +38,6 @@
 #ev-tip.plain { width: 168px; } #ev-tip.plain b { text-align: center; font-variant-numeric: tabular-nums; }
 
 /* the Editor's game cards: ▶ Review under ✨ Make a video */
-.egame .eauto.erev { top: 38px; }
 
 /* ---------- Review: the game, its markers and the list; no editing ---------- */
 .ed-rv { display: none; }

@@ -36,16 +36,16 @@ async function showEditorHome() {
     const art = g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : '';
     const time = g.started ? new Date(g.started * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
     return `<button class="egame" data-open="${esc(g.key)}" ${g.video ? '' : 'disabled title="Recorded without Full game, so there is no full game to edit"'}>
-      <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}
-        ${g.video && !edOn() ? `<span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span>` : ''}
-        ${g.video && edOn() ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>
-          <span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span>` : ''}</div>
+      <div class="art" ${art}>${res}${g.game_seconds ? `<span class="edur">${mmss(g.game_seconds)}</span>` : ''}</div>
       <div class="meta"><b>${esc(g.champion || 'Match')}</b><small>${[queueLabel(g), kda].filter(Boolean).map(esc).join(' · ')}</small>
-        <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div></button>`;
+        <small class="dim">${g.video ? `${n} moment${n === 1 ? '' : 's'}` : 'No full recording'}${time ? ' · ' + esc(time) : ''}${g.pending ? ' · not kept yet' : ''}</small></div>
+      ${g.video ? `<span class="eacts">${edOn() ? `<span class="eauto" data-auto="${esc(g.key)}" title="Make a highlight video of this game for you, like the Smart clipper does after a game">✨ Make a video</span>` : ''}
+        <span class="eauto erev" data-review="${esc(g.key)}" title="Watch the game back with its kills, deaths, teamfights and objectives marked">▶ Review</span></span>` : ''}</button>`;
   };
   let html = '';
-  if (games.length) {  // under the year, month and day they were played, folding like Clips
-    html = `<div class="etree">${timeTree(games.map(g => ({ t: g.started, n: 1, html: gameCard(g) })), 'game', 'egames', 'e')}</div>`;
+  if (games.length) {  // View menu (view-menu.js): under the year, month and day they were played, or one list
+    html = gamesNested() ? `<div class="etree">${timeTree(games.map(g => ({ t: g.started, n: 1, html: gameCard(g) })), 'game', 'egames', 'e')}</div>`
+      : `<div class="egames">${games.map(gameCard).join('')}</div>`;
   } else html = '<div class="list"><div class="empty">Play a game with Full game on (Settings › Recording) and it shows up here.</div></div>';
   if (edits.length && edOn()) html += `<h2 class="eday">Clips you’re editing</h2><div class="egames">${edits.map(g => `<button class="egame" data-open="${esc(g.key)}">
       <div class="art" ${g.champion ? `style="background-image:url('/splash/${encodeURIComponent(g.champion).replace(/'/g, '%27')}/${g.skin_id || 0}.jpg')"` : ''}></div>
@@ -53,7 +53,8 @@ async function showEditorHome() {
         <small class="dim">${(g.moments || []).length} part${(g.moments || []).length === 1 ? '' : 's'}</small></div></button>`).join('')}</div>`;
   $('#ed-pick').innerHTML = `<p class="ed-lede">${edOn() ? 'Pick a game to turn its best moments into a highlight video. To edit a single clip, right-click it in Clips → Edit in Editor.'
     : 'Pick a game to watch it back, with every kill, death, teamfight and objective marked.'}</p>` + html;
-  $('#ed-pick').style.display = '';
+  $('#ed-pick').classList.toggle('as-list', gamesLayout() === 'list');
+  $('#ed-pick').style.display = ''; $('#ed-view').style.display = '';
 }
 document.addEventListener('click', async e => {
   const auto = e.target.closest('[data-auto]');
@@ -78,7 +79,7 @@ function openEditor(key) {
   edDefaults(); loadSkins(); loadRank(); edKeyTitles();
   ED.undo = []; ED.loop = false; $('#ed-out-name').value = '';
   $('#ed-back').textContent = g.edit_of ? '‹ Editor' : '‹ All games';
-  $('#ed-pick').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
+  $('#ed-pick').style.display = 'none'; $('#ed-view').style.display = 'none'; $('#ed-main').style.display = ''; $('#ed-back').style.display = ''; $('#ed-keys').style.display = '';
   $('#ed-mode').style.display = g.edit_of || !edOn() ? 'none' : '';
   const first = ED.moments[0];
   edV().poster = `/frame/${encodeURIComponent(g.key)}/${Math.floor(first ? first.vk : 5)}.jpg`; // a still until it plays

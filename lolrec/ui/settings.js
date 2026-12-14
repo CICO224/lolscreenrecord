@@ -86,7 +86,7 @@ function syncAppearance() {
   const el = document.documentElement;
   el.dataset.appearance = el.dataset.theme === 'dark' || (el.dataset.theme !== 'light' && sysDark.matches) ? 'dark' : 'light';
 }
-sysDark.addEventListener('change', syncAppearance);
+sysDark.addEventListener('change', () => { syncAppearance(); applyBackdrop(); });
 // remembered for theme-boot.js, so the next start doesn't flash the default look
 function cacheLook() {
   if (previewLook) return;
@@ -152,6 +152,7 @@ function renderSettings() {
   for (const r of $$('input[data-rk]')) { if (document.activeElement !== r) r.value = S[r.dataset.rk]; $('#' + r.id + '-val').textContent = S[r.dataset.rk] + '%'; }
   if (!new URLSearchParams(location.search).get('chrome')) applyControls(S.window_controls);
   applyStyle(uiStyle());
+  applyBackdrop();
   $$('#accents button').forEach(b => b.classList.toggle('on', b.dataset.accent === (S.accent || 'blue')));
   { const hex = /^#[0-9a-f]{6}$/i.test(S.accent || ''), sw = $('#accent-custom');
     sw.classList.toggle('on', hex); sw.style.setProperty('--c', hex ? S.accent : '');
@@ -419,7 +420,7 @@ $$('.seg[data-preset]').forEach(g => g.onclick = async e => {
 });
 
 // settings that are personal taste, not "recommended or not": no dot, no reset
-const NO_DOT = new Set(['accent', 'appearance', 'density', 'window_controls', 'ui_style', 'launch_at_login', 'output_dir', 'editor_keys',
+const NO_DOT = new Set(['accent', 'appearance', 'density', 'window_controls', 'ui_style', 'window_material', 'launch_at_login', 'output_dir', 'editor_keys',
   'update_channel', 'onboarded', 'microphone', 'voice_mic', 'monitor', 'region', 'editor_music', 'hotkey', 'enabled',
   'rec_full', 'rec_clips', 'rec_auto', 'mode']);
 const keyOf = el => el.dataset.k || el.dataset.pk || el.dataset.rk || (el.id === 'game-vol' ? 'game_volume' : null);

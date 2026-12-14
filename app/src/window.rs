@@ -14,6 +14,7 @@ const SHIM: &str = r#"
     minimize: () => inv('win_minimize'), zoom: () => inv('win_zoom'), close: () => inv('win_close'),
     is_zoomed: () => inv('win_is_zoomed'), fullscreen: on => inv('win_fullscreen', { on: !!on }),
     bounds: () => inv('win_bounds'), set_bounds: (x, y, w, h) => inv('win_set_bounds', { x, y, w, h }),
+    backdrop: (style, dark, on) => inv('win_backdrop', { style, dark: !!dark, on: !!on }),
   } };
   // drag the window by anything the page marks .drag (its title bar, the sidebar header)
   document.addEventListener('mousedown', e => {
@@ -23,6 +24,46 @@ const SHIM: &str = r#"
 "#;
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> { app.get_webview_window("main") }
+
+/// Whether the open window was made see-through, so Windows' material can show behind the page.
+static SEE_THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Windows 11 (build 22000 or later): the only Windows with Mica.
+fn material_supported() -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"))
+        .ok().and_then(|b| b.trim().parse::<u32>().ok()).map_or(false, |b| b >= 22000)
+}
+
+/// The window material the page gets (Settings › Appearance › Window material): Mica with the
+/// Windows style, Acrylic with macOS, "none" when it's off or the window can't show it.
+pub fn backdrop_kind(style: &str, on: bool) -> &'static str {
+    if !on || !SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed) { return "none"; }
+    if style == "windows" { "mica" } else { "acrylic" }
+}
+
+/// Put the material (or none) behind the page, and match the window's dark mode to the page's.
+pub fn apply_backdrop(w: &WebviewWindow, style: &str, dark: bool, on: bool) -> &'static str {
+    use tauri::window::{Color, Effect, EffectsBuilder};
+    if let Ok(h) = w.hwnd() {
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
+        let dk = dark as i32;
+        unsafe { let _ = DwmSetWindowAttribute(windows::Win32::Foundation::HWND(h.0 as _), DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4); }
+    }
+    let kind = backdrop_kind(style, on);
+    let effects = match kind {
+        "mica" => Some(EffectsBuilder::new().effect(if dark { Effect::MicaDark } else { Effect::MicaLight }).build()),
+        "acrylic" => Some(EffectsBuilder::new().effect(Effect::Acrylic)
+            .color(if dark { Color(28, 28, 30, 140) } else { Color(245, 245, 247, 150) }).build()),
+        _ => None,
+    };
+    if w.set_effects(effects).is_err() { return "none"; }
+    kind
+}
+
+#[tauri::command]
+pub fn win_backdrop(window: WebviewWindow, style: String, dark: bool, on: bool) -> &'static str { apply_backdrop(&window, &style, dark, on) }
 
 fn place_file() -> std::path::PathBuf { crate::settings::data_dir().join("window-place.json") }
 
@@ -85,10 +126,14 @@ pub fn open(app: &AppHandle, page: &str) {
     let theme = match look.as_str() { "dark" => Some(Theme::Dark), "light" => Some(Theme::Light), _ => None };
     let place = load_place();
     let no_gpu = !core.settings.bool("window_gpu");
-    match build(app, url.clone(), dark, theme, place.is_none(), no_gpu).or_else(|e| {
+    // see-through only when the material is on (and drawn on the GPU), so with it off the window is as before
+    let material = core.settings.bool("window_material") && !no_gpu && material_supported();
+    SEE_THROUGH.store(material, std::sync::atomic::Ordering::Relaxed);
+    match build(app, url.clone(), dark, theme, place.is_none(), no_gpu, material).or_else(|e| {
         // WebView2 can refuse other settings while its last window's processes are still closing: plain window
         eprintln!("couldn't open the window ({e}), trying again");
-        build(app, url, dark, theme, place.is_none(), false)
+        SEE_THROUGH.store(false, std::sync::atomic::Ordering::Relaxed);
+        build(app, url, dark, theme, place.is_none(), false, false)
     }) {
         Ok(w) => {
             if let Some(([x, y, ww, hh], zoomed)) = place {
@@ -107,6 +152,11 @@ pub fn open(app: &AppHandle, page: &str) {
                     let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dk as *const _ as _, 4);
                 }
             }
+            if SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed) {
+                let s = &core.settings;
+                let style = match s.str("ui_style").as_str() { "mac" | "windows" => s.str("ui_style"), _ => s.str("window_controls") };
+                apply_backdrop(&w, &style, dark, true);
+            }
             let _ = w.show();
             if let Ok(h) = w.hwnd() { crate::winutil::force_foreground(h.0 as isize); } // in front, as you asked for it
             let ww = w.clone();
@@ -116,7 +166,7 @@ pub fn open(app: &AppHandle, page: &str) {
     }
 }
 
-fn build(app: &AppHandle, url: tauri::Url, dark: bool, theme: Option<Theme>, center: bool, no_gpu: bool) -> tauri::Result<WebviewWindow> {
+fn build(app: &AppHandle, url: tauri::Url, dark: bool, theme: Option<Theme>, center: bool, no_gpu: bool, see_through: bool) -> tauri::Result<WebviewWindow> {
     let mut b = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         // the same WebView2 profile as the Python app, so the page's remembered choices (folds, views,
         // the last Settings pane...) carry over
@@ -128,7 +178,12 @@ fn build(app: &AppHandle, url: tauri::Url, dark: bool, theme: Option<Theme>, cen
         .shadow(true)
         .visible(false) // shown once it's in place (no jump)
         .theme(theme)
-        .background_color(if dark { tauri::window::Color(0x1e, 0x1e, 0x1e, 255) } else { tauri::window::Color(0xf5, 0xf5, 0xf7, 255) })
+        .background_color(match (see_through, dark) {
+            (true, _) => tauri::window::Color(0, 0, 0, 0),
+            (false, true) => tauri::window::Color(0x1e, 0x1e, 0x1e, 255),
+            (false, false) => tauri::window::Color(0xf5, 0xf5, 0xf7, 255),
+        })
+        .transparent(see_through)
         .initialization_script(SHIM);
     if no_gpu { b = b.additional_browser_args("--disable-gpu --disable-gpu-compositing"); } // Graphics acceleration off
     if center { b = b.center(); }

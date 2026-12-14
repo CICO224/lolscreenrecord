@@ -48,3 +48,15 @@ function setupNativeWindow() {
     h.onpointerup = () => { h.onpointermove = null; };
   }));
 }
+
+/* ---------- Windows 11 material (Settings › Appearance › Window material) ---------- */
+// Mica with the Windows style, Acrylic with macOS; the app says which one it could show ("none" if it can't)
+let backdropLast = '';
+async function applyBackdrop() {
+  const win = window.pywebview && window.pywebview.api, root = document.documentElement;
+  if (!win || !win.backdrop || typeof S === 'undefined' || !S) return;
+  const args = [root.dataset.style, root.dataset.appearance === 'dark', S.window_material !== false], key = args.join();
+  if (key === backdropLast) return;
+  backdropLast = key;
+  try { root.dataset.backdrop = await win.backdrop(...args); } catch (_) { root.dataset.backdrop = 'none'; }
+}
