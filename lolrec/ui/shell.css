@@ -66,7 +66,9 @@ html[data-style="windows"] nav button.on::before { content: ""; position: absolu
   .brand b, nav button span, .side-status, .cmdk-hint span, .cmdk-hint kbd { display: none; }
   .brand { justify-content: center; padding: 0 0 18px; }
   nav button, .cmdk-hint { justify-content: center; padding: 0; }
-  .nav-h { font-size: 0; height: 1px; padding: 0; margin: 8px 12px; background: var(--line); overflow: hidden; }
+  .cmdk-hint { height: var(--nav-h); min-height: 30px; margin: 0 0 6px; }
+  /* headings become thin dividers (beats the compact padding further down) */
+  aside .nav-h, .compact aside .nav-h:not(:empty) { font-size: 0; height: 1px; padding: 0; margin: 8px 12px; background: var(--line); overflow: hidden; }
 }
 
 /* ===== Unified page toolbar: each section's .title-row ===== */
