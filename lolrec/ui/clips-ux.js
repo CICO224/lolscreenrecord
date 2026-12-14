@@ -158,7 +158,7 @@ async function requestDeleteClips(items, opts = {}) {
   const vids = `${n} video${n === 1 ? '' : 's'}`;
 
   // keep an extra confirmation for full-game recordings or deleting > 10 videos at once
-  if (fullCount > 0 || n > 10) {
+  if (!opts.confirmed && (fullCount > 0 || n > 10)) {
     const title = opts.confirmTitle || (n === 1 ? `Delete “${clipName(list[0])}”?` : `Delete ${vids}?`);
     let body = opts.confirmBody;
     if (!body) {

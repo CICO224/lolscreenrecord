@@ -130,6 +130,17 @@
     <div class="title-row">
       <h1>Clips</h1>
       <div class="spacer"></div>
+      <div class="view-wrap">
+        <button type="button" id="view-btn" class="chip view-btn" aria-haspopup="true" aria-expanded="false" title="How your clips are laid out"><svg class="i"><use href="#i-film"/></svg><span id="view-label">View</span><svg class="f-type-chev"><use href="#i-down"/></svg></button>
+        <div class="ctx view-menu" id="view-menu" role="menu">
+          <div class="ctx-title">Layout</div>
+          <button type="button" data-layout="cards">Cards</button>
+          <button type="button" data-layout="list" title="One clip per row, simple and compact">List</button>
+          <hr><div class="ctx-title">Grouping</div>
+          <button type="button" data-view="tree" title="Under year, month and day, with each game's videos in one folder">Nested by date and game</button>
+          <button type="button" data-view="grid" title="Every clip on its own, no date headers or game folders">Not nested</button>
+        </div>
+      </div>
       <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="search" placeholder="Search" spellcheck="false"></label>
     </div>
     <div class="libchips">
@@ -595,6 +606,7 @@
 <script src="/ui/matches-trends.js"></script>
 <script src="/ui/clips.js"></script>
 <script src="/ui/clips-ux.js"></script>
+<script src="/ui/clips-view.js"></script>
 <script src="/ui/clips-select.js"></script>
 <script src="/ui/editor.js"></script>
 <script src="/ui/review.js"></script>

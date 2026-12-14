@@ -30,6 +30,8 @@ async function cmdkBuild() {
   add('Actions', 'Check for updates', () => { go('settings'); showPane('about'); checkUpdates(true); }, 'update version beta');
   add('Actions', 'Make my Best of the week video', async () => { const r = await api.post('/api/weekly'); toast(r.ok ? 'Making your Best of the week video…' : 'Not enough plays in the last 7 days yet', !r.ok); }, 'weekly montage');
   for (const [v, name] of [['dark', 'Dark mode'], ['light', 'Light mode'], ['auto', 'Appearance: match Windows']]) add('Look', name, () => set('appearance', v), 'theme appearance');
+  for (const [opt, name] of [[{ layout: 'cards' }, 'Cards'], [{ layout: 'list' }, 'List'], [{ view: 'tree' }, 'Nested by date and game'], [{ view: 'grid' }, 'Not nested']])
+    add('Clips', `Clips view: ${name}`, () => { go('library'); setClipsView(opt); }, 'clips layout timeline grid list view nested flat');
   add('Look', S.density === 'compact' ? 'Comfortable layout' : 'Compact layout', () => set('density', S.density === 'compact' ? 'comfortable' : 'compact'), 'density spacing');
   // your games: make a video, or open one in the editor
   try { if (!gamesCache.length) gamesCache = await api.get('/api/games'); } catch (_) { }

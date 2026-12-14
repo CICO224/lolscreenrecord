@@ -23,13 +23,14 @@ async function loadClips() {
   if ($('#matches').classList.contains('on')) loadMatches(false);
 }
 
-// a full game is called "Full game · ARAM · Lucian" unless you renamed it
+// a full game is called "Lucian · Full game" (the mode is on the line under it) unless you renamed it
 function clipName(c) {
   const auto = /^Highlights \((\d+) moments?\)$/.exec(c.title || '');  // what the editor and the Smart clipper call them
   if (auto && c.champion) return `${c.champion} highlights`;
   if (c.kind !== 'game' || c.title !== 'Full game') return c.title;
+  if (c.champion) return `${c.champion} · Full game`;
   const g = c.game && gamesCache.find(x => x.key === c.game);
-  return ['Full game', g ? queueLabel(g) : '', c.champion].filter(Boolean).join(' · ');
+  return ['Full game', g ? queueLabel(g) : ''].filter(Boolean).join(' · ');
 }
 const clipGame = c => (c.game && gamesCache.find(x => x.key === c.game)) || null;
 const thumbStyle = c => {
@@ -40,13 +41,12 @@ const thumbStyle = c => {
   }
   return c.thumb ? `style="background-image:url('/thumb/${encodeURIComponent(c.id.replace(/\.mp4$/, '.jpg')).replace(/'/g, '%27')}')"` : '';
 };
-// on a full game's card: the result, game mode and your KDA
+// on a full game's card: the result and your KDA (the mode is on the line under the name)
 function gameBadge(c) {
   const g = c.kind === 'game' && clipGame(c); if (!g) return '';
   const res = g.result === 'win' ? '<b class="win">Victory</b>' : g.result === 'lose' ? '<b class="lose">Defeat</b>' : '';
   const kda = g.kills != null && (g.kills || g.deaths || g.assists) ? `${g.kills} / ${g.deaths} / ${g.assists}` : '';
-  const mode = queueLabel(g);
-  return res || kda || mode ? `<div class="gbadge">${res}<span>${[mode, kda].filter(Boolean).map(esc).join(' · ')}</span></div>` : '';
+  return res || kda ? `<div class="gbadge">${res}${kda ? `<span>${esc(kda)}</span>` : ''}</div>` : '';
 }
 function card(c, i) {
   const g = clipGame(c);
@@ -272,8 +272,9 @@ function renderGrid() {
   }
   $('#f-count').textContent = clips.length ? `${list.length} of ${clips.length} clip${clips.length === 1 ? '' : 's'}` : '';
   // newest/oldest first: under the year, month and day of the game, with each game's videos in one folder
-  const byDay = sort === 'new' || sort === 'old';
+  const byDay = clipsNested() && (sort === 'new' || sort === 'old');  // View menu: Nested or Flat (clips-view.js)
   $('#grid').classList.toggle('tree', byDay && !!list.length);
+  $('#grid').classList.toggle('as-list', clipsLayout() === 'list');
   let entries = list.map(([c, i]) => ({ t: at(c), n: 1, html: card(c, i), c, i }));
   if (byDay) {
     const groups = new Map();

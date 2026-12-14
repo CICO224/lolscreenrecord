@@ -181,7 +181,7 @@ html.native:not(.zoomed) .rz { display: block; }
 html[data-density="compact"] section { max-width: 1280px; }
 .compact .brand { padding-bottom: 10px; }
 .compact aside { padding: 12px 8px 10px; }
-.compact .nav-h { padding: 9px 9px 3px; }
+.compact .nav-h:not(:empty) { padding: 9px 9px 3px; }  /* the empty one is a 1px divider */
 .compact h1 { font-size: 20px; }
 .compact h2 { margin: 18px 0 6px 2px; }
 .compact .item { min-height: 34px; padding: 4px 12px; gap: 10px; }

@@ -212,3 +212,29 @@ body:has(#library:not(.on)) .sel-bar { display: none; }
 .sel-clear { color: var(--text-2); }
 .sel-fold-wrap { position: relative; display: inline-flex; }
 .sel-fold-menu.ctx { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); top: auto; min-width: 190px; }
+
+/* View menu (clips-view.js): Cards or List, nested or not */
+.view-wrap { position: relative; display: inline-flex; }
+.view-btn { display: inline-flex; align-items: center; gap: 6px; }
+.view-btn > .i { width: 14px; height: 14px; }
+.view-btn[aria-expanded="true"] .f-type-chev { transform: rotate(180deg); }
+.view-menu.ctx { position: absolute; top: calc(100% + 6px); right: 0; left: auto; min-width: 220px; z-index: 12; }
+.view-menu.ctx button { justify-content: space-between; padding: 4px 10px; height: 26px; font-weight: 500; }
+.view-menu.ctx button.on { background: var(--sel, var(--accent-soft)); color: var(--sel-text, var(--accent)); }
+.view-menu.ctx button.on::after { content: "✓"; font-size: 12px; font-weight: 700; }
+.view-menu.ctx button:hover { background: var(--accent); color: var(--on-accent); }
+
+/* List layout: one clip per row, a small thumbnail and its name */
+#grid.as-list:not(.tree), #grid.as-list .cgrid { grid-template-columns: 1fr; gap: 2px; }
+#grid.as-list .clip { display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: var(--r-ctl, 8px); contain-intrinsic-size: auto 62px; }
+#grid.as-list .clip:hover { background: var(--hover, var(--fill)); }
+#grid.as-list .clip .thumb { width: 96px; flex: none; border-radius: calc(var(--r-ctl, 8px) - 2px); box-shadow: none; }
+#grid.as-list .clip:hover .thumb { transform: none; box-shadow: none; }
+#grid.as-list .clip > div:last-child { min-width: 0; flex: 1; }
+#grid.as-list .clip b { margin: 0 0 2px; }
+#grid.as-list .thumb .gbadge, #grid.as-list .thumb .score, #grid.as-list .thumb .play { display: none; }
+#grid.as-list .thumb .kind { font-size: 0; gap: 0; padding: 3px; left: 4px; top: 4px; }
+#grid.as-list .thumb .dur { right: 4px; bottom: 4px; font-size: 10px; padding: 1px 4px; }
+#grid.as-list .thumb .tr { right: 4px; top: 4px; transform: scale(.8); transform-origin: top right; }
+#grid.as-list .gfolder > .cgrid { padding: 6px 8px 8px; }
+#grid.as-list.selecting .clip.selected, #grid.as-list .clip.selected { background: var(--sel, var(--accent-soft)); }
