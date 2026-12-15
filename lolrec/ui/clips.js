@@ -72,7 +72,6 @@ function shortWhen(t) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 let folders = [], folderSel = '';
-async function loadFolders() { folders = await api.get('/api/folders'); if (folderSel && !folders.includes(folderSel)) folderSel = ''; renderFolders(); }
 function renderFolders() {
   const n = f => clips.filter(c => c.folder === f).length;
   $('#folders').innerHTML = `<button class="fchip ${folderSel ? '' : 'on'}" data-fold="">${I('i-film')}All clips<small>${clips.length}</small></button>`

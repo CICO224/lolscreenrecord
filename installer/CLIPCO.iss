@@ -56,12 +56,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Name: "startup"; Description: "Start CLIPCO when I sign in (recommended: it waits in the tray until a game starts)"; GroupDescription: "Startup:"
 
 [Files]
-#ifdef RustBuild
-; The Rust + Tauri version (tools/build_rust.py): one CLIPCO.exe, FFmpeg, the songs and the icon.
+; One CLIPCO.exe (Rust + Tauri), FFmpeg, the songs and the icon, staged by tools/build.py
 Source: "..\build\rust\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-#else
-Source: "..\build\dist\CLIPCO\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-#endif
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"
 
@@ -84,10 +80,10 @@ Filename: "{app}\{#AppExe}"; Description: "Open CLIPCO"; Flags: nowait postinsta
 Filename: "{app}\{#AppExe}"; Parameters: "--background"; Flags: nowait; Check: IsUpdate
 
 [InstallDelete]
-#ifdef RustBuild
-; The Python version's files (the Rust version is one exe; settings and the library stay as they are)
+; The Python version's files (up to 1.20; settings and the library stay as they are)
 Type: filesandordirs; Name: "{app}\_internal"
-#endif
+; Temporary files a stopped install or update left behind
+Type: files; Name: "{app}\is-*.tmp"
 ; What 1.19 (Cicora) installed
 Type: files; Name: "{app}\Cicora.exe"
 Type: files; Name: "{userprograms}\Cicora.lnk"

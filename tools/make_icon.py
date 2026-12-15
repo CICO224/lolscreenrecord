@@ -239,7 +239,6 @@ def main():
     pngs = write_ico(ROOT / "assets" / "icon.ico", lambda n: make_sampler("color", detail=n >= 48, sparkle=n >= 32),
                      [256, 64, 48, 32, 24, 16])
     (UI / "icon.png").write_bytes(pngs[256])
-    write_svg(UI / "icon.svg")
     write_svg(ROOT / "assets" / "icon.svg")
     write_logos(UI / "index.html")
     tray = [32, 24, 20, 16]

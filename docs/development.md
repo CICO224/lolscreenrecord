@@ -12,7 +12,7 @@ python tools/build.py --ffmpeg-dir <folder with ffmpeg.exe>   # installer (needs
 
 ## Releasing
 
-Set the same version in `app/Cargo.toml`, `app/tauri.conf.json` and `lolrec/__init__.py`, then push a tag like
+Set the same version in `app/Cargo.toml` and `app/tauri.conf.json`, then push a tag like
 `v1.22.0`. GitHub Actions builds the installer and publishes it. A tag like `v1.22.0-beta.1` goes to the Beta
 channel only. Installed copies update themselves and check the installer's SHA-256 before running it.
 
@@ -28,7 +28,8 @@ up within 6 hours.
 
 ## History
 
-The original Python version (up to 1.20) is still in `lolrec/` for reference.
+The original Python version (up to 1.20) is in the git history (tag `v1.20.0` and earlier). `lolrec/` now only
+holds the UI and the songs.
 
 ## License
 

@@ -13,14 +13,11 @@ use std::time::Duration;
 use crate::capture::{self, find_game, make_thumbnail, now, probe_duration, CaptureConfig, CaptureSession};
 use crate::core::App;
 use crate::highlights::{threshold, Collector, Detector, Moment};
-#[allow(unused_imports)]
-use crate::exports;
 use crate::progress;
 use crate::live::{self, name_key, same_player, Feed};
 use crate::settings::data_dir;
 
 pub const RING_SECONDS: u32 = 180; // the replay buffer; bounds the longest automatic clip
-#[allow(dead_code)]
 const CLIP_KINDS: [(&str, &str); 6] = [("kill", "clip_kills"), ("fight", "clip_fights"), ("objective", "clip_objectives"),
     ("escape", "clip_escapes"), ("assist", "clip_assists"), ("death", "clip_deaths")];
 const OBJ_KEYS: [&str; 8] = ["kills", "dragons", "barons", "heralds", "grubs", "atakhan", "towers", "inhibitors"];
